@@ -3231,11 +3231,20 @@ Needs the Codex CLI with plugin support (hooks recorded with 0.179.0). After the
 ./install.sh --codex
 ```
 
-This writes `~/.local/bin/openspace-hook`, adds `agents/codex` as a local marketplace named `openspace` and installs `openspace@openspace`, with stdin closed and a 60 s timeout. Codex keeps the plugin's hooks inert until you trust them: open `/hooks` in Codex and trust the openspace ones. The script never does that for you. Make sure `~/.local/bin` is on the `PATH` the Codex app-server runs with.
+This writes `~/.local/bin/openspace-hook`, adds `agents/codex` as a local marketplace named `openspace` and installs `openspace@openspace`, with stdin closed and a 60 s timeout.
+
+The hook files call `openspace-hook` by name, so `~/.local/bin` must be on the `PATH` of the process that runs the hooks. That process is `codex app-server`, which can be a background service: if it was started without `~/.local/bin` in its `PATH`, the hooks do not find the command. Restart it from an environment that has it.
+
+Codex keeps the plugin's hooks inert until you trust them. Open `/hooks` in Codex and trust the openspace hooks once. After an update that changes them, Codex asks again and you trust them again. The script never does this for you.
 
 A Codex session shows up when it starts, works during a turn, waits when Codex asks for a permission, shows its subagents, and leaves on `/exit`. A turn that fails at the model request (usage limit) ends instead of staying busy. Codex gives no heartbeat: a session that is quiet for 15 minutes shows as no signal, and leaves 30 minutes later (a killed terminal sends no exit).
 
-To remove it, delete the `[plugins."openspace@openspace"]`, `[marketplaces.openspace]` and `[hooks.state."openspace@openspace:...` tables from `~/.codex/config.toml`, then `rm -rf ~/.codex/plugins/cache/openspace`.
+To remove it:
+
+```
+codex plugin remove openspace@openspace
+codex plugin marketplace remove openspace
+```
 
 ## Antigravity
 
@@ -3245,7 +3254,11 @@ After the daemon is installed:
 ./install.sh --antigravity
 ```
 
-This writes `~/.local/bin/openspace-hook` and links `~/.gemini/config/plugins/openspace` to `agents/antigravity`. Restart Antigravity. A conversation appears on its first event; with a workspace open it sits on the floor of that workspace's repo, without one it is named `antigravity` and sits on the shared floor. A subagent conversation shows as a subagent of its root conversation, not as a session. Antigravity has no end-of-conversation event: a quiet conversation shows as no signal after 15 minutes and leaves 30 minutes later, and all of them leave when Antigravity quits.
+This writes `~/.local/bin/openspace-hook` and links `~/.gemini/config/plugins/openspace` to `agents/antigravity`. Restart Antigravity.
+
+The hook files call `openspace-hook` by name, so `~/.local/bin` must be on the `PATH` Antigravity runs its hooks with. If you start Antigravity from a launcher that does not load your shell profile, add it there.
+
+A conversation appears on its first event; with a workspace open it sits on the floor of that workspace's repo, without one it is named `antigravity` and sits on the shared floor. A subagent conversation shows as a subagent of its root conversation, not as a session. Antigravity has no end-of-conversation event: a quiet conversation shows as no signal after 15 minutes and leaves 30 minutes later, and all of them leave when Antigravity quits.
 
 To remove it: `rm ~/.gemini/config/plugins/openspace` (the link only) and restart Antigravity.
 

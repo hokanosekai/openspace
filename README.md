@@ -1,8 +1,8 @@
 # openspace
 
-Every Claude Code session on this machine, and its subagents, drawn live in a pixel-art isometric office in your browser. One desk per session, subagents walk in when they start and leave when they finish, messages between agents fly across the room as paper planes. Sessions get a stable pseudo, sit in islands by git repo on a rug, walk to the bookshelf, the windows or a whiteboard by the tool they use, and take short coffee breaks when idle. Repos with several live sessions get their own floor, a session waiting on its subagents holds a meeting at a table, and the sky shows how much of your usage quota is left.
+Every Claude Code, Codex and Antigravity session on this machine, and its subagents, drawn live in a pixel-art isometric office in your browser. One desk per session, subagents walk in when they start and leave when they finish, messages between agents fly across the room as paper planes. Sessions get a stable pseudo, sit in islands by git repo on a rug, walk to the bookshelf, the windows or a whiteboard by the tool they use, and take short coffee breaks when idle. Repos with several live sessions get their own floor, a session waiting on its subagents holds a meeting at a table, and the sky shows how much of your usage quota is left.
 
-Two parts: a small mod in each session that sends metadata to a local daemon (`openspaced`, Bun, 127.0.0.1:7477), and a page served by that daemon.
+Two parts: a small mod in each Claude Code session (and, for Codex and Antigravity, one hook command, `openspace-hook`) that sends metadata to a local daemon (`openspaced`, Bun, 127.0.0.1:7477), and a page served by that daemon.
 
 ## Install
 
@@ -27,6 +27,47 @@ The script copies the daemon, builds the page into `~/.local/share/openspace`, w
 
 `CLAUDE_CONFIG_DIR` and `OPENSPACE_PORT`, if set when you run the script, are written into the unit and the `openspaced` wrapper so the daemon, `openspaced pair` and the mod agree. To change the port: set the plugin option `port` and re-run the script with `OPENSPACE_PORT=<n>`.
 
+## Codex
+
+Needs the Codex CLI with plugin support (hooks recorded with 0.179.0). After the daemon is installed:
+
+```
+./install.sh --codex
+```
+
+This writes `~/.local/bin/openspace-hook`, adds `agents/codex` as a local marketplace named `openspace` and installs `openspace@openspace`, with stdin closed and a 60 s timeout.
+
+The hook files call `openspace-hook` by name, so `~/.local/bin` must be on the `PATH` of the process that runs the hooks. That process is `codex app-server`, which can be a background service: if it was started without `~/.local/bin` in its `PATH`, the hooks do not find the command. Restart it from an environment that has it.
+
+Codex keeps the plugin's hooks inert until you trust them. Open `/hooks` in Codex and trust the openspace hooks once. After an update that changes them, Codex asks again and you trust them again. The script never does this for you.
+
+A Codex session shows up when it starts, works during a turn, waits when Codex asks for a permission, shows its subagents, and leaves on `/exit`. A turn that fails at the model request (usage limit) ends instead of staying busy. Codex gives no heartbeat: a session that is quiet for 15 minutes shows as no signal, and leaves 30 minutes later (a killed terminal sends no exit).
+
+To remove it:
+
+```
+codex plugin remove openspace@openspace
+codex plugin marketplace remove openspace
+```
+
+## Antigravity
+
+After the daemon is installed:
+
+```
+./install.sh --antigravity
+```
+
+This writes `~/.local/bin/openspace-hook` and links `~/.gemini/config/plugins/openspace` to `agents/antigravity`. Restart Antigravity.
+
+The hook files call `openspace-hook` by name, so `~/.local/bin` must be on the `PATH` Antigravity runs its hooks with. If you start Antigravity from a launcher that does not load your shell profile, add it there.
+
+A conversation appears on its first event; with a workspace open it sits on the floor of that workspace's repo, without one it is named `antigravity` and sits on the shared floor. A subagent conversation shows as a subagent of its root conversation, not as a session. Antigravity has no end-of-conversation event: a quiet conversation shows as no signal after 15 minutes and leaves 30 minutes later, and all of them leave when Antigravity quits.
+
+To remove it: `rm ~/.gemini/config/plugins/openspace` (the link only) and restart Antigravity.
+
+Codex and Antigravity sessions have no cost, no context gauge and no quota: those come from the Claude Code mod only, and the weather still follows Claude Code plan limits only.
+
 ## What leaves the session
 
 Sent to the daemon, on your machine only:
@@ -44,6 +85,8 @@ Sent to the daemon, on your machine only:
 
 Never sent: prompts, tool input, tool output, file contents.
 
+Codex and Antigravity send the same kind of data through `openspace-hook`: the session or conversation id, the folder and repo names, the model name, tool names with a failed flag (Antigravity only, from whether its error field is empty, never its text), turn start and end, permission asks (Codex), and subagent ids and types. Never read: prompts, the model's replies, tool arguments, tool input and output, results, error text, transcript and artifact paths.
+
 The progress text of a subagent is the model's own progress label. It is the one model-written text that leaves a session, and only to 127.0.0.1. It goes through the same redaction as every other string (secret shapes masked, control characters and line breaks removed) and is cut to 80 characters, so it can still show file names.
 
 The session title is not shown: managed plugins can skip the classic session hooks that carry it. The panel shows the folder, then the pseudo.
@@ -59,6 +102,7 @@ A `SendMessage` to a name that matches no session flies out the door.
 - Subagents appear at their desk when they start and leave when they finish; they walk out with their session when it leaves.
 - Subagent bubbles: above each subagent, the first 24 characters of its task.
 - Looks: each avatar has its own hair, skin, accessory (glasses, headphones, beanie, beard) and top (tee, hoodie, shirt), derived from its session id. The top takes the colour of the model family (Opus purple, Sonnet blue, Haiku green, other grey). Subagents wear their session's colour, with a small chest badge in the repo colour.
+- Agents: a Codex session wears a small teal mark (a prompt glyph) beside its head, an Antigravity one a violet mark (an arch). Claude Code avatars have none. The panel starts with an Agent row, and the name tag of a Codex or Antigravity session ends with the agent's name.
 - Walking and facing: avatars walk with a three-pose step, and turn their back to the room at the bookshelf, the windows and the whiteboard.
 - Light: the windows and a sky behind the room follow your local time (night 21 to 6, dawn, day, dusk), with shadows under the furniture and the avatars. A small sun or moon chip in the header shows the phase.
 - Desks: each desk keeps a few things on it (mug, plant, paper, sticky notes, lamp). The monitor shows code while a session edits, a terminal for Bash, a page for web tools, scrolling lines for other tools and a screensaver when idle. By night a typing avatar is lit by its screen and lamps turn on.
@@ -74,6 +118,7 @@ A `SendMessage` to a name that matches no session flies out the door.
 
 - The daemon listens on 127.0.0.1 only.
 - The token lives in `~/.claude/openspace/token` (`CLAUDE_CONFIG_DIR` if set), mode 0600.
+- `openspace-hook` holds the path of the token file and the port, never the token itself, and posts to 127.0.0.1 only, with a 500 ms timeout. It never fails a tool: the hook answer is always given and the exit code is 0, even with the daemon down.
 - Pairing swaps the token for a cookie: HttpOnly, SameSite=Strict.
 - The Host header is checked. No CORS headers. The page ships with a CSP.
 - `/openspace` prints the daemon status and never the token, since command output can reach the model.
@@ -86,14 +131,17 @@ A `SendMessage` to a name that matches no session flies out the door.
 
 ```
 systemctl --user disable --now openspaced
-rm -rf ~/.local/share/openspace ~/.local/bin/openspaced ~/.config/systemd/user/openspaced.service ~/.claude/openspace
+rm -rf ~/.local/share/openspace ~/.local/bin/openspaced ~/.local/bin/openspace-hook ~/.config/systemd/user/openspaced.service ~/.claude/openspace
 systemctl --user daemon-reload
 ```
 
 Then `/plugin uninstall openspace@openspace`. The paths above are the defaults: `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `CLAUDE_CONFIG_DIR` move them.
 
+Remove the Codex and Antigravity plugins as described in their sections.
+
 ## Limits
 
 - Local only. No remote machines, no sync.
+- Codex and Antigravity: one session per Codex `session_id` and per root Antigravity conversation. A Codex permission that is denied may keep the avatar waiting until the turn ends. Sessions behind one host process (`codex app-server`, `language_server`) all leave when that process dies.
 - 16 desks, the rest go in a corridor list.
 - Read only: the page cannot act on a session.
