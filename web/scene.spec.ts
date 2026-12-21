@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { Outcome, Plan } from './idle'
+import type { Outcome, Plan, PlanIn } from './idle'
 import { LIFT_POS, seatSpots } from './layout'
 import { FLIGHT_MS, route, Scene, type Actor, type Helper } from './scene'
 import { SPOTS, meetingSpot, placeGroups } from './spots'
@@ -187,6 +187,12 @@ describe('subagent walkers', () => {
 
 // The plan of a slot, given by the spec: id -> what it does.
 const planOf = (m: Record<number, Outcome>) => (): Plan => new Map(Object.entries(m).map(([k, v]) => [Number(k), v]))
+// A plan that changes with the slot (90 s of the wall clock). first() moves the clock just into a new slot and returns its number: the test then runs 80 s or more to reach the next one.
+const bySlot = (f: (slot: number) => Record<number, Outcome>) => (i: PlanIn): Plan => planOf(f(i.slot))()
+const first = (): number => {
+  now = (Math.floor(now / 90_000) + 1) * 90_000 + 1000
+  return Math.floor(now / 90_000)
+}
 const SOFA = (floor: number) => placeGroups('sofa', floor)[0]![0]!
 const visit = (floor: number): Outcome => ({ act: 'sofa', floor, spot: SOFA(floor), variant: 'magazine' })
 
@@ -226,6 +232,100 @@ describe('the plan in the scene', () => {
     run(sc, m, 300)
     expect(sc.actors.get(1)!.act).toBeNull()
     expect(sc.actors.get(1)!.place).toBe('meeting')
+  })
+})
+
+describe('going to a place and back', () => {
+  const W = placeGroups('window', 0).map((g) => g[0]!)
+  const C = placeGroups('coffee', 0).map((g) => g[0]!)
+  const out = (act: Outcome['act'], spot: number | null, floor = 0): Outcome => ({ act, floor, spot })
+  test('the avatar walks to the place of the plan and stays there', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: out('window', W[0]!) }) }, sv(1, 0))
+    const a = sc.actors.get(1)!
+    run(sc, m, 300)
+    expect(a.place).toBe('look')
+    expect(a.path.length).toBeGreaterThan(0)
+    run(sc, m, 20_000)
+    expect(a.spot).toBe(W[0]!)
+    expect(there(a)).toBe(true)
+  })
+  test('two avatars take the two places they were given', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: out('coffee', C[1]!), 2: out('coffee', C[0]!) }) }, sv(1, 0), sv(2, 1))
+    run(sc, m, 30_000)
+    expect([1, 2].map((i) => sc.actors.get(i)!.spot)).toEqual([C[1]!, C[0]!])
+    expect([1, 2].every((i) => there(sc.actors.get(i)!))).toBe(true)
+    expect([1, 2].map((i) => sc.actors.get(i)!.place)).toEqual(['coffee', 'coffee'])
+  })
+  test('a stretch is at the desk', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: out('stretch', null) }) }, sv(1, 0))
+    run(sc, m, 5_000)
+    const a = sc.actors.get(1)!
+    expect(a.place).toBe('desk')
+    expect(a.pos).toEqual(seatSpots(0).stand)
+    expect(a.act!.act).toBe('stretch')
+  })
+  test('when the outcome of the next slot is the desk, the avatar walks back at normal speed', () => {
+    const k = first()
+    const { sc, m } = worldWith({ plan: bySlot((slot) => (slot === k ? { 1: out('window', W[0]!) } : {})) }, sv(1, 0))
+    run(sc, m, 20_000)
+    const a = sc.actors.get(1)!
+    expect(there(a)).toBe(true)
+    run(sc, m, 80_000) // the next slot
+    expect(a.act).toBeNull()
+    expect(a.place).toBe('desk')
+    expect(a.run).toBe(false)
+    run(sc, m, 20_000)
+    expect(a.pos).toEqual(seatSpots(0).stand)
+    expect(a.spot).toBeNull()
+  })
+  test('the places swap between two slots without anybody waiting for the other', () => {
+    const k = first()
+    const { sc, m } = worldWith({ plan: bySlot((slot) => (slot === k ? { 1: out('window', W[0]!), 2: out('window', W[1]!) } : { 1: out('window', W[1]!), 2: out('window', W[0]!) })) }, sv(1, 0), sv(2, 1))
+    run(sc, m, 20_000)
+    expect([1, 2].map((i) => sc.actors.get(i)!.spot)).toEqual([W[0]!, W[1]!])
+    run(sc, m, 80_000)
+    run(sc, m, 20_000)
+    expect([1, 2].map((i) => sc.actors.get(i)!.spot)).toEqual([W[1]!, W[0]!])
+    expect([1, 2].every((i) => there(sc.actors.get(i)!))).toBe(true)
+  })
+  test('the same place in the next slot is kept: the avatar does not move', () => {
+    first()
+    const { sc, m } = worldWith({ plan: planOf({ 1: out('window', W[0]!) }) }, sv(1, 0))
+    run(sc, m, 20_000)
+    const a = sc.actors.get(1)!
+    const pos = { ...a.pos }
+    run(sc, m, 90_000)
+    expect(a.pos).toEqual(pos)
+    expect(a.spot).toBe(W[0]!)
+  })
+  test('a meeting frees the place at once, and the next slot gives it to somebody else', () => {
+    const ag = [{ id: 'a', type: 'Explore', desc: '', startedAt: 0 }]
+    const k = first()
+    const { sc, m } = worldWith({ plan: bySlot((slot) => (slot === k ? { 1: out('coffee', C[0]!) } : { 2: out('coffee', C[0]!) })) }, sv(1, 0), sv(2, 1))
+    run(sc, m, 20_000)
+    expect(there(sc.actors.get(1)!)).toBe(true)
+    m.set(1, sv(1, 0, { agents: ag }))
+    run(sc, m, 3_000)
+    expect(sc.actors.get(1)!.place).toBe('meeting')
+    run(sc, m, 80_000)
+    run(sc, m, 20_000)
+    expect(sc.actors.get(2)!.spot).toBe(C[0]!)
+    expect(there(sc.actors.get(2)!)).toBe(true)
+  })
+  test('a visit rides the lift, walks to the place on the other floor, and comes back when the slot ends', () => {
+    const o = (floor: number): Outcome => ({ act: 'sofa', floor, spot: SOFA(floor), variant: 'magazine' })
+    const k = first()
+    const { sc, m } = worldWith({ plan: bySlot((slot) => (slot === k ? { 1: o(2) } : {})) }, sv(1, 0, { floor: 1, repo: 'a' }), sv(2, 0, { floor: 2, repo: 'b' }))
+    sc.setView(2)
+    const a = sc.actors.get(1)!
+    run(sc, m, 20_000)
+    expect(a.floor).toBe(2)
+    expect(a.spot).toBe(SOFA(2))
+    expect(there(a)).toBe(true)
+    run(sc, m, 80_000)
+    run(sc, m, 20_000)
+    expect(a.floor).toBe(1)
+    expect(a.place).toBe('desk')
   })
 })
 

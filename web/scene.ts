@@ -8,7 +8,7 @@ import { assignRooms, destOf, inMeeting, roomKey, type Slot } from './meeting'
 import { DEFAULTS, freeze, Planner, slotOf, type Config, type Held, type Outcome, type Plan, type PlanIn } from './idle'
 import { Hysteresis } from './moves'
 import { bfs } from './path'
-import { SPOTS, type Place } from './spots'
+import { SPOTS, type Place, type Spot } from './spots'
 
 export const SPEED = 2.5 // cells per second
 export const FLIGHT_MS = 1500
@@ -162,6 +162,11 @@ export class Scene {
       if (s.status === 'waiting_perm' || (s.status === 'working' && asking(s.tool))) {
         a.hyst = new Hysteresis()
         this.go(a, 'desk')
+        continue
+      }
+      if (a.act !== null && a.act.act !== 'stretch') {
+        // an idle activity: the place the plan gave, on the floor of the act (an avatar still on the lift is brought there by reconcileFloors)
+        if (a.floor === a.act.floor) this.goSpot(a, a.act.spot as number)
         continue
       }
       const kind = s.status === 'working' && s.tool ? toolKind(s.tool) : null
@@ -359,6 +364,22 @@ export class Scene {
     w.path = route(w.pos, w.target)
   }
 
+  // Send a walker to the spot the plan named, on the floor it is on. A spot somebody still holds (the avatar that was there in the last slot is leaving it) is tried again at the next tick.
+  private goSpot(w: Walker, idx: number): void {
+    const key = spotKey(w.floor, idx)
+    const holder = this.taken.get(key)
+    if (w.spot === idx && holder === w) return
+    if (holder !== undefined && holder !== w) return
+    const sp = SPOTS[idx] as Spot
+    this.release(w)
+    w.hyst = new Hysteresis()
+    this.taken.set(key, w)
+    w.spot = idx
+    w.place = sp.kind
+    w.target = { ...sp.at }
+    w.path = route(w.pos, w.target)
+  }
+
   // The floor a session's subagents are meant to be on: their own, or the hall while the meeting of the session holds a hall room.
   private meetFloor(s: Pick<SessionView, 'id' | 'floor'>): number {
     const slot = this.meets.get(s.id)
@@ -388,6 +409,8 @@ export class Scene {
       const o = plan.get(a.id)
       a.act = o && o.act !== 'desk' ? o : null
       a.actRepo = a.act && a.act.floor !== 0 ? (repos.get(a.act.floor) ?? null) : null
+      // a place of the idle life that is not the one of the new slot is let go now, so two avatars that swap places do not wait for each other
+      if (a.spot !== null && SPOTS[a.spot]?.idle !== undefined && a.act?.spot !== a.spot) this.release(a)
     }
   }
 
