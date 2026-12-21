@@ -9,10 +9,10 @@ import { deskItems } from './desk'
 import { Effects } from './effects'
 import { FADE_MS, Fades } from './fade'
 import { lookOf } from './look'
-import { at, drawFrame, drawRoom, glyphOf, lieDown, NAP_DROP, overlay, Painter } from './sprites'
+import { at, awayChair, awayChairDepth, drawFrame, drawRoom, glyphOf, lieDown, NAP_DROP, overlay, Painter } from './sprites'
 import { napOf, type Plan } from './idle'
 import { TURN_MS } from './anim'
-import { placeGroups } from './spots'
+import { placeGroups, SPOTS } from './spots'
 
 import { sv as fixture } from './fixtures'
 const sv = (id: number, seat: number, over: Partial<SessionView> = {}): SessionView => fixture(id, seat, { status: 'working', ...over })
@@ -742,6 +742,12 @@ describe('an empty desk', () => {
   }
   test('the chair is pushed back and the screen is in standby', () => {
     expect(sig(draw(new Set([1])))).not.toBe(sig(draw(new Set())))
+  })
+  test('whoever stands near an empty chair (the shelf, a window, a walker) is drawn in front of it, never hidden behind it', () => {
+    for (let seat = 0; seat < SEATS; seat++) {
+      const c = awayChair(seat)
+      for (const [k, s] of SPOTS.entries()) if (Math.hypot(s.at.gx - c.gx, s.at.gy - c.gy) < 1) expect(s.at.gx + s.at.gy, `seat ${seat} chair vs spot ${k} (${s.kind})`).toBeGreaterThanOrEqual(awayChairDepth(seat))
+    }
   })
   test('the screen of an away desk is the saver, whatever the session does', () => {
     expect(sig(draw(new Set([1]), 'working'))).toBe(sig(draw(new Set([1]), 'idle')))

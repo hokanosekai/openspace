@@ -365,9 +365,14 @@ function meetingTable(p: Painter, t: GridPt): void {
 const CHAIRS: GridPt[][] = TABLES.map((_, i) => Array.from({ length: MEETING_SEATS }, (_, k) => (SPOTS[meetingSpot(i, k)] as (typeof SPOTS)[number]).at))
 
 // The chair of a desk whose owner is somewhere else: pushed back from the desk, a quarter turn off.
-const awayChair = (seat: number): GridPt => {
+export const awayChair = (seat: number): GridPt => {
   const st = seatSpots(seat).stand
   return { gx: st.gx + (seat % 2 === 1 ? 0.65 : -0.65), gy: st.gy - 0.5 }
+}
+// It sits on the outer side, where the shelf and the windows are read from and the aisle runs: whoever stands there is in front of it, never hidden behind its back (it is low, and its own seat is empty).
+export const awayChairDepth = (seat: number): number => {
+  const c = awayChair(seat)
+  return c.gx + c.gy - 1
 }
 function emptyChair(p: Painter, gx: number, gy: number, right: boolean): void {
   p.box(gx - 0.2, gy - 0.2, 0.4, 0.4, 0, 7, '#3d7be0', '#2f62b6', '#274f94')
@@ -914,7 +919,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     const gone = bySeat.get(i)
     if (gone !== undefined && away.has(gone.id)) {
       const c = awayChair(i)
-      items.push({ depth: c.gx + c.gy, draw: () => { p.alpha = lv; emptyChair(p, c.gx, c.gy, i % 2 === 1); p.alpha = 1 } })
+      items.push({ depth: awayChairDepth(i), draw: () => { p.alpha = lv; emptyChair(p, c.gx, c.gy, i % 2 === 1); p.alpha = 1 } })
     }
   })
   for (const make of DECOR) items.push(make(p, sipper ? steam(now) : null))
