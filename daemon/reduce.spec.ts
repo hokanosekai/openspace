@@ -670,3 +670,40 @@ describe('order for the other agents', () => {
     expect(one(st).turnActive).toBe(false)
   })
 })
+
+describe('turn end and permissions', () => {
+  const ask = () => ev({ kind: 'perm', phase: 'ask', id: 't1:Bash', tool: 'Bash' })
+  const viaCodex = (body: Body) => ev(body, { agent: 'codex', pid: 900, sid: 'c1' })
+  test('a turn end clears every pending permission of a Codex session', () => {
+    const st = emptyState()
+    feed(st, viaCodex({ kind: 'session', cwdName: 'r' }), viaCodex({ kind: 'turn', phase: 'start' }), viaCodex({ kind: 'perm', phase: 'ask', id: 't1:Bash', tool: 'Bash' }), viaCodex({ kind: 'perm', phase: 'ask', id: 't1:Edit', tool: 'Edit' }))
+    const s = [...st.sessions.values()][0]!
+    expect(statusOf(s)).toBe('waiting_perm')
+    feed(st, viaCodex({ kind: 'turn', phase: 'end', reason: 'failed' }))
+    expect(s.pendingPerms.size).toBe(0)
+    expect(statusOf(s)).toBe('idle')
+  })
+  test('a Claude Code turn end keeps the pending ask: a background agent may still be asking', () => {
+    const st = emptyState()
+    feed(st, ev({ kind: 'turn', phase: 'start' }), ask())
+    expect(statusOf(one(st))).toBe('waiting_perm')
+    feed(st, ev({ kind: 'turn', phase: 'end' }))
+    expect(one(st).pendingPerms.size).toBe(1)
+    expect(statusOf(one(st))).toBe('waiting_perm')
+  })
+  test('a settle for an unknown permission id is a no-op', () => {
+    const st = emptyState()
+    feed(st, ev({ kind: 'turn', phase: 'start' }), ask())
+    feed(st, ev({ kind: 'perm', phase: 'settled', id: 'nope', denied: false }))
+    expect(one(st).pendingPerms.size).toBe(1)
+    feed(st, ev({ kind: 'perm', phase: 'settled', id: 't1:Bash', denied: false }))
+    expect(one(st).pendingPerms.size).toBe(0)
+  })
+  test('a session is placed from a non-start event once a session body came with it', () => {
+    const st = emptyState()
+    feed(st, viaCodex({ kind: 'session', cwdName: 'app', repo: 'app' }), viaCodex({ kind: 'tool', phase: 'start', id: 'u1', tool: 'Bash' }))
+    const s = [...st.sessions.values()][0]!
+    expect(s.placed).toBe(true)
+    expect(s.seat).toBe(0)
+  })
+})

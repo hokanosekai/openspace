@@ -204,6 +204,8 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
       } else {
         s.turnActive = false
         s.failedAt = null
+        // Claude Code background agents can still ask after the main turn ends; the other agents have no such case and may lose the settle
+        if (s.agent !== 'claude-code') s.pendingPerms.clear()
         clearTools(s)
         if (e.cost !== undefined) s.cost = e.cost
         else if (e.costAdded) s.cost += e.costAdded

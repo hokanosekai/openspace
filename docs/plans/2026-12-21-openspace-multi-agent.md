@@ -1009,9 +1009,9 @@ rtk git add daemon/reduce.ts daemon/reduce.spec.ts && rtk git commit -m "fix(dae
 
 ---
 
-### Task 6: A turn end clears pending permissions
+### Task 6: A turn end clears pending permissions of the other agents
 
-The `bye` for an unknown key already creates nothing: the guard `e.kind === 'bye'` in `reduce` runs before `create`, for the pid path and the key path alike, and Task 3 tests it. This task adds the turn-end rule and keeps the settle rule under test.
+The `bye` for an unknown key already creates nothing: the guard `e.kind === 'bye'` in `reduce` runs before `create`, for the pid path and the key path alike, and Task 3 tests it. This task adds the turn-end rule for the non-Claude-Code agents and keeps the settle rule under test. Claude Code keeps its 0.5.0 behaviour: a background subagent can ask a permission after the main turn ended, so a Claude Code turn end leaves pending asks alone (two older tests pin this).
 
 **Files:**
 - Modify: `daemon/reduce.ts`
@@ -1019,11 +1019,11 @@ The `bye` for an unknown key already creates nothing: the guard `e.kind === 'bye
 
 - [ ] **Step 1: Write the failing tests**
 
-Append to `daemon/reduce.spec.ts`:
+Append to `daemon/reduce.spec.ts` (`ask` is a function so its `seq` comes after the `turn start` of each test):
 
 ```ts
 describe('turn end and permissions', () => {
-  const ask = ev({ kind: 'perm', phase: 'ask', id: 't1:Bash', tool: 'Bash' })
+  const ask = () => ev({ kind: 'perm', phase: 'ask', id: 't1:Bash', tool: 'Bash' })
   const viaCodex = (body: Body) => ev(body, { agent: 'codex', pid: 900, sid: 'c1' })
   test('a turn end clears every pending permission of a Codex session', () => {
     const st = emptyState()
@@ -1034,17 +1034,17 @@ describe('turn end and permissions', () => {
     expect(s.pendingPerms.size).toBe(0)
     expect(statusOf(s)).toBe('idle')
   })
-  test('the same for Claude Code', () => {
+  test('a Claude Code turn end keeps the pending ask: a background agent may still be asking', () => {
     const st = emptyState()
-    feed(st, ev({ kind: 'turn', phase: 'start' }), ask)
+    feed(st, ev({ kind: 'turn', phase: 'start' }), ask())
     expect(statusOf(one(st))).toBe('waiting_perm')
     feed(st, ev({ kind: 'turn', phase: 'end' }))
-    expect(one(st).pendingPerms.size).toBe(0)
-    expect(statusOf(one(st))).toBe('idle')
+    expect(one(st).pendingPerms.size).toBe(1)
+    expect(statusOf(one(st))).toBe('waiting_perm')
   })
   test('a settle for an unknown permission id is a no-op', () => {
     const st = emptyState()
-    feed(st, ev({ kind: 'turn', phase: 'start' }), ask)
+    feed(st, ev({ kind: 'turn', phase: 'start' }), ask())
     feed(st, ev({ kind: 'perm', phase: 'settled', id: 'nope', denied: false }))
     expect(one(st).pendingPerms.size).toBe(1)
     feed(st, ev({ kind: 'perm', phase: 'settled', id: 't1:Bash', denied: false }))
@@ -1066,7 +1066,7 @@ describe('turn end and permissions', () => {
 rtk bun test daemon/reduce.spec.ts
 ```
 
-Expected: FAIL on the two turn-end tests (`pendingPerms.size` is 2 and 1, status `waiting_perm`). The settle and placement tests already pass: they pin existing behaviour.
+Expected: FAIL on the Codex turn-end test (`pendingPerms.size` is 2, status `waiting_perm`). The Claude Code, settle and placement tests already pass: they pin existing behaviour.
 
 - [ ] **Step 3: Implement**
 
@@ -1084,7 +1084,8 @@ with:
 ```ts
         s.turnActive = false
         s.failedAt = null
-        s.pendingPerms.clear() // a lost answer must not keep the avatar waiting: the turn is over
+        // Claude Code background agents can still ask after the main turn ends; the other agents have no such case and may lose the settle
+        if (s.agent !== 'claude-code') s.pendingPerms.clear()
         clearTools(s)
         if (e.cost !== undefined) s.cost = e.cost
 ```
@@ -1095,7 +1096,7 @@ with:
 rtk bun test daemon/reduce.spec.ts
 ```
 
-Expected: PASS. If an older Claude Code test fails because it expected a permission to survive a turn end, stop and report it: the spec says the rule holds for all agents.
+Expected: PASS, including the older Claude Code tests `a turn end does not settle asks, only a settled event does` and `a pending ask keeps the session busy until it settles`, which stay unchanged.
 
 - [ ] **Step 5: Commit**
 
