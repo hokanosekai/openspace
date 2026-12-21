@@ -5,37 +5,49 @@ import { floorInfos, floorFor, floorsOf, repoKey, type FloorSession } from './fl
 const s = (repo: string, arrivedAt: number, stale = false): FloorSession => ({ repo, cwdName: repo, arrivedAt, stale })
 
 describe('floorsOf', () => {
-  test('floor 0 alone while no repo has two live sessions', () => {
-    expect(floorsOf([s('a', 1), s('b', 2)])).toEqual([{ n: 0, repo: null }])
+  test('the hall alone while there is no session, and it is always there', () => {
     expect(floorsOf([])).toEqual([{ n: 0, repo: null }])
   })
-  test('a repo with two live sessions gets a floor', () => {
-    expect(floorsOf([s('a', 1), s('a', 2), s('b', 3)])).toEqual([{ n: 0, repo: null }, { n: 1, repo: 'a' }])
+  test('a repo gets a floor with its first live session', () => {
+    expect(floorsOf([s('a', 1)])).toEqual([{ n: 0, repo: null }, { n: 1, repo: 'a' }])
+    expect(floorsOf([s('a', 1), s('a', 2), s('b', 3)])).toEqual([{ n: 0, repo: null }, { n: 1, repo: 'a' }, { n: 2, repo: 'b' }])
   })
-  test('floors are ordered by the arrival of the second live session and numbered with no gap', () => {
+  test('floors are ordered by the arrival of the first session of the repo and numbered with no gap', () => {
     const fl = floorsOf([s('a', 1), s('b', 2), s('b', 5), s('a', 9)])
-    expect(fl.map((f) => f.repo)).toEqual([null, 'b', 'a'])
+    expect(fl.map((f) => f.repo)).toEqual([null, 'a', 'b'])
     expect(fl.map((f) => f.n)).toEqual([0, 1, 2])
   })
   test('when a floor goes the ones above move down', () => {
-    const all = [s('a', 1), s('b', 2), s('b', 5), s('a', 9)]
-    expect(floorsOf(all.filter((x) => !(x.repo === 'b' && x.arrivedAt === 5))).map((f) => f.repo)).toEqual([null, 'a'])
+    const all = [s('a', 1), s('b', 2), s('c', 5)]
+    expect(floorsOf(all.filter((x) => x.repo !== 'a')).map((f) => f.repo)).toEqual([null, 'b', 'c'])
+    expect(floorsOf(all.filter((x) => x.repo !== 'b')).map((f) => f.repo)).toEqual([null, 'a', 'c'])
   })
-  test('a stale session does not make a floor but sits on its repo floor when there is one', () => {
-    expect(floorsOf([s('a', 1), s('a', 2, true)])).toEqual([{ n: 0, repo: null }])
-    const fl = floorsOf([s('a', 1), s('a', 2), s('a', 3, true)])
-    expect(floorFor(fl, s('a', 3, true))).toBe(1)
-    expect(floorFor(floorsOf([s('a', 1), s('a', 2, true)]), s('a', 2, true))).toBe(0)
+  test('a stale session keeps its floor: it counts like a live one', () => {
+    expect(floorsOf([s('a', 1, true)])).toEqual([{ n: 0, repo: null }, { n: 1, repo: 'a' }])
+    const fl = floorsOf([s('a', 1), s('a', 2, true)])
+    expect(floorFor(fl, s('a', 2, true))).toBe(1)
   })
-  test('the repo key is the repo, else the folder name; a session with neither is on floor 0', () => {
+  test('the floor goes with the last session of the repo, stale or not', () => {
+    const born = new Map<string, number>()
+    floorsOf([s('a', 1), s('a', 2, true)], born)
+    expect(floorsOf([s('a', 2, true)], born).map((f) => f.repo)).toEqual([null, 'a'])
+    expect(floorsOf([], born)).toEqual([{ n: 0, repo: null }])
+    expect(born.size).toBe(0)
+  })
+  test('a floor keeps its place while its repo lives, even when its oldest session leaves', () => {
+    const born = new Map<string, number>()
+    floorsOf([s('a', 1), s('b', 2), s('a', 3)], born)
+    expect(floorsOf([s('b', 2), s('a', 3)], born).map((f) => f.repo)).toEqual([null, 'a', 'b'])
+  })
+  test('the repo key is the repo, else the folder name; a session with neither is in the hall', () => {
     expect(repoKey({ repo: 'mono', cwdName: 'app' })).toBe('mono')
     expect(repoKey({ repo: '', cwdName: 'app' })).toBe('app')
-    const fl = floorsOf([{ repo: '', cwdName: 'x', arrivedAt: 1, stale: false }, { repo: '', cwdName: 'x', arrivedAt: 2, stale: false }])
+    const fl = floorsOf([{ repo: '', cwdName: 'x', arrivedAt: 1, stale: false }, { repo: '', cwdName: '', arrivedAt: 2, stale: false }])
     expect(fl.map((f) => f.repo)).toEqual([null, 'x'])
     expect(floorFor(fl, { repo: '', cwdName: '' })).toBe(0)
   })
-  test('floorInfos counts every session on its floor, stale ones too', () => {
-    const all = [s('a', 1), s('a', 2), s('a', 3, true), s('b', 4)]
-    expect(floorInfos(floorsOf(all), all)).toEqual([{ n: 0, repo: null, count: 1 }, { n: 1, repo: 'a', count: 3 }])
+  test('floorInfos counts every session on its floor, stale ones too, the hall included', () => {
+    const all = [s('a', 1), s('a', 2), s('a', 3, true), s('b', 4), { repo: '', cwdName: '', arrivedAt: 5, stale: false }]
+    expect(floorInfos(floorsOf(all), all)).toEqual([{ n: 0, repo: null, count: 1 }, { n: 1, repo: 'a', count: 3 }, { n: 2, repo: 'b', count: 1 }])
   })
 })

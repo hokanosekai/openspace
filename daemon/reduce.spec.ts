@@ -397,13 +397,15 @@ describe('placement and bounds', () => {
     feed(st, ev({ kind: 'hb', agents: [], turnActive: false, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'app', model: '' }))
     expect(one(st).seat).toBe(0)
   })
-  test('a placed session keeps its seat when its repo changes', () => {
+  test('a session whose repo changes moves to the floor of its new repo and takes a seat there', () => {
     const st = emptyState()
-    feed(st, ev({ kind: 'session', cwdName: 'a', repo: 'a' }))
-    feed(st, ev({ kind: 'session', cwdName: 'b', repo: 'b' }, { pid: 2 }))
-    feed(st, ev({ kind: 'hb', agents: [], turnActive: false, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'a', model: '', repo: 'b' }))
-    expect(one(st).seat).toBe(0)
-    expect(one(st).repo).toBe('b')
+    for (const r of ['a', 'b', 'c']) feed(st, ev({ kind: 'session', cwdName: r, repo: r }, { pid: r.charCodeAt(0) - 96 }))
+    expect([1, 2, 3].map((p) => one(st, p).floor)).toEqual([1, 2, 3])
+    feed(st, ev({ kind: 'hb', agents: [], turnActive: false, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'c', model: '', repo: 'a' }, { pid: 3 }))
+    expect(one(st, 3).repo).toBe('a')
+    expect(one(st, 3).floor).toBe(1)
+    expect(one(st, 3).seat).toBe(1)
+    expect(one(st, 1).seat).toBe(0)
   })
   test('sessions are capped, a new pid past the cap is ignored', () => {
     const st = emptyState()
@@ -466,7 +468,7 @@ describe('tool failures', () => {
 
 describe('floors', () => {
   const join = (st: State, pid: number, repo: string, now: number) => reduce(st, ev({ kind: 'session', cwdName: repo, repo }, { pid }), now)
-  test('two Antigravity conversations without a workspace both stay on floor 0, named from the label', () => {
+  test('two Antigravity conversations without a workspace both stay in the hall, named from the label', () => {
     const st = emptyState()
     const scratch = (sid: string) => ev({ kind: 'session', cwdName: '', label: 'antigravity' }, { agent: 'antigravity', pid: 901, sid })
     feed(st, scratch('g1'), scratch('g2'))
@@ -475,38 +477,48 @@ describe('floors', () => {
     expect(all.map((s) => view(s).floor)).toEqual([0, 0])
     expect(all.map((s) => s.displayName)).toEqual(['antigravity', 'antigravity #2'])
     expect(all.map((s) => s.placed)).toEqual([true, true])
+    expect(all.map((s) => s.seat)).toEqual([0, 1])
   })
-  test('a repo gets a floor with its second live session, both move to it and are seated there', () => {
+  test('a repo gets its floor with its first session, seated at seat 0', () => {
     const st = emptyState()
     join(st, 1, 'mono', 1000)
-    expect(view(one(st, 1)).floor).toBe(0)
+    expect(view(one(st, 1)).floor).toBe(1)
+    expect(one(st, 1).seat).toBe(0)
+  })
+  test('a second session of the repo joins the floor and moves nobody', () => {
+    const st = emptyState()
+    join(st, 1, 'mono', 1000)
     join(st, 2, 'mono', 2000)
     expect([one(st, 1), one(st, 2)].map((x) => view(x).floor)).toEqual([1, 1])
     expect([one(st, 1).seat, one(st, 2).seat]).toEqual([0, 1])
   })
-  test('seats are per floor: a lone session on floor 0 takes seat 0 again', () => {
+  test('another repo is another floor, with its own seats', () => {
     const st = emptyState()
     join(st, 1, 'mono', 1000)
     join(st, 2, 'mono', 2000)
     join(st, 3, 'solo', 3000)
-    expect(view(one(st, 3)).floor).toBe(0)
+    expect(view(one(st, 3)).floor).toBe(2)
     expect(one(st, 3).seat).toBe(0)
   })
-  test('a floor goes when its repo drops under 2: the survivor is back on floor 0 with a seat there', () => {
+  test('the floor goes with the last session of the repo', () => {
     const st = emptyState()
     join(st, 1, 'mono', 1000)
     join(st, 2, 'mono', 2000)
     reduce(st, ev({ kind: 'bye', reason: 'exit' }, { pid: 2 }), 3000)
-    expect(view(one(st, 1)).floor).toBe(0)
+    expect(view(one(st, 1)).floor).toBe(1)
     expect(one(st, 1).seat).toBe(0)
+    expect(st.floorBorn.has('mono')).toBe(true)
+    reduce(st, ev({ kind: 'bye', reason: 'exit' }, { pid: 1 }), 4000)
+    expect(st.floorBorn.has('mono')).toBe(false)
   })
-  test('a stale session does not count: the floor goes, the pair is back on floor 0', () => {
+  test('a stale session keeps its floor and its seat', () => {
     const st = emptyState()
     join(st, 1, 'mono', 1000)
     join(st, 2, 'mono', 2000)
     one(st, 2).stale = true
     relayout(st, noEffects())
-    expect([one(st, 1), one(st, 2)].map((x) => view(x).floor)).toEqual([0, 0])
+    expect([one(st, 1), one(st, 2)].map((x) => view(x).floor)).toEqual([1, 1])
+    expect([one(st, 1).seat, one(st, 2).seat]).toEqual([0, 1])
   })
   test('a full floor leaves the session standing, as a full room does', () => {
     const st = emptyState()
@@ -517,9 +529,11 @@ describe('floors', () => {
   })
   test('a floor change shows in the patch of every moved session', () => {
     const st = emptyState()
-    join(st, 1, 'mono', 1000)
+    join(st, 1, 'a', 1000)
+    join(st, 2, 'b', 2000)
+    expect([1, 2].map((p) => one(st, p).floor)).toEqual([1, 2])
     const fx = noEffects()
-    reduce(st, ev({ kind: 'session', cwdName: 'mono', repo: 'mono' }, { pid: 2 }), 2000, fx)
+    reduce(st, ev({ kind: 'hb', agents: [], turnActive: false, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'a', model: '', repo: 'b' }, { pid: 1 }), 3000, fx)
     const out = patches(st, fx).flatMap((p) => (p.kind === 'session' ? [p.session.id + ':' + p.session.floor] : []))
     expect(out.sort()).toEqual(['1:1', '2:1'])
   })
@@ -539,34 +553,29 @@ describe('floor numbers stay while their repo lives', () => {
     reduce(st, ev({ kind: 'bye', reason: 'exit' }, { pid: 1 }), 6000)
     expect([2, 3, 4, 5].map((p) => floorOfPid(st, p))).toEqual([1, 2, 2, 1])
   })
-  test('a repo that drops to one and comes back gets a fresh birth', () => {
+  test('a repo that is gone and comes back gets a fresh birth, above the others', () => {
     const st = emptyState()
     join(st, 1, 'a', 1000)
-    join(st, 2, 'a', 2000)
-    join(st, 3, 'b', 3000)
-    join(st, 4, 'b', 4000)
-    reduce(st, ev({ kind: 'bye', reason: 'exit' }, { pid: 2 }), 5000)
+    join(st, 2, 'b', 3000)
+    reduce(st, ev({ kind: 'bye', reason: 'exit' }, { pid: 1 }), 5000)
+    expect(floorOfPid(st, 2)).toBe(1)
     join(st, 5, 'a', 6000)
-    expect([1, 5, 3, 4].map((p) => floorOfPid(st, p))).toEqual([2, 2, 1, 1])
+    expect([2, 5].map((p) => floorOfPid(st, p))).toEqual([1, 2])
   })
-})
-
-describe('floor teardown on a stale session', () => {
-  const join = (st: State, pid: number, repo: string, now: number) => reduce(st, ev({ kind: 'session', cwdName: repo, repo }, { pid }), now)
-  const floors = (st: State, pids: number[]) => pids.map((p) => one(st, p).floor)
-  test('a stale session takes its floor down at once, and back live it is re-derived in birth order', () => {
+  test('a stale session does not move its floor: a repo of stale sessions keeps its place in birth order', () => {
     const st = emptyState()
     join(st, 1, 'a', 1000)
     join(st, 2, 'a', 2000)
     join(st, 3, 'b', 3000)
     join(st, 4, 'b', 4000)
-    expect(floors(st, [1, 2, 3, 4])).toEqual([1, 1, 2, 2])
+    expect([1, 2, 3, 4].map((p) => floorOfPid(st, p))).toEqual([1, 1, 2, 2])
+    one(st, 1).stale = true
     one(st, 2).stale = true
     relayout(st, noEffects())
-    expect(floors(st, [1, 2, 3, 4])).toEqual([0, 0, 1, 1])
+    expect([1, 2, 3, 4].map((p) => floorOfPid(st, p))).toEqual([1, 1, 2, 2])
     join(st, 2, 'a', 5000)
     expect(one(st, 2).stale).toBe(false)
-    expect(floors(st, [1, 2, 3, 4])).toEqual([1, 1, 2, 2])
+    expect([1, 2, 3, 4].map((p) => floorOfPid(st, p))).toEqual([1, 1, 2, 2])
   })
 })
 
