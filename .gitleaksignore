@@ -1,0 +1,4 @@
+# redact test: a sample JWT that redact() must mask (test fixture, not a secret)
+03a134c1c078de6565aaa5c0b20c8337a03718ed:tests/redact.test.ts:jwt:10
+# the same fixture quoted in the v1 plan
+2ab4b64af8014d973a9c7983606cc7a19f39b12b:docs/plans/2026-12-20-openspace-mod.md:jwt:1400
