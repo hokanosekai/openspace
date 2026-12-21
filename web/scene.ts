@@ -127,6 +127,7 @@ export class Scene {
       if (!seen.has(a.id) && !a.leaving) {
         this.release(a)
         if (instant) {
+          this.unnap(a)
           this.actors.delete(a.id) // gone while the page was away: no walk to the lift
           continue
         }
@@ -158,7 +159,7 @@ export class Scene {
         this.sleep(a, s) // a stale session never meets: it frees its seat and naps
         continue
       }
-      if (a.startle > mono) continue // it sits up and holds still
+      if (a.startle > mono && !this.meets.has(a.id)) continue // it sits up and holds still (a meeting wins)
       if (a.nap !== null) {
         this.wake(a, mono)
         continue
@@ -286,6 +287,14 @@ export class Scene {
       w.riding = to
       return
     }
+    if ('napSpots' in w) {
+      // the second seat of a sofa nap follows too (the first one is the spot, moved below)
+      for (const sp of (w as Actor).napSpots.slice(1)) {
+        const old = spotKey(w.floor, sp)
+        if (this.taken.get(old) === w) this.taken.delete(old)
+        this.taken.set(spotKey(to, sp), w)
+      }
+    }
     if (w.spot !== null) {
       const old = spotKey(w.floor, w.spot)
       if (this.taken.get(old) === w) this.taken.delete(old)
@@ -299,6 +308,7 @@ export class Scene {
   // The floor of a session changed. On screen the avatar walks to the lift and is gone from its floor on arrival; the new floor, if it is on screen, shows it coming out of the lift.
   // A floor not on screen plays nothing.
   private changeFloor(w: Walker, to: number, home: GridPt, instant = false): void {
+    if ('napSpots' in w) this.unnap(w as Actor) // the nap is decided again on the new floor
     this.release(w)
     w.hyst = new Hysteresis()
     w.home = home
@@ -371,6 +381,7 @@ export class Scene {
       this.release(a)
       a.dwell = 0
       a.book = a.act?.variant === 'book'
+      a.place = 'desk'
       return i
     }
     return null
@@ -445,6 +456,7 @@ export class Scene {
     this.release(w)
     w.hyst = new Hysteresis()
     this.taken.set(key, w)
+    if ('dwell' in w) (w as Actor).dwell = 0
     w.spot = idx
     w.place = sp.kind
     w.target = { ...sp.at }
@@ -480,6 +492,7 @@ export class Scene {
       const o = plan.get(a.id)
       const away = a.idleAway
       a.act = o && o.act !== 'desk' ? o : null
+      a.dwell = 0
       if (a.act !== null && a.act.act !== 'stretch') a.idleAway = true
       a.actRepo = a.act && a.act.floor !== 0 ? (repos.get(a.act.floor) ?? null) : null
       // a place of the idle life that is not the one of the new slot is let go now, so two avatars that swap places do not wait for each other
@@ -495,6 +508,7 @@ export class Scene {
       if (a.act && (!s || a.leaving || s.status !== 'idle' || this.meets.has(a.id) || inMeeting(s))) {
         a.act = null
         a.actRepo = null
+        if (s && a.idleAway && !a.book && a.spot === null && this.seated(a, s)) a.idleAway = false // dropped before it ever left its desk
       }
       if (s && !a.leaving && a.idleAway && !a.run && a.startle <= mono && (s.status === 'working' || s.status === 'waiting_perm') && !this.meets.has(a.id)) this.hurry(a)
     }
@@ -523,7 +537,16 @@ export class Scene {
       return
     }
     this.goSpot(a, a.napSpots[0] as number)
-    for (const sp of a.napSpots.slice(1)) this.taken.set(spotKey(a.floor, sp), a)
+    for (const sp of a.napSpots.slice(1)) {
+      const h = this.taken.get(spotKey(a.floor, sp))
+      if (h !== undefined && h !== a) {
+        this.unnap(a) // somebody else holds the second seat: no sofa nap, it sleeps at its desk
+        a.nap = 'desk'
+        this.go(a, 'desk')
+        return
+      }
+      this.taken.set(spotKey(a.floor, sp), a)
+    }
   }
 
   // A sofa seat is free for a nap when nobody holds it and the plan of the slot has not given it to somebody.
@@ -634,7 +657,7 @@ export class Scene {
   // The awake avatars sitting on the sofa of a floor, by id: those who talk to each other.
   sitters(floor: number): number[] {
     const out: number[] = []
-    for (const a of this.actors.values()) if (a.place === 'sofa' && a.floor === floor && a.riding === null && !a.leaving && a.path.length === 0 && a.nap === null) out.push(a.id)
+    for (const a of this.actors.values()) if (a.place === 'sofa' && a.floor === floor && a.riding === null && !a.leaving && a.path.length === 0 && a.nap === null && a.spot !== null && this.taken.get(spotKey(a.floor, a.spot)) === a) out.push(a.id)
     return out.sort((x, y) => x - y)
   }
 

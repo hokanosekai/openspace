@@ -1821,3 +1821,80 @@ describe('identity by id', () => {
     expect(sc.helpers.get('4194305:g1')!.id).toBe(4194305)
   })
 })
+
+describe('nap seats follow the avatar, and sitters hold their seat', () => {
+  const free = () => true
+  const sofaId = [1, 2, 3, 4, 5, 6, 7, 8].find((i) => napOf(i, 0, free) !== null)!
+  const takenOf = (sc: Scene) => (sc as unknown as { taken: Map<string, unknown> }).taken
+  const heldBy = (sc: Scene, a: Actor): string[] => [...takenOf(sc)].filter(([, w]) => w === a).map(([k]) => k)
+  const napper = (floor: number, repo: string, over: Partial<SessionView> = {}) => sv(sofaId, 5, { floor, repo, status: 'stale', ...over })
+  test('an instant sync that drops a napper frees both seats', () => {
+    const { sc, m } = world(sv(sofaId, 0, { status: 'stale' }))
+    run(sc, m, 30_000)
+    const a = sc.actors.get(sofaId)!
+    expect(a.nap).toBe('sofa')
+    sc.sync([], true)
+    expect(sc.actors.has(sofaId)).toBe(false)
+    expect(heldBy(sc, a)).toEqual([])
+  })
+  test('a renumber of the floor of a sofa napper moves both seats', () => {
+    const sc = new Scene()
+    sc.setView(2)
+    const m = new Map([[sofaId, napper(2, 'mono')]])
+    sc.sync(m.values(), true)
+    run(sc, m, 30_000)
+    const a = sc.actors.get(sofaId)!
+    expect(a.nap).toBe('sofa')
+    const spots = [...a.napSpots]
+    m.set(sofaId, napper(1, 'mono'))
+    sc.sync(m.values())
+    expect(a.floor).toBe(1)
+    expect(heldBy(sc, a).sort()).toEqual(spots.map((sp) => `1:${sp}`).sort())
+  })
+  test('a floor change ends the nap: the seats are free and the nap is decided again', () => {
+    const sc = new Scene()
+    sc.setView(1)
+    const m = new Map([[sofaId, napper(1, 'a')]])
+    sc.sync(m.values(), true)
+    run(sc, m, 30_000)
+    const a = sc.actors.get(sofaId)!
+    expect(a.nap).toBe('sofa')
+    m.set(sofaId, napper(2, 'b'))
+    sc.sync(m.values())
+    expect(a.nap).toBeNull()
+    expect(a.napSpots).toEqual([])
+    expect(heldBy(sc, a)).toEqual([])
+  })
+  test('a second seat held by somebody else is not taken: the nap falls back to the desk', () => {
+    const { sc, m } = world(sv(sofaId, 0, { status: 'stale' }))
+    run(sc, m, 30_000)
+    const a = sc.actors.get(sofaId)!
+    const second = a.napSpots[1]!
+    const other = { fake: true }
+    takenOf(sc).set(`0:${second}`, other)
+    run(sc, m, 300)
+    expect(takenOf(sc).get(`0:${second}`)).toBe(other)
+    expect(a.nap).toBe('desk')
+  })
+  test('an avatar that woke and let its seat go is not a sitter', () => {
+    const { sc, m } = world(sv(sofaId, 0, { status: 'stale' }))
+    run(sc, m, 30_000)
+    m.set(sofaId, sv(sofaId, 0))
+    run(sc, m, 100)
+    const a = sc.actors.get(sofaId)!
+    expect(a.place).toBe('sofa')
+    expect(a.spot).toBeNull()
+    expect(sc.sitters(0)).toEqual([])
+  })
+  test('a meeting that starts during the start of a waker wins at once', () => {
+    const { sc, m } = world(sv(sofaId, 0, { status: 'stale' }))
+    run(sc, m, 30_000)
+    const a = sc.actors.get(sofaId)!
+    m.set(sofaId, sv(sofaId, 0))
+    run(sc, m, 100)
+    expect(a.startle).toBeGreaterThan(now)
+    m.set(sofaId, sv(sofaId, 0, { agents: [{ id: 'g', type: 'Explore', desc: 'd', startedAt: 0 }] }))
+    run(sc, m, 300)
+    expect(a.place).toBe('meeting')
+  })
+})
