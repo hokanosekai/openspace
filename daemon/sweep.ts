@@ -1,9 +1,15 @@
 // Liveness: a dead pid leaves at once, a silent live one turns stale and leaves later. The daemon's clock decides.
-import { noEffects, PAIR_MS, relayout, remove, resolveTo, type Effects, type State } from './reduce'
+import { noEffects, PAIR_MS, relayout, remove, resolveTo, type Effects, type Session, type State } from './reduce'
 
 export const STALE_MS = 60_000
 export const GONE_MS = 10 * 60_000
+// Codex and Antigravity send no heartbeat: silence only means the agent waits for the user, so the windows are long.
+export const QUIET_STALE_MS = 15 * 60_000
+export const QUIET_GONE_MS = 30 * 60_000
 export const LATE_MS = 30_000
+
+const staleAfter = (s: Session): number => (s.agent === 'claude-code' ? STALE_MS : QUIET_STALE_MS)
+const goneAfter = (s: Session): number => (s.agent === 'claude-code' ? GONE_MS : QUIET_GONE_MS)
 
 export type Alive = (pid: number) => boolean
 
@@ -36,11 +42,11 @@ export function sweep(state: State, now: number, lastSweep: number, alive: Alive
       remove(state, s.id, fx)
       continue
     }
-    if (!s.stale && now - s.lastSeen > STALE_MS) {
+    if (!s.stale && now - s.lastSeen > staleAfter(s)) {
       s.stale = true
       s.staleSince = now
       fx.changed.add(s.id)
-    } else if (s.stale && s.staleSince !== null && now - s.staleSince > GONE_MS) remove(state, s.id, fx)
+    } else if (s.stale && s.staleSince !== null && now - s.staleSince > goneAfter(s)) remove(state, s.id, fx)
   }
   relayout(state, fx)
   const keep: typeof state.outbound = []

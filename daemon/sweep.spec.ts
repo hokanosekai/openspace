@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { WireEvent } from '../shared/wire'
-import { emptyState, PAIR_MS, reduce, statusOf } from './reduce'
-import { GONE_MS, isAlive, STALE_MS, sweep } from './sweep'
+import { emptyState, PAIR_MS, reduce, statusOf, type State } from './reduce'
+import { GONE_MS, isAlive, QUIET_GONE_MS, QUIET_STALE_MS, STALE_MS, sweep } from './sweep'
 
 const start = (pid: number, at: number) => {
   const st = emptyState()
@@ -76,5 +76,58 @@ describe('sweep of unpaired sends', () => {
     const fx = sweep(st, 100_000, 1000, () => true)
     expect(fx.flights).toEqual([])
     expect(st.outbound).toEqual([])
+  })
+})
+
+describe('agents without a heartbeat', () => {
+  const hosted = (st: State, agent: 'codex' | 'antigravity', sid: string, hostPid: number, at: number) =>
+    reduce(st, { agent, pid: hostPid, sid, epoch: 0, seq: 0, kind: 'session', cwdName: 'r' } as WireEvent, at)
+  const sessionOf = (st: State, sid: string) => [...st.sessions.values()].find((s) => s.sid === sid)!
+
+  test('silence past the Claude Code window means nothing; 15 min makes it stale; 30 min later it leaves', () => {
+    const st = emptyState()
+    hosted(st, 'codex', 'c1', 900, 0)
+    sweep(st, STALE_MS + 1, STALE_MS - 4000, () => true)
+    expect(statusOf(sessionOf(st, 'c1'))).toBe('idle')
+    let t = QUIET_STALE_MS + 1
+    sweep(st, t, t - 5000, () => true)
+    expect(statusOf(sessionOf(st, 'c1'))).toBe('stale')
+    t += GONE_MS + 1
+    sweep(st, t, t - 5000, () => true)
+    expect(st.sessions.size).toBe(1)
+    t += QUIET_GONE_MS
+    sweep(st, t, t - 5000, () => true)
+    expect(st.sessions.size).toBe(0)
+  })
+  test('the same quiet rule holds for Antigravity', () => {
+    const st = emptyState()
+    hosted(st, 'antigravity', 'g1', 901, 0)
+    const t = QUIET_STALE_MS + 1
+    sweep(st, t, t - 5000, () => true)
+    expect(statusOf(sessionOf(st, 'g1'))).toBe('stale')
+  })
+  test('a dead host pid removes every session of that host, and only those', () => {
+    const st = emptyState()
+    hosted(st, 'codex', 'c1', 900, 0)
+    hosted(st, 'codex', 'c2', 900, 0)
+    hosted(st, 'antigravity', 'g1', 901, 0)
+    reduce(st, { pid: 42, sid: 's', epoch: 1, seq: 0, kind: 'session', cwdName: 'a' } as WireEvent, 0)
+    const fx = sweep(st, 5000, 0, (pid) => pid !== 900)
+    expect(fx.removed.length).toBe(2)
+    expect([...st.sessions.values()].map((s) => s.agent).sort()).toEqual(['antigravity', 'claude-code'])
+    expect(st.byKey.size).toBe(1)
+  })
+  test('a live host keeps its sessions', () => {
+    const st = emptyState()
+    hosted(st, 'codex', 'c1', 900, 0)
+    hosted(st, 'codex', 'c2', 900, 0)
+    const fx = sweep(st, 5000, 0, () => true)
+    expect(fx.removed).toEqual([])
+    expect(st.sessions.size).toBe(2)
+  })
+  test('Claude Code keeps its 60 s and 10 min windows', () => {
+    const st = start(42, 0)
+    sweep(st, STALE_MS + 1, STALE_MS - 4000, () => true)
+    expect(statusOf(st.sessions.get(42)!)).toBe('stale')
   })
 })
