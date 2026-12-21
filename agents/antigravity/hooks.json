@@ -1,0 +1,49 @@
+{
+  "openspace": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "openspace-hook antigravity SessionStart",
+        "timeout": 2
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "openspace-hook antigravity PreInvocation",
+        "timeout": 2
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "openspace-hook antigravity PreToolUse",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "openspace-hook antigravity PostToolUse",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "openspace-hook antigravity Stop",
+        "timeout": 2
+      }
+    ]
+  }
+}

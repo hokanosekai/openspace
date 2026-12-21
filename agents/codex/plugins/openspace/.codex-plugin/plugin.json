@@ -1,0 +1,16 @@
+{
+  "name": "openspace",
+  "version": "0.6.0",
+  "description": "Shows this Codex session in the openspace office on 127.0.0.1. Observe only: sends tool names and statuses, never prompts or tool input.",
+  "license": "MIT",
+  "keywords": [
+    "openspace",
+    "observability",
+    "local"
+  ],
+  "interface": {
+    "displayName": "openspace",
+    "shortDescription": "Live office view of local agent sessions",
+    "category": "Developer Tools"
+  }
+}

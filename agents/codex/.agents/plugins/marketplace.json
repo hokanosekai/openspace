@@ -1,0 +1,14 @@
+{
+  "name": "openspace",
+  "owner": {
+    "name": "openspace"
+  },
+  "plugins": [
+    {
+      "name": "openspace",
+      "source": "./plugins/openspace",
+      "description": "Shows Codex sessions in the openspace office",
+      "category": "development"
+    }
+  ]
+}
