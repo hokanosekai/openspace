@@ -36,9 +36,9 @@ describe('lookOf', () => {
     expect(new Set(looks.map((l) => l.top))).toEqual(new Set(TOP_STYLES))
     for (const style of HAIR_STYLES) expect(looks.filter((l) => l.style === style).length).toBeGreaterThan(30)
   })
-  test('the key is the session id, else the pid', () => {
-    expect(lookKey({ sid: 'abc', pid: 4 })).toBe('abc')
-    expect(lookKey({ sid: '', pid: 4 })).toBe('4')
+  test('the key is the session id, else the id', () => {
+    expect(lookKey({ sid: 'abc', id: 4 })).toBe('abc')
+    expect(lookKey({ sid: '', id: 4 })).toBe('4')
   })
 })
 

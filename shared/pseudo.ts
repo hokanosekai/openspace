@@ -18,7 +18,7 @@ export function pseudoOf(sid: string): string {
   return `${ADJ[fnv1a(`a:${sid}`) % ADJ.length]} ${NOUN[fnv1a(`n:${sid}`) % NOUN.length]}`
 }
 
-export type Named = { pid: number; sid: string; arrivedAt: number }
+export type Named = { id: number; sid: string; arrivedAt: number }
 
 // Names are given once and kept while the session lives: the older of two equal pseudos keeps the plain one, the other gets "#2",
 // and the "#2" does not turn plain when the older leaves (same rule as the v1 display name).
@@ -26,19 +26,19 @@ export class Pseudos {
   private kept = new Map<number, { key: string; name: string }>()
 
   assign(sessions: Iterable<Named>): Map<number, string> {
-    const list = [...sessions].sort((a, b) => a.arrivedAt - b.arrivedAt || a.pid - b.pid)
-    const live = new Set(list.map((s) => s.pid))
-    for (const pid of [...this.kept.keys()]) if (!live.has(pid)) this.kept.delete(pid)
+    const list = [...sessions].sort((a, b) => a.arrivedAt - b.arrivedAt || a.id - b.id)
+    const live = new Set(list.map((s) => s.id))
+    for (const id of [...this.kept.keys()]) if (!live.has(id)) this.kept.delete(id)
     for (const s of list) {
-      const key = s.sid || String(s.pid)
-      if (this.kept.get(s.pid)?.key === key) continue
-      this.kept.delete(s.pid)
+      const key = s.sid || String(s.id)
+      if (this.kept.get(s.id)?.key === key) continue
+      this.kept.delete(s.id)
       const base = pseudoOf(key)
       const taken = new Set([...this.kept.values()].map((k) => k.name))
       let name = base
       for (let n = 2; taken.has(name); n++) name = `${base} #${n}`
-      this.kept.set(s.pid, { key, name })
+      this.kept.set(s.id, { key, name })
     }
-    return new Map([...this.kept].map(([pid, k]) => [pid, k.name]))
+    return new Map([...this.kept].map(([id, k]) => [id, k.name]))
   }
 }

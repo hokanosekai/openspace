@@ -47,6 +47,7 @@ describe('ingest', () => {
     expect((await post([ev({ agent: 'codex', pid: 900, sid: 'cx', epoch: 0, seq: 0, kind: 'session', cwdName: 'x', repo: 'x' })])).status).toBe(204)
     const j: any = await (await fetch(`${base}/state`, { headers: cookie })).json()
     expect(j.sessions[0]).toMatchObject({ agent: 'codex', id: 4194305, sid: 'cx' })
+    expect(j.sessions[0].pid).toBeUndefined()
   })
   test('the new bodies land in the state: repo, agent task, idle time', async () => {
     await post([

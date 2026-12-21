@@ -33,7 +33,7 @@ describe('pseudoOf', () => {
 })
 
 describe('Pseudos', () => {
-  const s = (pid: number, sid: string, arrivedAt: number) => ({ pid, sid, arrivedAt })
+  const s = (id: number, sid: string, arrivedAt: number) => ({ id, sid, arrivedAt })
   test('a session keeps its pseudo across calls', () => {
     const book = new Pseudos()
     const first = book.assign([s(1, 'x1', 10)]).get(1)
@@ -59,7 +59,7 @@ describe('Pseudos', () => {
     book.assign([])
     expect(book.assign([s(5, 'same', 50)]).get(5)).toBe(pseudoOf('same'))
   })
-  test('an empty session id falls back to the pid, and a new id renames', () => {
+  test('an empty session id falls back to the id, and a new id renames', () => {
     const book = new Pseudos()
     expect(book.assign([s(7, '', 1)]).get(7)).toBe(pseudoOf('7'))
     expect(book.assign([s(7, 'real-id', 1)]).get(7)).toBe(pseudoOf('real-id'))

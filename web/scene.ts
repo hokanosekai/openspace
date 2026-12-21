@@ -17,22 +17,22 @@ export const BREAK_MS = 3 * 60_000 // a break lasts this long, then the avatar w
 export const MEETING_GRACE_MS = 2000 // a meeting ends once its condition has been false this long (a parallel tool call must not break it)
 export const PERIOD_MS = 45 * 60_000 // further breaks start this long after the previous start
 
-// When the first break of a session starts, in idle time: COFFEE_MS plus a stable jitter drawn from the pid. scale shrinks every duration alike (debug).
-export function breakStart(pid: number, scale = 1): number {
-  return Math.round((COFFEE_MS + (fnv1a(String(pid)) % JITTER_MS)) * scale)
+// When the first break of a session starts, in idle time: COFFEE_MS plus a stable jitter drawn from the id. scale shrinks every duration alike (debug).
+export function breakStart(id: number, scale = 1): number {
+  return Math.round((COFFEE_MS + (fnv1a(String(id)) % JITTER_MS)) * scale)
 }
 
 // Pure function of how long the session has been idle: true during a break, false before the first one and between breaks.
-export function onBreak(idleFor: number, pid: number, scale = 1): boolean {
-  const t = idleFor - breakStart(pid, scale)
+export function onBreak(idleFor: number, id: number, scale = 1): boolean {
+  const t = idleFor - breakStart(id, scale)
   if (t < 0) return false
   return t % Math.round(PERIOD_MS * scale) < Math.round(BREAK_MS * scale)
 }
 
 export type Walker = { pos: GridPt; path: GridPt[]; target: GridPt; home: GridPt; place: Place; spot: number | null; hyst: Hysteresis; floor: number; riding: number | null; repo: string }
 // key and family feed the look (see look.ts); they are kept here so an avatar that is walking out after its session is gone keeps its look.
-export type Actor = Walker & { pid: number; leaving: boolean; key: string; keyPinned: boolean; family: Family }
-export type Helper = Walker & { pid: number; agentId: string; type: string; leaving: boolean; family: Family }
+export type Actor = Walker & { id: number; leaving: boolean; key: string; keyPinned: boolean; family: Family }
+export type Helper = Walker & { id: number; agentId: string; type: string; leaving: boolean; family: Family }
 export type PlaneFlight = { from: GridPt; to: GridPt; t0: number; fromFloor: number; toFloor: number }
 
 const cellOf = (p: GridPt) => ({ x: Math.floor(p.gx), y: Math.floor(p.gy) })
@@ -50,12 +50,12 @@ export function route(from: GridPt, to: GridPt): GridPt[] {
 
 export class Scene {
   actors = new Map<number, Actor>()
-  helpers = new Map<string, Helper>() // subagents, key "<pid>:<agentId>"
+  helpers = new Map<string, Helper>() // subagents, key "<id>:<agentId>"
   flights: PlaneFlight[] = []
   private taken = new Map<string, Walker>() // floor:index into SPOTS -> who holds it
   private view = 0 // floor on screen: only there walks are played
-  private meets = new Map<number, Slot>() // pid -> the table its meeting holds
-  private metOff = new Map<number, number>() // pid -> since when its meeting condition is false
+  private meets = new Map<number, Slot>() // id -> the table its meeting holds
+  private metOff = new Map<number, number>() // id -> since when its meeting condition is false
   private coffeeMs: number
 
   constructor(opts: { coffeeMs?: number } = {}) {
@@ -67,12 +67,12 @@ export class Scene {
     const seen = new Set<number>()
     for (const s of list) {
       if (s.seat === null) continue
-      seen.add(s.pid)
+      seen.add(s.id)
       const spot = seatSpots(s.seat).stand
-      const a = this.actors.get(s.pid)
+      const a = this.actors.get(s.id)
       const inst = instant || s.floor !== this.view
       if (a) {
-        // The look never changes mid-session: the key is the pid until the first session id arrives, then that id for good.
+        // The look never changes mid-session: the key is the id until the first session id arrives, then that id for good.
         if (!a.keyPinned && s.sid) {
           a.key = s.sid
           a.keyPinned = true
@@ -80,14 +80,14 @@ export class Scene {
         a.family = modelFamily(s.model)
         if ((a.riding ?? a.floor) !== s.floor) {
           a.leaving = false
-          if (!instant && this.renumbered(a, s.floor, s.repo)) this.renumber(a, s.floor, s.pid)
+          if (!instant && this.renumbered(a, s.floor, s.repo)) this.renumber(a, s.floor, s.id)
           else this.changeFloor(a, s.floor, spot, instant)
         }
         a.repo = s.repo
       }
       if (!a) {
-        this.actors.set(s.pid, {
-          pid: s.pid, key: lookKey(s), keyPinned: s.sid !== '', family: modelFamily(s.model), pos: inst ? { ...spot } : { ...DOOR_POS }, path: inst ? [] : route(DOOR_POS, spot), target: spot, home: spot,
+        this.actors.set(s.id, {
+          id: s.id, key: lookKey(s), keyPinned: s.sid !== '', family: modelFamily(s.model), pos: inst ? { ...spot } : { ...DOOR_POS }, path: inst ? [] : route(DOOR_POS, spot), target: spot, home: spot,
           place: 'desk', spot: null, hyst: new Hysteresis(), leaving: false, floor: s.floor, riding: null, repo: s.repo,
         })
       } else if (a.riding !== null) {
@@ -103,7 +103,7 @@ export class Scene {
       }
     }
     for (const a of this.actors.values()) {
-      if (!seen.has(a.pid) && !a.leaving) {
+      if (!seen.has(a.id) && !a.leaving) {
         this.release(a)
         a.riding = null
         a.leaving = true
@@ -119,9 +119,9 @@ export class Scene {
     this.syncHelpers(sessions.values())
     this.syncMeetings(sessions, mono)
     for (const a of this.actors.values()) {
-      const s = sessions.get(a.pid)
+      const s = sessions.get(a.id)
       if (a.leaving || a.riding !== null || !s || s.status === 'stale') continue
-      const slot = this.meets.get(a.pid)
+      const slot = this.meets.get(a.id)
       if (slot) {
         this.meetGo(a, slot, 0)
         continue
@@ -133,14 +133,14 @@ export class Scene {
       }
       const kind = s.status === 'working' && s.tool ? toolKind(s.tool) : null
       const settled = a.hyst.observe(kind, mono)
-      const coffee = s.status === 'idle' && s.idleSince !== null && onBreak(wall - s.idleSince, a.pid, this.coffeeMs / COFFEE_MS)
+      const coffee = s.status === 'idle' && s.idleSince !== null && onBreak(wall - s.idleSince, a.id, this.coffeeMs / COFFEE_MS)
       this.go(a, coffee ? 'coffee' : settled)
     }
     for (const h of this.helpers.values()) {
-      const s = sessions.get(h.pid)
+      const s = sessions.get(h.id)
       const ag = s?.agents.find((x) => x.id === h.agentId)
       if (h.leaving || h.riding !== null || !s || !ag || s.status === 'stale') continue
-      const slot = this.meets.get(h.pid)
+      const slot = this.meets.get(h.id)
       if (slot) {
         this.meetGo(h, slot, 1 + s.agents.findIndex((x) => x.id === h.agentId))
         continue
@@ -154,7 +154,7 @@ export class Scene {
     for (const a of [...this.actors.values()]) {
       this.advance(a, d)
       if (a.riding !== null && a.path.length === 0) this.arrive(a, a.riding)
-      if (a.leaving && a.path.length === 0) this.actors.delete(a.pid)
+      if (a.leaving && a.path.length === 0) this.actors.delete(a.id)
     }
     for (const [key, h] of [...this.helpers]) {
       this.advance(h, d)
@@ -211,7 +211,7 @@ export class Scene {
   }
 
   // The same floor under another number: nothing walks. Its spot key, a riding target and its meeting slot follow.
-  private renumber(w: Walker, to: number, pid: number): void {
+  private renumber(w: Walker, to: number, id: number): void {
     if (w.riding !== null) {
       w.riding = to
       return
@@ -222,8 +222,8 @@ export class Scene {
       this.taken.set(spotKey(to, w.spot), w)
     }
     w.floor = to
-    const slot = this.meets.get(pid)
-    if (slot) this.meets.set(pid, { ...slot, floor: to })
+    const slot = this.meets.get(id)
+    if (slot) this.meets.set(id, { ...slot, floor: to })
   }
 
   // The floor of a session changed. On screen the avatar walks to the lift and is gone from its floor on arrival; the new floor, if it is on screen, shows it coming out of the lift.
@@ -319,20 +319,20 @@ export class Scene {
   // A meeting starts with the session and its live subagents and ends once either condition has failed for MEETING_GRACE_MS (or at once if the session is gone or changed floor).
   // It takes the lowest free table of its floor; a table is free only when nobody still sits at it. A standing meeting takes a table as soon as one frees.
   private syncMeetings(sessions: ReadonlyMap<number, SessionView>, mono: number): void {
-    for (const [pid, slot] of [...this.meets]) {
-      const s = sessions.get(pid)
+    for (const [id, slot] of [...this.meets]) {
+      const s = sessions.get(id)
       let over = !s || s.floor !== slot.floor
       if (s && !over) {
-        if (inMeeting(s)) this.metOff.delete(pid)
+        if (inMeeting(s)) this.metOff.delete(id)
         else {
-          const since = this.metOff.get(pid) ?? mono
-          this.metOff.set(pid, since)
+          const since = this.metOff.get(id) ?? mono
+          this.metOff.set(id, since)
           over = mono - since >= MEETING_GRACE_MS
         }
       }
       if (over) {
-        this.meets.delete(pid)
-        this.metOff.delete(pid)
+        this.meets.delete(id)
+        this.metOff.delete(id)
       }
     }
     const occupied = (floor: number): Set<number> => {
@@ -346,12 +346,12 @@ export class Scene {
     }
     const candidates = [...sessions.values()]
       .filter((s) => {
-        const a = this.actors.get(s.pid)
-        const slot = this.meets.get(s.pid)
+        const a = this.actors.get(s.id)
+        const slot = this.meets.get(s.id)
         return inMeeting(s) && (!slot || !slot.seated) && a !== undefined && !a.leaving && a.riding === null
       })
       .sort((a, b) => a.arrivedAt - b.arrivedAt)
-    for (const s of candidates) this.meets.set(s.pid, pickTable(s.floor, occupied(s.floor)))
+    for (const s of candidates) this.meets.set(s.id, pickTable(s.floor, occupied(s.floor)))
   }
 
   // Participant k (0 is the session) of a meeting goes to its seat, or stands around the table.
@@ -367,17 +367,17 @@ export class Scene {
   }
 
   private syncHelpers(sessions: Iterable<SessionView>, instant = false): void {
-    const want = new Map<string, { owner: Actor; pid: number; agentId: string; type: string; home: GridPt; floor: number; repo: string }>()
+    const want = new Map<string, { owner: Actor; id: number; agentId: string; type: string; home: GridPt; floor: number; repo: string }>()
     for (const s of sessions) {
-      const owner = this.actors.get(s.pid)
+      const owner = this.actors.get(s.id)
       if (!owner || owner.leaving || s.seat === null) continue
       const homes = seatSpots(s.seat).agents
-      s.agents.slice(0, homes.length).forEach((ag, i) => want.set(`${s.pid}:${ag.id}`, { owner, pid: s.pid, agentId: ag.id, type: ag.type, home: homes[i] as GridPt, floor: s.floor, repo: s.repo }))
+      s.agents.slice(0, homes.length).forEach((ag, i) => want.set(`${s.id}:${ag.id}`, { owner, id: s.id, agentId: ag.id, type: ag.type, home: homes[i] as GridPt, floor: s.floor, repo: s.repo }))
     }
     for (const [key, h] of [...this.helpers]) {
       if (want.has(key) || h.leaving) continue
       this.release(h)
-      if (this.actors.get(h.pid)?.leaving) {
+      if (this.actors.get(h.id)?.leaving) {
         h.riding = null
         h.leaving = true
         h.place = 'desk'
@@ -390,13 +390,13 @@ export class Scene {
       if (h) h.family = w.owner.family
       if (h && (h.riding ?? h.floor) !== w.floor) {
         h.leaving = false
-        if (!instant && this.renumbered(h, w.floor, w.repo)) this.renumber(h, w.floor, h.pid)
+        if (!instant && this.renumbered(h, w.floor, w.repo)) this.renumber(h, w.floor, h.id)
         else this.changeFloor(h, w.floor, w.home, instant)
       }
       if (h) h.repo = w.repo
       if (!h) {
         if (w.owner.path.length > 0) continue
-        this.helpers.set(key, { pid: w.pid, agentId: w.agentId, type: w.type, family: w.owner.family, leaving: false, pos: { ...w.home }, path: [], target: w.home, home: w.home, place: 'desk', spot: null, hyst: new Hysteresis(), floor: w.floor, riding: null, repo: w.repo })
+        this.helpers.set(key, { id: w.id, agentId: w.agentId, type: w.type, family: w.owner.family, leaving: false, pos: { ...w.home }, path: [], target: w.home, home: w.home, place: 'desk', spot: null, hyst: new Hysteresis(), floor: w.floor, riding: null, repo: w.repo })
       } else if (h.riding !== null) {
         h.home = w.home
       } else if (h.leaving) {

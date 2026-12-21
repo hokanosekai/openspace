@@ -33,14 +33,14 @@ let floors: FloorInfo[] = [{ n: 0, repo: null, count: 0 }]
 let viewRepo: string | null = null // the floor on screen, by its repo (null is the shared floor): the number below follows it
 let viewFloor = 0
 let firstLoad = true
-const lastFloor = new FloorMemory() // last known floor per pid, kept after `removed` so its last plane keeps it
+const lastFloor = new FloorMemory() // last known floor per id, kept after `removed` so its last plane keeps it
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const store = {
   get: (k: string): string | null => { try { return localStorage.getItem(k) } catch { return null } },
   set: (k: string, v: string): void => { try { localStorage.setItem(k, v) } catch { /* storage may be off */ } },
   del: (k: string): void => { try { localStorage.removeItem(k) } catch { /* storage may be off */ } },
 }
-let hover: { key: string; kind: 'session' | 'agent'; pid: number } | null = null
+let hover: { key: string; kind: 'session' | 'agent'; id: number } | null = null
 let alt = false
 let phase: Phase | null = null
 const phaseChip = document.getElementById('c-phase') as HTMLElement
@@ -132,7 +132,7 @@ function tickLight(): void {
   }
 }
 
-const nameOf = (pid: number): string => names.get(pid) ?? sessions.get(pid)?.displayName ?? ''
+const nameOf = (id: number): string => names.get(id) ?? sessions.get(id)?.displayName ?? ''
 const rename = (): void => {
   names = pseudos.assign(sessions.values())
 }
@@ -159,19 +159,19 @@ function setMeta(f: FloorInfo[], w: Weather | null): void {
   scene.setView(v.n, !renumbered)
 }
 
-function posOf(pid: number): GridPt {
-  const a = scene.actors.get(pid)
+function posOf(id: number): GridPt {
+  const a = scene.actors.get(id)
   if (a) return a.pos
-  const s = sessions.get(pid)
+  const s = sessions.get(id)
   return s && s.seat !== null ? seatSpots(s.seat).stand : DOOR_POS
 }
 
-function select(pid: number | null): void {
-  const same = pid !== null && pid === selected
+function select(id: number | null): void {
+  const same = id !== null && id === selected
   const top = panel.scrollTop
   const wasHidden = panel.hidden
-  selected = pid
-  renderPanel(panel, pid === null ? null : sessions.get(pid) ?? null, pid === null ? '' : nameOf(pid), () => select(null))
+  selected = id
+  renderPanel(panel, id === null ? null : sessions.get(id) ?? null, id === null ? '' : nameOf(id), () => select(null))
   if (panel.hidden) stopDrag()
   else if (wasHidden) placePanel()
   if (same) panel.scrollTop = top
@@ -239,7 +239,7 @@ function hud(link: Link): void {
   const pe = $('c-perms')
   pe.hidden = perms === 0
   pe.textContent = `${perms} waiting for permission`
-  const corridor = all.filter((s) => s.seat === null && s.floor === viewFloor).map((s) => nameOf(s.pid))
+  const corridor = all.filter((s) => s.seat === null && s.floor === viewFloor).map((s) => nameOf(s.id))
   const ce = $('corridor')
   ce.hidden = corridor.length === 0
   ce.textContent = `corridor: ${corridor.join(', ')}`
@@ -250,16 +250,16 @@ function hud(link: Link): void {
 
 function apply(p: Patch): void {
   if (p.kind === 'session') {
-    effects.observe(sessions.get(p.session.pid), p.session, performance.now())
-    sessions.set(p.session.pid, p.session)
+    effects.observe(sessions.get(p.session.id), p.session, performance.now())
+    sessions.set(p.session.id, p.session)
     lastFloor.remember(p.session)
   } else if (p.kind === 'removed') {
-    sessions.delete(p.pid)
-    effects.forget(p.pid)
-    if (selected === p.pid) select(null)
+    sessions.delete(p.id)
+    effects.forget(p.id)
+    if (selected === p.id) select(null)
   } else if (p.kind === 'meta') setMeta(p.floors, p.weather)
   else {
-    const [ff, tf] = flightFloors(p.flight.from, p.flight.to, (pid) => lastFloor.get(pid))
+    const [ff, tf] = flightFloors(p.flight.from, p.flight.to, (id) => lastFloor.get(id))
     scene.addFlight(posOf(p.flight.from), p.flight.to === null ? DOOR_POS : posOf(p.flight.to), performance.now(), ff, tf)
   }
   rename()
@@ -281,7 +281,7 @@ async function load(): Promise<boolean> {
     if (!r.ok) return false
     const j = (await r.json()) as { sessions: SessionView[]; floors?: FloorInfo[]; weather?: Weather | null }
     sessions.clear()
-    for (const s of j.sessions) sessions.set(s.pid, s)
+    for (const s of j.sessions) sessions.set(s.id, s)
     lastFloor.rebuild(j.sessions)
     if (Array.isArray(j.floors) && j.floors.length > 0) floors = j.floors
     weather = j.weather ?? null
@@ -363,8 +363,8 @@ function renderLabels(): void {
   const fixed: HTMLSpanElement[] = []
   const bubbles: { el: HTMLSpanElement; top: number }[] = []
   for (const h of hits) {
-    if (!labelVisible({ key: h.key, kind: h.kind, pid: h.pid, status: h.status }, { selected, hover, alt })) continue
-    fixed.push(tag(h.key, h.name, `tag ${h.kind}${h.kind === 'session' && h.pid === selected ? ' picked' : ''}${h.status === 'stale' ? ' stale' : ''}`, h.label.x * scale, h.label.y * scale))
+    if (!labelVisible({ key: h.key, kind: h.kind, id: h.id, status: h.status }, { selected, hover, alt })) continue
+    fixed.push(tag(h.key, h.name, `tag ${h.kind}${h.kind === 'session' && h.id === selected ? ' picked' : ''}${h.status === 'stale' ? ' stale' : ''}`, h.label.x * scale, h.label.y * scale))
     if (h.kind === 'agent' && h.task) {
       const top = h.label.y * scale - 26
       bubbles.push({ el: tag(`${h.key}:task`, clip(h.task, 24), 'tag task', (h.box.x + h.box.w / 2) * scale, top), top })
@@ -388,11 +388,11 @@ function renderLabels(): void {
 
 canvas.addEventListener('click', (ev) => {
   const hit = pickHit(hits, ev.offsetX / scale, ev.offsetY / scale)
-  select(hit ? hit.pid : null)
+  select(hit ? hit.id : null)
 })
 canvas.addEventListener('mousemove', (ev) => {
   const h = pickHit(hits, ev.offsetX / scale, ev.offsetY / scale)
-  hover = h ? { key: h.key, kind: h.kind, pid: h.pid } : null
+  hover = h ? { key: h.key, kind: h.kind, id: h.id } : null
 })
 canvas.addEventListener('mouseleave', () => { hover = null })
 addEventListener('keydown', (ev) => {

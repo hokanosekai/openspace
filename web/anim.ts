@@ -1,4 +1,4 @@
-// Which pose an avatar is in and which frame of it, from state and the page clock. Pure: `t` is `now + phaseOf(pid)`.
+// Which pose an avatar is in and which frame of it, from state and the page clock. Pure: `t` is `now + phaseOf(id)`.
 import { fnv1a } from '../shared/hash'
 import type { Status } from '../shared/wire'
 import type { Place } from './spots'
@@ -20,7 +20,7 @@ export function poseOf(i: PoseIn): Pose {
 }
 
 export const phaseOfKey = (key: string): number => fnv1a(`phase:${key}`) % 12_000
-export const phaseOf = (pid: number): number => phaseOfKey(String(pid))
+export const phaseOf = (id: number): number => phaseOfKey(String(id))
 
 export const typingHand = (t: number): 0 | 1 => (Math.floor(t / 160) % 2) as 0 | 1
 export const keyLit = (t: number): number => Math.floor(t / 110) % 6

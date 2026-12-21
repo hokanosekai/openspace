@@ -595,7 +595,7 @@ function plane(p: Painter, x: number, y: number, left: boolean): void {
 // ---------- one frame ----------
 const deskDepth = (d: { gx: number; gy: number }): number => d.gx + 1 + d.gy + 0.5
 
-export type Hit = { key: string; pid: number; box: Box; label: { x: number; y: number }; name: string; kind: 'session' | 'agent'; status: Status; task?: string }
+export type Hit = { key: string; id: number; box: Box; label: { x: number; y: number }; name: string; kind: 'session' | 'agent'; status: Status; task?: string }
 
 const masks = new Map<number, Mask>() // the furniture's shadows, baked on first use, one per number of tables shown
 export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number }
@@ -632,7 +632,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const typists = new Map<number, Actor>() // seat -> whoever types at that desk
   let sipper = false
   for (const a of scene.actors.values()) {
-    const s = sessions.get(a.pid)
+    const s = sessions.get(a.id)
     if (!s || s.seat === null || a.path.length > 0 || a.leaving || a.floor !== floor) continue
     if (a.place === 'coffee') sipper = true
     if (a.place === 'desk' && poseOf({ status: s.status, tool: s.tool, place: a.place, walking: false }) === 'type') typists.set(s.seat, a)
@@ -644,8 +644,8 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     const typist = typists.get(i)
     const s = bySeat.get(i)
     desk(p, d.gx, d.gy, {
-      seat: i, mode: screenMode(s), clock: now + (s ? phaseOf(s.pid) : 0), night: night > 0.35,
-      typing: typist === undefined ? null : { t: now + phaseOf(typist.pid), skin: lookOf(typist.key, typist.family).skin },
+      seat: i, mode: screenMode(s), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
+      typing: typist === undefined ? null : { t: now + phaseOf(typist.id), skin: lookOf(typist.key, typist.family).skin },
     })
   } }))
   for (const make of DECOR) items.push(make(p, sipper ? steam(now) : null))
@@ -659,7 +659,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   }
   for (const a of scene.actors.values()) {
     if (a.floor !== floor) continue
-    const s = sessions.get(a.pid)
+    const s = sessions.get(a.id)
     const look = lookOf(a.key, a.family)
     const status: Status = s?.status ?? 'idle'
     const walking = a.path.length > 0
@@ -668,17 +668,17 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     items.push({ depth: a.pos.gx + a.pos.gy, draw: () => {
       const [fx, fy] = at(a.pos.gx, a.pos.gy)
       if (status === 'stale') { p.alpha = 0.55; p.grey = true }
-      const t = now + phaseOf(a.pid)
+      const t = now + phaseOf(a.id)
       const pose = poseOf({ status, tool: s?.tool, place: a.place, walking })
       const lx = pose === 'web' ? lean(t) * (flip ? -1 : 1) : 0
       const rows = avatarRows(look, back ? 'back' : 'front', walking ? gaitOf(t) : 'stand')
       const writing = pose === 'type' && back
-      const box = sprite(p, rows, fx + lx, fy, look, pose === 'wave' || writing, flip, writing ? typingHand(t) : waveHand(t), pose === 'idle' && idleAct(t) === 'stretch', opts.selected === a.pid ? HALO : '', 1)
+      const box = sprite(p, rows, fx + lx, fy, look, pose === 'wave' || writing, flip, writing ? typingHand(t) : waveHand(t), pose === 'idle' && idleAct(t) === 'stretch', opts.selected === a.id ? HALO : '', 1)
       overlay(p, pose, t, box.x, box.y, look, flip, back)
       p.alpha = 1
       p.grey = false
-      hits.push({ key: `session:${a.pid}`, pid: a.pid, box, label: { x: fx + 5, y: box.y - 1 }, name: names.get(a.pid) ?? s?.displayName ?? '', kind: 'session', status })
-      const eff = opts.effects?.of(a.pid, now)
+      hits.push({ key: `session:${a.id}`, id: a.id, box, label: { x: fx + 5, y: box.y - 1 }, name: names.get(a.id) ?? s?.displayName ?? '', kind: 'session', status })
+      const eff = opts.effects?.of(a.id, now)
       if (eff && s) {
         if (eff.kind !== 'smoke') overlays.push(() => drawEffect(p, eff.kind, eff.age, box.x + 7, box.y))
         else if (s.seat !== null) { const d = DESKS[s.seat] as (typeof DESKS)[number]; const [mx, my] = at(d.gx + 1.7, d.gy + 0.2, 26); overlays.push(() => drawEffect(p, 'smoke', eff.age, mx, my)) }
@@ -691,7 +691,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   }
   for (const h of scene.helpers.values()) {
     if (h.floor !== floor) continue
-    const s = sessions.get(h.pid)
+    const s = sessions.get(h.id)
     const ag: AgentView | undefined = s?.agents.find((x) => x.id === h.agentId) ?? (h.leaving ? { id: h.agentId, type: h.type, desc: '', startedAt: 0 } : undefined)
     if (!ag || (!s && !h.leaving)) continue
     const look = miniLook(lookOf(h.agentId, h.family))
@@ -704,13 +704,13 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     const depth = desk ? Math.max(h.pos.gx + h.pos.gy, deskDepth(desk) + 0.01) : h.pos.gx + h.pos.gy
     items.push({ depth, draw: () => {
       const [x, y] = at(h.pos.gx, h.pos.gy)
-      const box = sprite(p, miniRows(back ? 'back' : 'front', walking ? gaitOf(now + phaseOfKey(h.agentId)) : 'stand'), x, y, look, false, flip, 0, false, opts.selected === h.pid ? HALO : '', 0.55)
+      const box = sprite(p, miniRows(back ? 'back' : 'front', walking ? gaitOf(now + phaseOfKey(h.agentId)) : 'stand'), x, y, look, false, flip, 0, false, opts.selected === h.id ? HALO : '', 0.55)
       chestBadge(p, box.x, box.y, badge)
       const kind = kindOf(ag.type)
       accessory(p, kind, box.x + box.w - 1, box.y + 8)
       if (kind) box.w += 4
       if (ag.tool) { const g = glyphOf(ag.tool); overlays.push(() => bubble(p, x + 8, box.y + 1, g)) }
-      hits.push({ key: `agent:${h.pid}:${h.agentId}`, pid: h.pid, box, label: { x: x + 5, y: box.y - 1 }, name: ag.type, kind: 'agent', status: s?.status ?? 'idle', task: ag.task || ag.desc })
+      hits.push({ key: `agent:${h.id}:${h.agentId}`, id: h.id, box, label: { x: x + 5, y: box.y - 1 }, name: ag.type, kind: 'agent', status: s?.status ?? 'idle', task: ag.task || ag.desc })
     } })
   }
   items.sort((a, b) => a.depth - b.depth).forEach((i) => i.draw())

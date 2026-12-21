@@ -40,7 +40,7 @@ export function statusOf(s: Session): Status {
 export function view(s: Session): SessionView {
   const status = statusOf(s)
   return {
-    id: s.id, pid: s.id /* legacy copy of id for the page, removed in Task 4 */, agent: s.agent, sid: s.sid, displayName: s.displayName, cwdName: s.cwdName, repo: s.repo, model: s.model, status, seat: s.seat, floor: s.floor,
+    id: s.id, agent: s.agent, sid: s.sid, displayName: s.displayName, cwdName: s.cwdName, repo: s.repo, model: s.model, status, seat: s.seat, floor: s.floor,
     agents: [...s.agents.values()].map((a) => ({ ...a })), ...(s.tool ? { tool: s.tool } : {}),
     ctxTokens: s.ctxTokens, ctxWindow: s.ctxWindow, cost: s.cost, arrivedAt: s.arrivedAt,
     idleSince: status === 'idle' ? s.idleSince : null, lastToolFailedAt: s.failedAt, recent: [...s.recent],
@@ -305,7 +305,7 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
 }
 
 export function patches(state: State, fx: Effects): Patch[] {
-  const out: Patch[] = fx.removed.map((id) => ({ kind: 'removed', id, pid: id }))
+  const out: Patch[] = fx.removed.map((id) => ({ kind: 'removed', id }))
   for (const id of fx.changed) {
     const s = state.sessions.get(id)
     if (s) out.push({ kind: 'session', session: view(s) })

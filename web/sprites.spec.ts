@@ -11,7 +11,7 @@ import { lookOf } from './look'
 import { at, drawFrame, drawRoom, glyphOf, overlay, Painter } from './sprites'
 
 import { sv as fixture } from './fixtures'
-const sv = (pid: number, seat: number, over: Partial<SessionView> = {}): SessionView => fixture(pid, seat, { status: 'working', ...over })
+const sv = (id: number, seat: number, over: Partial<SessionView> = {}): SessionView => fixture(id, seat, { status: 'working', ...over })
 const opaque = (p: Painter) => { let n = 0; for (let i = 3; i < p.data.length; i += 4) if (p.data[i] > 0) n++; return n }
 
 describe('sprites', () => {
@@ -122,7 +122,7 @@ const sig = (d: Uint8ClampedArray) => {
 const frameOf = (s: SessionView, now: number) => {
   const p = new Painter(CANVAS_W, CANVAS_H)
   const sc = new Scene()
-  const m = new Map([[s.pid, s]])
+  const m = new Map([[s.id, s]])
   sc.sync(m.values(), true)
   drawFrame(p, sc, m, now)
   return p.data
@@ -314,7 +314,7 @@ describe('living desks', () => {
   const frame = (views: SessionView[], now = 0, opts: Parameters<typeof drawFrame>[5] = {}) => {
     const p = new Painter(CANVAS_W, CANVAS_H)
     const sc = new Scene()
-    const m = new Map(views.map((v) => [v.pid, v]))
+    const m = new Map(views.map((v) => [v.id, v]))
     sc.sync(m.values(), true)
     drawRoom(p)
     drawFrame(p, sc, m, now, new Map(), opts)
@@ -433,8 +433,8 @@ describe('floor filter', () => {
     const sc = new Scene()
     const sessions = new Map([[1, sv(1, 0, { floor: 0 })], [2, sv(2, 0, { floor: 1 })]])
     sc.sync(sessions.values(), true)
-    expect(drawFrame(p, sc, sessions, 0, new Map(), { floor: 1 }).map((h) => h.pid)).toEqual([2])
-    expect(drawFrame(p, sc, sessions, 0, new Map(), { floor: 0 }).map((h) => h.pid)).toEqual([1])
+    expect(drawFrame(p, sc, sessions, 0, new Map(), { floor: 1 }).map((h) => h.id)).toEqual([2])
+    expect(drawFrame(p, sc, sessions, 0, new Map(), { floor: 0 }).map((h) => h.id)).toEqual([1])
   })
 })
 

@@ -15,22 +15,22 @@ export class Effects {
   // now is the monotonic frame clock (performance.now): turn lengths and effect ages both use it, so a wall clock jump changes nothing.
   // A turn end and a new failure stamp in one patch: only one effect can show, the smoke wins.
   observe(prev: SessionView | undefined, next: SessionView, now: number): void {
-    const pid = next.pid
+    const id = next.id
     if (prev) {
       if (next.lastToolFailedAt !== null && next.lastToolFailedAt !== prev.lastToolFailedAt) {
-        this.active.set(pid, { kind: 'smoke', t0: now })
+        this.active.set(id, { kind: 'smoke', t0: now })
       } else if (prev.status === 'working' && next.status === 'idle') {
-        const start = this.turnStart.get(pid)
-        this.active.set(pid, { kind: start !== undefined && now - start >= LONG_TURN_MS ? 'confetti' : 'sparkle', t0: now })
+        const start = this.turnStart.get(id)
+        this.active.set(id, { kind: start !== undefined && now - start >= LONG_TURN_MS ? 'confetti' : 'sparkle', t0: now })
       }
     }
-    if (next.status === 'idle') this.turnStart.delete(pid)
-    else if (prev && prev.status === 'idle' && next.status !== 'stale') this.turnStart.set(pid, now)
+    if (next.status === 'idle') this.turnStart.delete(id)
+    else if (prev && prev.status === 'idle' && next.status !== 'stale') this.turnStart.set(id, now)
   }
 
   // The running effect of an avatar and how far along it is, 0 to 1; null when none.
-  of(pid: number, now: number): { kind: EffectKind; age: number } | null {
-    const e = this.active.get(pid)
+  of(id: number, now: number): { kind: EffectKind; age: number } | null {
+    const e = this.active.get(id)
     if (!e) return null
     const age = (now - e.t0) / EFFECT_MS
     if (age >= 1 || age < 0) return null
@@ -39,13 +39,13 @@ export class Effects {
 
   // Drops the effects that ran out and, when given the pids still in the room, everything held for the ones that left.
   prune(now: number, keep?: ReadonlySet<number>): void {
-    for (const [pid, e] of this.active) if (now - e.t0 >= EFFECT_MS || (keep && !keep.has(pid))) this.active.delete(pid)
-    if (keep) for (const pid of this.turnStart.keys()) if (!keep.has(pid)) this.turnStart.delete(pid)
+    for (const [id, e] of this.active) if (now - e.t0 >= EFFECT_MS || (keep && !keep.has(id))) this.active.delete(id)
+    if (keep) for (const id of this.turnStart.keys()) if (!keep.has(id)) this.turnStart.delete(id)
   }
 
-  forget(pid: number): void {
-    this.active.delete(pid)
-    this.turnStart.delete(pid)
+  forget(id: number): void {
+    this.active.delete(id)
+    this.turnStart.delete(id)
   }
 }
 

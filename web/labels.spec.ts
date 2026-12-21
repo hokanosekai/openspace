@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { labelVisible, pickHit, type LabelCtx, type Tag } from './labels'
 
-const ses = (pid: number, status: Tag['status'] = 'idle'): Tag => ({ key: `session:${pid}`, kind: 'session', pid, status })
-const agent = (pid: number, id = 'a', status: Tag['status'] = 'working'): Tag => ({ key: `agent:${pid}:${id}`, kind: 'agent', pid, status })
+const ses = (id: number, status: Tag['status'] = 'idle'): Tag => ({ key: `session:${id}`, kind: 'session', id, status })
+const agent = (owner: number, id = 'a', status: Tag['status'] = 'working'): Tag => ({ key: `agent:${owner}:${id}`, kind: 'agent', id: owner, status })
 const ctx = (over: Partial<LabelCtx> = {}): LabelCtx => ({ selected: null, hover: null, alt: false, ...over })
-const over = (t: Tag) => ({ key: t.key, kind: t.kind, pid: t.pid })
+const over = (t: Tag) => ({ key: t.key, kind: t.kind, id: t.id })
 
 describe('labelVisible', () => {
   test('a plain session shows nothing', () => {

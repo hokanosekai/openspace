@@ -88,26 +88,26 @@ describe('resolveView', () => {
 })
 
 describe('FloorMemory', () => {
-  test('keeps the last floor per pid and the most recent ones past the cap', () => {
+  test('keeps the last floor per id and the most recent ones past the cap', () => {
     const m = new FloorMemory(2)
-    m.remember({ pid: 1, floor: 1 })
-    m.remember({ pid: 2, floor: 2 })
-    m.remember({ pid: 3, floor: 0 })
+    m.remember({ id: 1, floor: 1 })
+    m.remember({ id: 2, floor: 2 })
+    m.remember({ id: 3, floor: 0 })
     expect(m.get(1)).toBeUndefined()
     expect(m.get(2)).toBe(2)
     expect(m.get(3)).toBe(0)
   })
   test('the default cap is the daemon session cap', () => {
     const m = new FloorMemory()
-    for (let p = 1; p <= MAX_SESSIONS; p++) m.remember({ pid: p, floor: 1 })
+    for (let p = 1; p <= MAX_SESSIONS; p++) m.remember({ id: p, floor: 1 })
     expect(m.get(1)).toBe(1)
     expect(m.size).toBe(MAX_SESSIONS)
   })
   test('rebuild drops what the snapshot no longer holds', () => {
     const m = new FloorMemory()
-    m.remember({ pid: 1, floor: 1 })
-    m.remember({ pid: 2, floor: 2 })
-    m.rebuild([{ pid: 2, floor: 1 }, { pid: 3, floor: 0 }])
+    m.remember({ id: 1, floor: 1 })
+    m.remember({ id: 2, floor: 2 })
+    m.rebuild([{ id: 2, floor: 1 }, { id: 3, floor: 0 }])
     expect(m.get(1)).toBeUndefined()
     expect(m.get(2)).toBe(1)
     expect(m.get(3)).toBe(0)
@@ -116,7 +116,7 @@ describe('FloorMemory', () => {
 
 describe('flightFloors', () => {
   const known = new Map([[1, 0], [2, 1], [3, 1]])
-  const of = (pid: number) => known.get(pid)
+  const of = (id: number) => known.get(id)
   test('each end takes its last known floor, so a session that just left keeps its own', () => {
     expect(flightFloors(2, 3, of)).toEqual([1, 1])
     expect(flightFloors(1, 2, of)).toEqual([0, 1])

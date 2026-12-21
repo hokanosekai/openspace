@@ -25,8 +25,8 @@ export function modelFamily(model: string | undefined): Family {
   return 'other'
 }
 
-// The key the pseudo uses: the session id, else the pid.
-export const lookKey = (s: { sid: string; pid: number }): string => s.sid || String(s.pid)
+// The key the pseudo uses: the session id, else the id.
+export const lookKey = (s: { sid: string; id: number }): string => s.sid || String(s.id)
 
 const pick = <T>(list: readonly T[], key: string, salt: string): T => list[fnv1a(`${salt}:${key}`) % list.length] as T
 

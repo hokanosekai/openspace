@@ -61,14 +61,14 @@ const run = (sc: Scene, m: Map<number, SessionView>, ms: number) => {
 }
 const world = (...list: SessionView[]) => worldWith({}, ...list)
 const worldWith = (opts: { coffeeMs?: number }, ...list: SessionView[]) => {
-  const m = new Map(list.map((s) => [s.pid, s]))
+  const m = new Map(list.map((s) => [s.id, s]))
   const sc = new Scene(opts)
   sc.sync(m.values(), true)
   return { sc, m }
 }
 const MIN = 60_000
 const there = (w: Actor | Helper) => w.path.length === 0 && w.spot !== null && w.pos.gx === SPOTS[w.spot]!.at.gx && w.pos.gy === SPOTS[w.spot]!.at.gy
-const working = (pid: number, seat: number, tool?: string, over: Partial<SessionView> = {}) => sv(pid, seat, { status: 'working', ...(tool ? { tool } : {}), ...over })
+const working = (id: number, seat: number, tool?: string, over: Partial<SessionView> = {}) => sv(id, seat, { status: 'working', ...(tool ? { tool } : {}), ...over })
 
 describe('moves by tool', () => {
   test('a read held for 2 s sends the actor to the shelf, 5 s without one brings it back', () => {
@@ -157,7 +157,7 @@ describe('subagent walkers', () => {
     run(sc, m, 200)
     expect(sc.helpers.size).toBe(0)
     // the three shelf spots are all free again: three readers get one each
-    for (const [pid, seat] of [[2, 4], [3, 5], [4, 6]] as const) m.set(pid, working(pid, seat, 'Read'))
+    for (const [id, seat] of [[2, 4], [3, 5], [4, 6]] as const) m.set(id, working(id, seat, 'Read'))
     sc.sync(m.values(), true)
     run(sc, m, 3000)
     expect([2, 3, 4].map((p) => sc.actors.get(p)!.place)).toEqual(['read', 'read', 'read'])
@@ -178,7 +178,7 @@ describe('subagent walkers', () => {
 
 describe('coffee', () => {
   // idleSince that puts the session `into` ms after the start of its first break
-  const idleIn = (pid: number, into: number, scale = 1) => now - (breakStart(pid, scale) + into)
+  const idleIn = (id: number, into: number, scale = 1) => now - (breakStart(id, scale) + into)
   test('an idle session breaks after its jitter, for 3 minutes, then walks back to its desk', () => {
     const { sc, m } = world(sv(1, 0, { idleSince: idleIn(1, -90_000) }))
     const a = sc.actors.get(1)!
@@ -207,7 +207,7 @@ describe('coffee', () => {
     run(b.sc, b.m, 20_000)
     expect(b.sc.actors.get(1)!.place).toBe('coffee')
   })
-  test('the jitter is within 0 to 5 minutes, differs across pids and is stable per pid', () => {
+  test('the jitter is within 0 to 5 minutes, differs across pids and is stable per id', () => {
     const starts = [1, 2, 3, 4, 5, 6, 7, 8].map((p) => breakStart(p))
     for (const s of starts) {
       expect(s).toBeGreaterThanOrEqual(COFFEE_MS)
@@ -331,7 +331,7 @@ describe('look keys', () => {
     expect(a.leaving).toBe(true)
     expect([a.key, a.family]).toEqual(['abc', 'haiku'])
   })
-  test('without a session id the key is the pid', () => {
+  test('without a session id the key is the id', () => {
     const sc = new Scene()
     sc.sync([sv(9, 0, { sid: '' })], true)
     expect(sc.actors.get(9)!.key).toBe('9')
@@ -359,7 +359,7 @@ describe('pinned look key', () => {
     sc.sync([sv(5, 0, { sid: '' })])
     expect(a.key).toBe('late-1')
   })
-  test('a session that starts with an id never falls back to the pid', () => {
+  test('a session that starts with an id never falls back to the id', () => {
     const sc = new Scene()
     sc.sync([sv(6, 0, { sid: 'first' })], true)
     sc.sync([sv(6, 0, { sid: '' })])
@@ -557,7 +557,7 @@ describe('the lift', () => {
 
 describe('meetings', () => {
   const agents = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, type: 'Explore', desc: '', startedAt: i }))
-  const mk = (pid: number, seat: number, over: object = {}) => sv(pid, seat, { status: 'working', tool: 'Agent', agents: agents(2), ...over })
+  const mk = (id: number, seat: number, over: object = {}) => sv(id, seat, { status: 'working', tool: 'Agent', agents: agents(2), ...over })
   const settleAll = (sc: Scene, m: Map<number, SessionView>, from = 0) => { for (let i = 0; i < 200; i++) { sc.tick(m, from + i * 100, from + i * 100); sc.step(100) } }
   test('a session waiting on its subagents sits at the head of a table, its subagents around it', () => {
     const sc = new Scene()
@@ -726,7 +726,7 @@ describe('floor renumbering', () => {
   test('a renumbering walker and one leaving the dissolved floor share a spot index: no key stuck, none freed by the other', () => {
     const sc = new Scene()
     sc.setView(1)
-    const w = (pid: number, seat: number, floor: number, repo: string) => sv(pid, seat, { floor, repo, status: 'working', tool: 'Read' })
+    const w = (id: number, seat: number, floor: number, repo: string) => sv(id, seat, { floor, repo, status: 'working', tool: 'Read' })
     let m = new Map([[1, w(1, 0, 1, 'a')], [2, w(2, 4, 2, 'b')]])
     sc.sync(m.values(), true)
     sc.tick(m, 0, 0)
@@ -790,7 +790,7 @@ describe('floor renumbering', () => {
 
 describe('meetings, lifecycle', () => {
   const agents = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, type: 'Explore', desc: '', startedAt: i }))
-  const mk = (pid: number, seat: number, over: object = {}) => sv(pid, seat, { status: 'working', tool: 'Agent', agents: agents(2), ...over })
+  const mk = (id: number, seat: number, over: object = {}) => sv(id, seat, { status: 'working', tool: 'Agent', agents: agents(2), ...over })
   const run = (sc: Scene, m: Map<number, SessionView>, from: number, ticks: number) => { for (let i = 0; i < ticks; i++) { sc.tick(m, from + i * 100, from + i * 100); sc.step(100) } }
   test('a session gone stale mid-meeting keeps its table: the next meeting never sits on its seat', () => {
     const sc = new Scene()
@@ -898,5 +898,21 @@ describe('meetings, lifecycle', () => {
     sc.sync(m.values(), true)
     run(sc, m, 30_000, 100)
     expect(sc.actors.get(2)!.spot).toBe(meetingSpot(0, 0))
+  })
+})
+
+describe('identity by id', () => {
+  test('the fixture identifies a session by id only', () => {
+    const s = sv(7, 0)
+    expect(s.id).toBe(7)
+    expect('pid' in s).toBe(false)
+    expect(s.agent).toBe('claude-code')
+  })
+  test('an id above the id range is a normal actor and a normal helper owner', () => {
+    const sc = new Scene()
+    const s = sv(4194305, 0, { agent: 'codex', agents: [{ id: 'g1', type: 'subagent', desc: '', startedAt: 0 }] })
+    sc.sync([s], true)
+    expect(sc.actors.get(4194305)!.id).toBe(4194305)
+    expect(sc.helpers.get('4194305:g1')!.id).toBe(4194305)
   })
 })

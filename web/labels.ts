@@ -1,16 +1,16 @@
 // Which name tags and task bubbles show. Pure: the page keeps the hover, the selection and the Alt key and asks here.
 import type { Status } from '../shared/wire'
 
-export type Tag = { key: string; kind: 'session' | 'agent'; pid: number; status: Status }
-export type LabelCtx = { selected: number | null; hover: { key: string; kind: 'session' | 'agent'; pid: number } | null; alt: boolean }
+export type Tag = { key: string; kind: 'session' | 'agent'; id: number; status: Status }
+export type LabelCtx = { selected: number | null; hover: { key: string; kind: 'session' | 'agent'; id: number } | null; alt: boolean }
 
 // A session's tag shows while the pointer is on its avatar, while it is the selected one, while it waits for permission, and for everyone while Alt is held.
 // Its subagents follow it (their task bubble too), and a subagent under the pointer shows its own, bubble included.
 export function labelVisible(t: Tag, c: LabelCtx): boolean {
-  if (c.alt || t.status === 'waiting_perm' || t.pid === c.selected) return true
+  if (c.alt || t.status === 'waiting_perm' || t.id === c.selected) return true
   if (c.hover === null) return false
   if (c.hover.key === t.key) return true
-  return t.kind === 'agent' && c.hover.kind === 'session' && c.hover.pid === t.pid
+  return t.kind === 'agent' && c.hover.kind === 'session' && c.hover.id === t.id
 }
 
 type Box = { x: number; y: number; w: number; h: number }

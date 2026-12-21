@@ -29,30 +29,30 @@ export function resolveView(repo: string | null, floors: readonly FloorInfo[]): 
   return f ? { repo, n: f.n } : { repo: null, n: 0 }
 }
 
-// The last floor known per pid, kept after `removed` so its last plane keeps it. Capped at the daemon's session count: the oldest go first.
+// The last floor known per id, kept after `removed` so its last plane keeps it. Capped at the daemon's session count: the oldest go first.
 export class FloorMemory {
   private m = new Map<number, number>()
   constructor(private max = MAX_SESSIONS) {}
   get size(): number {
     return this.m.size
   }
-  get(pid: number): number | undefined {
-    return this.m.get(pid)
+  get(id: number): number | undefined {
+    return this.m.get(id)
   }
-  remember(s: Pick<SessionView, 'pid' | 'floor'>): void {
-    this.m.delete(s.pid)
-    this.m.set(s.pid, s.floor)
+  remember(s: Pick<SessionView, 'id' | 'floor'>): void {
+    this.m.delete(s.id)
+    this.m.set(s.id, s.floor)
     if (this.m.size > this.max) this.m.delete(this.m.keys().next().value as number)
   }
   // A fresh snapshot: only its sessions are known.
-  rebuild(list: Iterable<Pick<SessionView, 'pid' | 'floor'>>): void {
+  rebuild(list: Iterable<Pick<SessionView, 'id' | 'floor'>>): void {
     this.m.clear()
     for (const s of list) this.remember(s)
   }
 }
 
-// The floors of the two ends of a plane flight, from the last floor known for each pid (a session that just left is no more in the live list).
-export function flightFloors(from: number, to: number | null, floorOf: (pid: number) => number | undefined): [number, number] {
+// The floors of the two ends of a plane flight, from the last floor known for each id (a session that just left is no more in the live list).
+export function flightFloors(from: number, to: number | null, floorOf: (id: number) => number | undefined): [number, number] {
   const ff = floorOf(from) ?? 0
   return [ff, to === null ? ff : floorOf(to) ?? ff]
 }
