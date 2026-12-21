@@ -2187,6 +2187,19 @@ describe('privacy with canary values in every forbidden field', () => {
     expect(JSON.stringify(out)).not.toContain('err')
   })
 })
+
+describe('Antigravity recordings: a successful tool is not marked failed', () => {
+  test('every PostToolUse fixture has an empty error and maps to a tool end without ok: false', () => {
+    const posts = load('antigravity').filter((r) => r.event === 'PostToolUse')
+    expect(posts.length).toBeGreaterThan(0)
+    for (const r of posts) {
+      expect(r.payload.error).toBe('')
+      const ends = antigravityOut(r).filter((e) => (e as { kind?: string; phase?: string }).kind === 'tool' && (e as { phase?: string }).phase === 'end')
+      expect(ends.length).toBeGreaterThan(0)
+      for (const e of ends) expect((e as { ok?: boolean }).ok).not.toBe(false)
+    }
+  })
+})
 ```
 
 - [ ] **Step 2: Run**
