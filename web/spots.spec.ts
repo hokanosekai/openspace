@@ -165,15 +165,16 @@ describe('places of the idle life', () => {
       expect([l.back, r.back]).toEqual([false, false])
     }
   })
-  test('the bar cells are beside the bar, the game players at the two ends of their table', () => {
+  test('the bar cells are beside the bar, the ping-pong players at the two ends of their table, the football players on its two long sides', () => {
     for (const [i] of placeGroups('bar', 0)) {
       const s = SPOTS[i as number]!
       expect(Math.floor(s.at.gx)).toBe(HALL.bar.gx - 1)
       expect(s.at.gy).toBeGreaterThanOrEqual(HALL.bar.gy)
       expect(s.at.gy).toBeLessThan(HALL.bar.gy + HALL.bar.d)
     }
-    for (const [k, t] of [['pingpong', HALL.pingpong], ['football', HALL.football]] as const) {
-      const [a, b] = placeGroups(k, 0)[0] as [number, number]
+    {
+      const t = HALL.pingpong
+      const [a, b] = placeGroups('pingpong', 0)[0] as [number, number]
       const w = SPOTS[a]!, e = SPOTS[b]!
       // on the line of the table, one cell past each end: the players face each other along its length, never across its width
       for (const p of [w, e]) expect(Math.floor(p.at.gy)).toBe(t.gy)
@@ -181,6 +182,21 @@ describe('places of the idle life', () => {
       expect(Math.floor(e.at.gx)).toBe(t.gx + t.w)
       expect([w.flip, w.back]).toEqual([false, false]) // the west player looks down-right, to the viewer
       expect([e.flip, e.back]).toEqual([true, true]) // the east one looks up-left: its back shows
+    }
+    {
+      // table football is played at the handles of its rods, on the two long sides, one player per side, face to face
+      const t = HALL.football
+      expect(t.d).toBeGreaterThan(t.w)
+      const [a, b] = placeGroups('football', 0)[0] as [number, number]
+      const w = SPOTS[a]!, e = SPOTS[b]!
+      expect(Math.floor(w.at.gx)).toBe(t.gx - 1)
+      expect(Math.floor(e.at.gx)).toBe(t.gx + t.w)
+      for (const p of [w, e]) {
+        expect(Math.floor(p.at.gy)).toBeGreaterThanOrEqual(t.gy)
+        expect(Math.floor(p.at.gy)).toBeLessThan(t.gy + t.d)
+      }
+      expect(Math.floor(w.at.gy)).toBe(Math.floor(e.at.gy))
+      expect([w.flip, w.back, e.flip, e.back]).toEqual([false, false, true, true])
     }
   })
   test('the arcade place is the cell in front of the cabinet, on the side the screen shows, the player turned to it', () => {

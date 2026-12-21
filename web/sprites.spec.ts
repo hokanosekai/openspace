@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SEATS, islandOf, type SessionView } from '../shared/wire'
+import { HALL_SEATS, SEATS, islandOf, type SessionView } from '../shared/wire'
 import { CANVAS_H, CANVAS_W, HALL, rugColor, TABLES } from './layout'
 import { Scene } from './scene'
 import { phaseOf, type Pose } from './anim'
@@ -511,6 +511,14 @@ describe('lounge corner and hall furniture', () => {
     expect(has(frame(0), '#c4675f')).toBe(true)
     expect(has(frame(1), '#c4675f')).toBe(true)
   })
+  test('the table football is a foosball table: a wooden body, rods with figures in two team colours, while the ping-pong table keeps its blue top', () => {
+    const wood = '#7b4b26', red = '#e0382c', blue = '#2e6fe0'
+    for (const c of [wood, red, blue]) {
+      expect(has(frame(0), c)).toBe(true)
+      expect(has(frame(1), c)).toBe(false)
+    }
+    expect(has(frame(0), '#2c5fa8')).toBe(true)
+  })
   test('the arcade cabinet is in the hall only, and its screen flickers', () => {
     const at2 = (floor: number, now: number): Painter => {
       const p = new Painter(CANVAS_W, CANVAS_H)
@@ -768,7 +776,7 @@ describe('an empty desk', () => {
   test('whoever stands near an empty chair (the shelf, a window, a walker) is drawn in front of it, never hidden behind it', () => {
     for (let seat = 0; seat < SEATS; seat++) {
       const c = awayChair(seat)
-      for (const [k, s] of SPOTS.entries()) if (Math.hypot(s.at.gx - c.gx, s.at.gy - c.gy) < 1) expect(s.at.gx + s.at.gy, `seat ${seat} chair vs spot ${k} (${s.kind})`).toBeGreaterThanOrEqual(awayChairDepth(seat))
+      for (const [k, s] of SPOTS.entries()) if (!(s.hall && seat >= HALL_SEATS) && Math.hypot(s.at.gx - c.gx, s.at.gy - c.gy) < 1) expect(s.at.gx + s.at.gy, `seat ${seat} chair vs spot ${k} (${s.kind})`).toBeGreaterThanOrEqual(awayChairDepth(seat))
     }
   })
   test('the screen of an away desk is the saver, whatever the session does', () => {

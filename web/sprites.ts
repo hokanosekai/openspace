@@ -431,6 +431,28 @@ function arcade(p: Painter, b: Block, now: number): void {
   p.line(...at(b.gx + 0.18, y, 26), ...at(b.gx + 0.82, y, 26), '#ffe14a') // the marquee
 }
 
+// A foosball table, long along y: a wooden box a bit higher than the ping-pong table, a green field inside its frame, a goal slot at each end,
+// four metal rods across the width that stick out of both long sides with a handle, and little figures on them in two team colours.
+function foosball(p: Painter, b: Block): void {
+  for (const [lx, ly] of [[0.1, 0.1], [b.w - 0.25, 0.1], [0.1, b.d - 0.25], [b.w - 0.25, b.d - 0.25]]) p.box(b.gx + lx, b.gy + ly, 0.15, 0.15, 0, 8, C.leg, C.leg, C.leg)
+  p.box(b.gx, b.gy, b.w, b.d, 8, 6, '#7b4b26', '#613a1d', '#4d2e16')
+  const z = 14
+  p.fillPoly([at(b.gx + 0.12, b.gy + 0.12, z), at(b.gx + b.w - 0.12, b.gy + 0.12, z), at(b.gx + b.w - 0.12, b.gy + b.d - 0.12, z), at(b.gx + 0.12, b.gy + b.d - 0.12, z)], '#2f8a3e')
+  for (const y of [b.gy + 0.12, b.gy + b.d - 0.12]) p.line(...at(b.gx + 0.3, y, z), ...at(b.gx + b.w - 0.3, y, z), '#1d1d24') // the goals
+  p.line(...at(b.gx + 0.12, b.gy + b.d / 2, z), ...at(b.gx + b.w - 0.12, b.gy + b.d / 2, z), '#cfe8cf') // the middle line
+  const rods = [0.2, 0.4, 0.6, 0.8]
+  rods.forEach((r, k) => {
+    const y = b.gy + b.d * r
+    p.line(...at(b.gx - 0.3, y, z + 2), ...at(b.gx + b.w + 0.3, y, z + 2), '#c9d6e8')
+    for (const x of [b.gx - 0.3, b.gx + b.w + 0.3]) p.px(...at(x, y, z + 2), '#1d1d24') // the handles
+    const team = k % 2 === 0 ? '#e0382c' : '#2e6fe0'
+    for (const u of [0.3, 0.7]) {
+      const [fx, fy] = at(b.gx + b.w * u, y, z + 2)
+      p.px(fx, fy, team); p.px(fx, fy - 1, team); p.px(fx, fy + 1, INK)
+    }
+  })
+}
+
 function gameTable(p: Painter, b: Block, top: string, left: string, right: string): void {
   for (const [lx, ly] of [[0.1, 0.1], [b.w - 0.25, 0.1], [0.1, b.d - 0.25], [b.w - 0.25, b.d - 0.25]]) p.box(b.gx + lx, b.gy + ly, 0.15, 0.15, 0, 8, C.leg, C.leg, C.leg)
   p.box(b.gx, b.gy, b.w, b.d, 8, 3, top, left, right)
@@ -533,7 +555,7 @@ function loungeItems(p: Painter, floor: number, items: Item[], now: number): voi
   if (floor !== 0) return
   items.push({ depth: mid(HALL.counter), draw: () => counter(p, HALL.counter) })
   items.push({ depth: mid(HALL.bar), draw: () => bar(p, HALL.bar) })
-  items.push({ depth: mid(HALL.football), draw: () => gameTable(p, HALL.football, '#2f8a3e', '#256b30', '#1d5526') })
+  items.push({ depth: mid(HALL.football), draw: () => foosball(p, HALL.football) })
   items.push({ depth: mid(HALL.pingpong), draw: () => gameTable(p, HALL.pingpong, '#2c5fa8', '#234c86', '#1b3b69') })
   items.push({ depth: mid(HALL.arcade), draw: () => arcade(p, HALL.arcade, now) })
 }

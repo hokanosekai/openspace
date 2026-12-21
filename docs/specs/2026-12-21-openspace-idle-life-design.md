@@ -60,7 +60,8 @@ Every activity happens at a place. A place is a set of walkable cells next to th
 | Chat | two facing cells in the lounge, per pair | 2 pairs per floor |
 | Bookshelf | the existing read spots, to fetch a book | 3 |
 | Hall coffee bar | cells in front of the bar | 2 |
-| Ping-pong, table football | one cell at each end of the table, hall only: the two players face each other along its length | 1 pair each |
+| Ping-pong | one cell at each end of the table, hall only: the two players face each other along its length | 1 pair |
+| Table football | one cell on each long side, at the handles, hall only: the two players face each other across the table | 1 pair |
 | Arcade cabinet | the cell in front of the cabinet (its screen side), hall only, back to the viewer | 1 |
 
 Working sessions keep their own spots (read, web, plan, coffee): an idle activity never takes a spot a working session uses at that time, and gives it up if a working session needs it.
