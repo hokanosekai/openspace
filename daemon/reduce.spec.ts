@@ -597,32 +597,12 @@ describe('floor numbers stay while their repo lives', () => {
 })
 
 describe('floorSession', () => {
-  test('a busy session never sleeps, an idle or stale one sleeps from its idle time', () => {
+  test('it carries what the floors need, and the stale flag decides the sleep', () => {
     const st = emptyState()
     reduce(st, ev({ kind: 'session', cwdName: 'a', repo: 'a' }), 1000)
-    expect(floorSession(one(st)).sleepSince).toBe(1000)
-    reduce(st, ev({ kind: 'turn', phase: 'start' }), 2000)
-    expect(floorSession(one(st)).sleepSince).toBeNull()
-    reduce(st, ev({ kind: 'turn', phase: 'end' }), 5000)
-    expect(floorSession(one(st)).sleepSince).toBe(5000)
-    reduce(st, ev({ kind: 'turn', phase: 'start' }), 6000)
+    expect(floorSession(one(st))).toEqual({ repo: 'a', cwdName: 'a', arrivedAt: one(st).arrivedAt, stale: false })
     one(st).stale = true
-    expect(floorSession(one(st)).sleepSince).toBe(one(st).idleSince)
-  })
-  test('a session that went stale while busy sleeps from the time it went stale, not from its old idle time', () => {
-    const st = emptyState()
-    reduce(st, ev({ kind: 'session', cwdName: 'a', repo: 'a' }), 1000)
-    reduce(st, ev({ kind: 'turn', phase: 'start' }), 2000)
-    one(st).stale = true
-    one(st).staleSince = 900_000
-    expect(floorSession(one(st)).sleepSince).toBe(900_000)
-  })
-  test('a session that went stale while idle sleeps from its idle time', () => {
-    const st = emptyState()
-    reduce(st, ev({ kind: 'session', cwdName: 'a', repo: 'a' }), 1000)
-    one(st).stale = true
-    one(st).staleSince = 900_000
-    expect(floorSession(one(st)).sleepSince).toBe(1000)
+    expect(floorSession(one(st)).stale).toBe(true)
   })
 })
 

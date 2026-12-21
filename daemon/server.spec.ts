@@ -3,7 +3,6 @@ import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { ASLEEP_MS } from './floors'
 import { startServer } from './server'
 
 const TOKEN = 'a'.repeat(64)
@@ -187,22 +186,24 @@ describe('floors and weather', () => {
     await reader.cancel()
   })
 
-  test('a floor is asleep after ASLEEP_MS of idle, in /state and in a meta patch, and wakes with a turn start', async () => {
+  test('a floor is asleep only when every session on it is stale, in /state and in a meta patch, and wakes with the next event', async () => {
     let t = 1_000_000
     const pub = mkdtempSync(join(tmpdir(), 'os-pub-'))
-    const clocked = startServer({ port: 0, token: TOKEN, publicDir: pub, alive: () => true, sweepMs: 60_000, pingMs: 60_000, now: () => t })
+    const clocked = startServer({ port: 0, token: TOKEN, publicDir: pub, alive: () => true, sweepMs: 20, pingMs: 60_000, now: () => t })
     const url = `http://127.0.0.1:${clocked.server.port}`
     const send = (body: unknown) => fetch(`${url}/ingest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Openspace-Token': TOKEN }, body: JSON.stringify(body) })
     const asleepOf = async () => ((await (await fetch(`${url}/state`, { headers: cookie })).json()) as any).floors.map((f: any) => f.asleep)
     try {
       await send([ev({ kind: 'session', cwdName: 'a', repo: 'mono' })])
-      expect(await asleepOf()).toEqual([false, false])
-      t += ASLEEP_MS + 1
-      expect(await asleepOf()).toEqual([false, true])
       const res = await fetch(`${url}/events`, { headers: cookie })
       const reader = res.body!.getReader()
-      await send([ev({ kind: 'hb', agents: [], turnActive: false, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'a', repo: 'mono', model: 'm' })])
-      expect(await readUntil(reader, '"asleep":true')).toContain('"count":1,"asleep":true')
+      // the clock moves in steps of 10 s, under the sweep's late threshold: the session is idle, not yet stale
+      for (let i = 0; i < 5; i++) { t += 10_000; await Bun.sleep(40) }
+      expect(await asleepOf()).toEqual([false, false])
+      // silence for more than STALE_MS turns it stale, and the floor sleeps
+      for (let i = 0; i < 3; i++) { t += 10_000; await Bun.sleep(40) }
+      expect(await readUntil(reader, '"count":1,"asleep":true')).toContain('"count":1,"asleep":true')
+      expect(await asleepOf()).toEqual([false, true])
       await send([ev({ kind: 'turn', phase: 'start' })])
       expect(await readUntil(reader, '"count":1,"asleep":false')).toContain('"count":1,"asleep":false')
       expect(await asleepOf()).toEqual([false, false])

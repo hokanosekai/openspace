@@ -49,11 +49,8 @@ export function view(s: Session): SessionView {
 
 const busy = (s: Session): boolean => s.turnActive || s.pendingPerms.size > 0
 
-// Since when a session is asleep-eligible: an idle one from its idle time, a busy one never, a stale one from its idle time, or from the moment it fell silent if it was busy then (its old idle time says nothing).
-const sleepSince = (s: Session): number | null => (s.stale ? (busy(s) ? (s.staleSince ?? s.idleSince) : s.idleSince) : busy(s) ? null : s.idleSince)
-
 // What the floors need of a session.
-export const floorSession = (s: Session): FloorSession => ({ repo: s.repo, cwdName: s.cwdName, arrivedAt: s.arrivedAt, stale: s.stale, sleepSince: sleepSince(s) })
+export const floorSession = (s: Session): FloorSession => ({ repo: s.repo, cwdName: s.cwdName, arrivedAt: s.arrivedAt, stale: s.stale })
 
 // A new session takes the lowest free seat of its floor, so the islands fill in order; null when the floor is full. A leaving session leaves a gap: nobody moves to fill it.
 export function seatFor(state: State, floor: number): number | null {
