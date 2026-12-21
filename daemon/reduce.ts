@@ -303,7 +303,7 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
       break
     }
   }
-  if (!s.placed && s.repo !== '') s.placed = true
+  if (!s.placed && s.named) s.placed = true
   relayout(state, fx)
   if ((wasBusy || wasStale) && !busy(s)) s.idleSince = now
   return fx

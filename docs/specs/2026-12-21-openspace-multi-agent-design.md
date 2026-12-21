@@ -134,7 +134,7 @@ Repo and cwd name:
 
 - Codex: from `cwd`.
 - Antigravity: `workspacePaths[0]` when present, else `cwd` unless it contains
-  `/antigravity/brain/`, else no repo and cwd name `antigravity`. A session with no repo
+  `/antigravity/brain/`, else no repo and label `antigravity` (cwd name empty). A session with no repo
   sits on the shared floor, as today.
 
 ### Codex mapping

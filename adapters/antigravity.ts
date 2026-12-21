@@ -18,7 +18,8 @@ function sessionBody(p: Record<string, unknown>, repoOf: RepoOf): Body[] {
   const model = str(p.modelName)
   return [{
     kind: 'session',
-    cwdName: dir ? redact(lastSegment(dir), 60) : 'antigravity',
+    cwdName: dir ? redact(lastSegment(dir), 60) : '',
+    ...(dir ? {} : { label: 'antigravity' }), // no folder: no repo floor, the name comes from the label
     ...(dir ? { repo: redact(repoOf(dir), 60) } : {}),
     ...(model ? { model: redact(model, 60) } : {}),
   }]

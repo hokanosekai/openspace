@@ -1877,7 +1877,7 @@ const isChild = (p: Record<string, unknown>) => !isRoot(p)
 const scratch = (p: Record<string, unknown>) => isRoot(p) && (p.workspacePaths as unknown[]).length === 0
 const inWorkspace = (p: Record<string, unknown>) => isRoot(p) && (p.workspacePaths as unknown[]).length === 1
 const rootOf = (r: Rec) => r.payload.rootConversationId as string
-const SCRATCH_SESSION = { kind: 'session', cwdName: 'antigravity', model: MODEL }
+const SCRATCH_SESSION = { kind: 'session', cwdName: '', label: 'antigravity', model: MODEL }
 const WS_SESSION = { kind: 'session', cwdName: 'openspace', repo: 'openspace', model: MODEL }
 
 describe('mapAntigravity, one test per row', () => {
@@ -1951,7 +1951,7 @@ describe('mapAntigravity, edges', () => {
     expect(out).toEqual([{ kind: 'session', cwdName: 'app', repo: 'app', ...stamped('c') }])
   })
   test('a missing rootConversationId means the conversation is its own root', () => {
-    expect(mapAntigravity('Stop', { conversationId: 'c' }, PPID, repoOf)).toEqual([{ kind: 'session', cwdName: 'antigravity', ...stamped('c') }, { kind: 'turn', phase: 'end', ...stamped('c') }])
+    expect(mapAntigravity('Stop', { conversationId: 'c' }, PPID, repoOf)).toEqual([{ kind: 'session', cwdName: '', label: 'antigravity', ...stamped('c') }, { kind: 'turn', phase: 'end', ...stamped('c') }])
   })
   test('with no workspace, a cwd outside the scratch tree is the repo source', () => {
     const out = mapAntigravity('SessionStart', { conversationId: 'c', rootConversationId: 'c', workspacePaths: [], cwd: '/w/app/src' }, PPID, repoOf)
@@ -1960,7 +1960,7 @@ describe('mapAntigravity, edges', () => {
   test('a scratch cwd is never the repo source, with either separator', () => {
     for (const cwd of ['/h/.gemini/antigravity/brain/abc/scratch', 'C:\\h\\.gemini\\antigravity\\brain\\abc\\scratch']) {
       const out = mapAntigravity('SessionStart', { conversationId: 'c', rootConversationId: 'c', workspacePaths: [], cwd }, PPID, repoOf)
-      expect(out).toEqual([{ kind: 'session', cwdName: 'antigravity', ...stamped('c') }])
+      expect(out).toEqual([{ kind: 'session', cwdName: '', label: 'antigravity', ...stamped('c') }])
     }
   })
 })
@@ -2035,7 +2035,8 @@ function sessionBody(p: Record<string, unknown>, repoOf: RepoOf): Body[] {
   const model = str(p.modelName)
   return [{
     kind: 'session',
-    cwdName: dir ? redact(lastSegment(dir), 60) : 'antigravity',
+    cwdName: dir ? redact(lastSegment(dir), 60) : '',
+    ...(dir ? {} : { label: 'antigravity' }),
     ...(dir ? { repo: redact(repoOf(dir), 60) } : {}),
     ...(model ? { model: redact(model, 60) } : {}),
   }]

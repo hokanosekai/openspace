@@ -456,6 +456,16 @@ describe('tool failures', () => {
 
 describe('floors', () => {
   const join = (st: State, pid: number, repo: string, now: number) => reduce(st, ev({ kind: 'session', cwdName: repo, repo }, { pid }), now)
+  test('two Antigravity conversations without a workspace both stay on floor 0, named from the label', () => {
+    const st = emptyState()
+    const scratch = (sid: string) => ev({ kind: 'session', cwdName: '', label: 'antigravity' }, { agent: 'antigravity', pid: 901, sid })
+    feed(st, scratch('g1'), scratch('g2'))
+    const all = [...st.sessions.values()]
+    expect(all.map((s) => s.repo)).toEqual(['', ''])
+    expect(all.map((s) => view(s).floor)).toEqual([0, 0])
+    expect(all.map((s) => s.displayName)).toEqual(['antigravity', 'antigravity #2'])
+    expect(all.map((s) => s.placed)).toEqual([true, true])
+  })
   test('a repo gets a floor with its second live session, both move to it and are seated there', () => {
     const st = emptyState()
     join(st, 1, 'mono', 1000)
