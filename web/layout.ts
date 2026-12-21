@@ -63,16 +63,16 @@ export function seatSpots(seat: number): { desk: Desk; stand: GridPt; agents: Gr
 export type Block = { gx: number; gy: number; w: number; d: number }
 // The lounge corner takes the area of the old fourth island, on every floor: a sofa against its back, a low table, two plants.
 export const LOUNGE = {
-  sofa: { gx: 10, gy: 8, w: 3, d: 1 } as Block,
-  table: { gx: 11, gy: 10, w: 1, d: 1 } as Block,
-  plants: [{ gx: 9, gy: 8 }, { gx: 14, gy: 8 }] as GridPt[],
+  sofa: { gx: 9, gy: 8, w: 3, d: 1 } as Block,
+  table: { gx: 9, gy: 10, w: 1, d: 1 } as Block,
+  plants: [{ gx: 11, gy: 10 }] as GridPt[],
 }
 // The hall adds a reception counter on the left wall, a coffee bar on the right edge and the places of the football and ping-pong tables (decor until they get a life).
 export const HALL = {
   counter: { gx: 0, gy: 9, w: 1, d: 3 } as Block,
-  bar: { gx: 15, gy: 5, w: 1, d: 4 } as Block,
-  football: { gx: 13, gy: 10, w: 2, d: 1 } as Block,
-  pingpong: { gx: 12, gy: 11, w: 3, d: 1 } as Block,
+  bar: { gx: 15, gy: 6, w: 1, d: 4 } as Block,
+  football: { gx: 13, gy: 8, w: 1, d: 2 } as Block,
+  pingpong: { gx: 13, gy: 11, w: 3, d: 1 } as Block,
 }
 const blockCells = (b: Block): string[] => {
   const out: string[] = []

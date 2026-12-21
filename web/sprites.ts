@@ -400,7 +400,9 @@ function bar(p: Painter, b: Block): void {
 function gameTable(p: Painter, b: Block, top: string, left: string, right: string): void {
   for (const [lx, ly] of [[0.1, 0.1], [b.w - 0.25, 0.1], [0.1, b.d - 0.25], [b.w - 0.25, b.d - 0.25]]) p.box(b.gx + lx, b.gy + ly, 0.15, 0.15, 0, 8, C.leg, C.leg, C.leg)
   p.box(b.gx, b.gy, b.w, b.d, 8, 3, top, left, right)
-  p.line(...at(b.gx + b.w / 2, b.gy, 12), ...at(b.gx + b.w / 2, b.gy + b.d, 12), '#ffffff') // the net, or the middle line
+  // the net, or the middle line, across the long side
+  if (b.w >= b.d) p.line(...at(b.gx + b.w / 2, b.gy, 12), ...at(b.gx + b.w / 2, b.gy + b.d, 12), '#ffffff')
+  else p.line(...at(b.gx, b.gy + b.d / 2, 12), ...at(b.gx + b.w, b.gy + b.d / 2, 12), '#ffffff')
 }
 
 // ---------- furniture ----------

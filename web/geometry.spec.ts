@@ -218,6 +218,23 @@ describe('lounge and hall furniture', () => {
     }
     for (const s of SPOTS) free(s.at)
   })
+  test('every piece keeps a free cell from every other piece, from the room walls, the desks, the wall decor and the spots', () => {
+    const pieces = all.map((b) => cells(b))
+    const others = [
+      ...ROOM_WALLS.flat().map((c) => ({ x: c.x, y: c.y })),
+      ...DESKS.flatMap((d) => [{ x: d.gx, y: d.gy }, { x: d.gx + 1, y: d.gy }]),
+      ...[{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 14, y: 0 }, { x: 15, y: 0 }, { x: 12, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 12 }],
+      ...SPOTS.map((s) => ({ x: Math.floor(s.at.gx), y: Math.floor(s.at.gy) })),
+    ]
+    const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1
+    pieces.forEach((p, i) => {
+      for (const c of p) {
+        pieces.forEach((q, j) => { if (j !== i) for (const o of q) expect(near(c, o)).toBe(false) })
+        if (all[i] === HALL.counter) continue // the reception counter hugs the left wall between the whiteboard spots and the corner plant, as before
+        for (const o of others) expect(near(c, o)).toBe(false)
+      }
+    })
+  })
   test('the lift reaches every free cell around the furniture: no cell that was reachable is cut off', () => {
     for (const b of all) for (const c of cells(b)) {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
