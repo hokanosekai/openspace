@@ -7,6 +7,7 @@ import { FLOOR_KEY, FloorMemory, flightFloors, repoChoice, repoOfFloor, resolveV
 import { minutesOf, parseTimeParam } from './clock'
 import { lightAt, lightKey, phaseNow, type Phase } from './daycycle'
 import { Effects } from './effects'
+import { Fades } from './fade'
 import { drawIcon, iconFor } from './icons'
 import { labelVisible, pickHit } from './labels'
 import { fitScale } from './iso'
@@ -30,8 +31,9 @@ let selected: number | null = null
 let scale = 3
 let hits: Hit[] = []
 const effects = new Effects()
+const fades = new Fades() // islands and meeting rooms that appear or go fade; a snapshot (page load, reconnect) animates nothing
 let floors: FloorInfo[] = [{ n: 0, repo: null, count: 0, asleep: false }]
-let viewRepo: string | null = null // the floor on screen, by its repo (null is the shared floor): the number below follows it
+let viewRepo: string | null = null // the floor on screen, by its repo (null is the hall): the number below follows it
 let viewFloor = 0
 let firstLoad = true
 const lastFloor = new FloorMemory() // last known floor per id, kept after `removed` so its last plane keeps it
@@ -148,7 +150,7 @@ function showFloor(n: number, slide = true): void {
   if (slide && !reduced) wrap.animate(slideFrames(dir), { duration: SLIDE_MS, easing: 'ease-out' })
 }
 
-// floors or weather changed: the page falls back to the shared floor when the one it shows is gone
+// floors or weather changed: the page falls back to the hall when the one it shows is gone
 function setMeta(f: FloorInfo[], w: Weather | null): void {
   floors = f
   weather = w
@@ -284,6 +286,7 @@ async function load(): Promise<boolean> {
     sessions.clear()
     for (const s of j.sessions) sessions.set(s.id, s)
     lastFloor.rebuild(j.sessions)
+    fades.reset()
     if (Array.isArray(j.floors) && j.floors.length > 0) floors = j.floors
     weather = j.weather ?? null
     const want = firstLoad ? repoChoice(store.get(FLOOR_KEY), floors) : viewRepo
@@ -450,7 +453,7 @@ setInterval(() => {
   tickPhase()
   tickWeather(now)
   painter.data.set(background)
-  hits = drawFrame(painter, scene, sessions, now, names, { light, effects, selected, floor: viewFloor })
+  hits = drawFrame(painter, scene, sessions, now, names, { light, effects, selected, floor: viewFloor, fades: reduced ? undefined : fades, asleep: floors.find((f) => f.n === viewFloor)?.asleep === true })
   ctx.putImageData(new ImageData(painter.data, CANVAS_W, CANVAS_H), 0, 0)
   building.hidden = floors.length < 2
   renderBuilding(building, slabsOf(floors, sessions.values(), viewFloor, Date.now()), (n) => showFloor(n))
