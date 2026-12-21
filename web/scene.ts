@@ -68,7 +68,7 @@ export class Scene {
   private cfg: Config
   private planner = new Planner()
   private planFn: PlanFn
-  private slot = Number.NaN // the slot whose plan the avatars hold
+  slot = Number.NaN // the slot whose plan the avatars hold
 
   // idle: the slot length and the levels of the idle life (debug scale); plan: replaces the plan (the specs give their own).
   constructor(opts: { idle?: Config; plan?: PlanFn } = {}) {

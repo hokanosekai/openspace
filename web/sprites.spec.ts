@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { HALL_SEATS, SEATS, islandOf, type SessionView } from '../shared/wire'
 import { CANVAS_H, CANVAS_W, HALL, rugColor, TABLES } from './layout'
 import { Scene } from './scene'
-import { phaseOf, type Pose } from './anim'
+import { arcadeGame, phaseOf, type Pose } from './anim'
 import { lightAt } from './daycycle'
 import { deskItems } from './desk'
 import { Effects } from './effects'
@@ -519,20 +519,58 @@ describe('lounge corner and hall furniture', () => {
     }
     expect(has(frame(0), '#2c5fa8')).toBe(true)
   })
-  test('the arcade cabinet is in the hall only, and its screen flickers', () => {
-    const at2 = (floor: number, now: number): Painter => {
+  test('the arcade cabinet is in the hall only', () => {
+    const at2 = (floor: number): Painter => {
       const p = new Painter(CANVAS_W, CANVAS_H)
       drawRoom(p)
-      drawFrame(p, new Scene(), new Map(), now, new Map(), { floor })
+      drawFrame(p, new Scene(), new Map(), 0, new Map(), { floor })
       return p
     }
-    expect(has(at2(0, 0), '#8a3fd0')).toBe(true)
-    expect(has(at2(1, 0), '#8a3fd0')).toBe(false)
-    const b = HALL.arcade
-    const px = (p: Painter): number[] => { const [x, y] = at(b.gx + 0.6, b.gy + 0.18, 18); const i = (Math.round(y) * CANVAS_W + Math.round(x)) * 4; return [...p.data.slice(i, i + 3)] }
-    const seen = new Set([0, 130, 260, 390].map((n) => px(at2(0, n)).join()))
-    expect(seen.size).toBeGreaterThan(1)
-    expect(px(at2(1, 0)).join()).not.toBe(px(at2(0, 0)).join())
+    expect(has(at2(0), '#8a3fd0')).toBe(true)
+    expect(has(at2(1), '#8a3fd0')).toBe(false)
+  })
+  describe('the games on the arcade screen', () => {
+    const [[A]] = placeGroups('arcade', 0) as [[number]]
+    const SLOT = 90_000
+    const draw = (slot: number | null, now = 0): Painter => {
+      const p = new Painter(CANVAS_W, CANVAS_H)
+      drawRoom(p)
+      const sc = new Scene({ plan: () => new Map(slot === null ? [] : [[1, { act: 'arcade', floor: 0, spot: A }]]) })
+      const m = new Map([[1, sv(1, 0, { status: 'idle' })]])
+      sc.sync(m.values(), true)
+      const wall = (slot ?? 0) * SLOT + 1000
+      sc.tick(m, wall, wall)
+      sc.tick(m, wall + 100, wall + 100)
+      drawFrame(p, sc, m, now, new Map(), { floor: 0 })
+      return p
+    }
+    // the pixels of the screen, a box around its four corners
+    const screen = (p: Painter): string => {
+      const b = HALL.arcade
+      const cs = [at(b.gx + 0.6, b.gy + 0.15, 27), at(b.gx + 0.6, b.gy + 0.85, 27), at(b.gx + 0.6, b.gy + 0.15, 38), at(b.gx + 0.6, b.gy + 0.85, 38)]
+      const x0 = Math.floor(Math.min(...cs.map((c) => c[0]))), x1 = Math.ceil(Math.max(...cs.map((c) => c[0])))
+      const y0 = Math.floor(Math.min(...cs.map((c) => c[1]))), y1 = Math.ceil(Math.max(...cs.map((c) => c[1])))
+      const out: number[] = []
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = (y * CANVAS_W + x) * 4; out.push(p.data[i]!, p.data[i + 1]!, p.data[i + 2]!) }
+      return out.join()
+    }
+    const slotOfGame = (g: number): number => { for (let s = 0; s < 200; s++) if (arcadeGame(1, s) === g) return s; throw new Error('no slot') }
+    test('the three games draw three different screens, each of them animated', () => {
+      const sigs = [0, 1, 2].map((g) => screen(draw(slotOfGame(g), 0)))
+      expect(new Set(sigs).size).toBe(3)
+      for (const g of [0, 1, 2]) {
+        const frames = new Set([0, 150, 300, 450, 600, 750, 900, 1200].map((n) => screen(draw(slotOfGame(g), n))))
+        expect(frames.size).toBeGreaterThan(3)
+      }
+    })
+    test('the same session and slot give the same game, the same frame, every time', () => {
+      expect(screen(draw(slotOfGame(1), 450))).toBe(screen(draw(slotOfGame(1), 450)))
+    })
+    test('an idle cabinet shows its attract loop: not a game, and it moves too', () => {
+      const idle = screen(draw(null, 0))
+      for (const g of [0, 1, 2]) expect(screen(draw(slotOfGame(g), 0))).not.toBe(idle)
+      expect(new Set([0, 150, 300, 600, 750, 900].map((n) => screen(draw(null, n)))).size).toBeGreaterThan(1)
+    })
   })
   test('the ping-pong table, the football table and the counter are the hall only', () => {
     for (const c of ['#2c5fa8', '#2f8a3e', '#e9e3d3']) expect(has(frame(0), c)).toBe(true)

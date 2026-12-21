@@ -54,7 +54,7 @@ export const SPOTS: Spot[] = [
   { kind: 'football', at: { gx: 7.5, gy: 7.5 }, flip: false, back: false, idle: { place: 'football', group: 0 }, hall: true },
   { kind: 'football', at: { gx: 9.5, gy: 7.5 }, flip: true, back: true, idle: { place: 'football', group: 0 }, hall: true },
   // one player in front of the arcade cabinet on the left wall, back to the viewer: the screen shows over the shoulder
-  { kind: 'arcade', at: { gx: 1.5, gy: 3.5 }, flip: true, back: true, idle: { place: 'arcade', group: 0 }, hall: true },
+  { kind: 'arcade', at: { gx: 1.35, gy: 3.5 }, flip: true, back: true, idle: { place: 'arcade', group: 0 }, hall: true },
 ]
 
 // Six seats around each table, seat 0 at the head (west end), two on each long side, one at the east end. All face the table.

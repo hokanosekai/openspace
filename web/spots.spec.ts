@@ -211,6 +211,9 @@ describe('places of the idle life', () => {
     expect(onX || b.gy === 0).toBe(true)
     expect(Math.floor(s.at.gx)).toBe(onX ? b.gx + b.w : b.gx)
     expect(Math.floor(s.at.gy)).toBe(onX ? b.gy : b.gy + b.d)
+    // centred on the screen axis and close to the cabinet
+    expect(Math.abs(s.at.gy - (b.gy + b.d / 2))).toBeLessThan(0.1)
+    expect(s.at.gx - (b.gx + b.w)).toBeLessThan(0.5)
     expect([s.flip, s.back]).toEqual(onX ? [true, true] : [false, true]) // it looks at the cabinet, up-left or up-right: its back shows, the screen shows over its shoulder
     expect(s.hall).toBe(true)
   })

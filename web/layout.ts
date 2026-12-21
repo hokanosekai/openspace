@@ -75,7 +75,7 @@ export const HALL = {
   bar: { gx: 15, gy: 6, w: 1, d: 4 } as Block,
   football: { gx: 8, gy: 7, w: 1, d: 2 } as Block,
   pingpong: { gx: 3, gy: 9, w: 3, d: 1 } as Block,
-  arcade: { gx: 0, gy: 3, w: 1, d: 1 } as Block, // one cabinet against the left wall, between the bookshelf and the whiteboard; its screen faces +x, where the player stands
+  arcade: { gx: 0, gy: 3, w: 1, d: 1 } as Block, // one cabinet against the left wall, between the bookshelf and the whiteboard; its screen faces +x, where the player stands, centred on it
 }
 // The coffee machine of the bar stands on its top, at its far end: its footprint lies inside the bar's.
 export const BAR_TOP = 10

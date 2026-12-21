@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { Status } from '../shared/wire'
-import { ballAt, blinking, dots, mouth, runGait, stretching, talkOf, TURN_MS, gaitOf, GAITS, walkFrame, idleAct, keyLit, lean, pageFrame, phaseOf, poseOf, scroll, sipping, steam, typingHand, waveHand, type PoseIn } from './anim'
+import { arcadeGame, ballAt, blinking, dots, mouth, runGait, stretching, talkOf, TURN_MS, gaitOf, GAITS, walkFrame, idleAct, keyLit, lean, pageFrame, phaseOf, poseOf, scroll, sipping, steam, typingHand, waveHand, type PoseIn } from './anim'
 import type { Place } from './spots'
 
 const pose = (over: Partial<PoseIn>) => poseOf({ status: 'idle', place: 'desk', walking: false, ...over })
@@ -70,6 +70,16 @@ describe('poseOf', () => {
     expect(pose({ place: 'arcade' })).toBe('arcade')
     expect(pose({ place: 'arcade', partner: true })).toBe('arcade')
     expect(pose({ place: 'arcade', walking: true })).toBe('walk')
+  })
+  test('the game on the arcade screen is one of three, the same for the same session and slot, and all three come up', () => {
+    expect(arcadeGame(5, 9)).toBe(arcadeGame(5, 9))
+    const seen = new Set<number>()
+    for (let slot = 0; slot < 60; slot++) seen.add(arcadeGame(7, slot))
+    expect([...seen].sort()).toEqual([0, 1, 2])
+    const byId = new Set<number>()
+    for (let id = 1; id < 60; id++) byId.add(arcadeGame(id, 4))
+    expect(byId.size).toBe(3)
+    for (let id = 1; id < 200; id++) expect([0, 1, 2]).toContain(arcadeGame(id, 3))
   })
   test('a stretch at the desk is its own pose; work comes first', () => {
     expect(pose({ stretching: true })).toBe('stretch')

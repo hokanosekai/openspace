@@ -86,6 +86,10 @@ export const ballAt = (t: number, period: number): number => {
 }
 // The hands on the cabinet: the left one pushes the stick (a step every 140 ms), the right one the buttons.
 export const arcadeFrame = (t: number): number => Math.floor(t / 140) % 4
+// The game on the cabinet's screen for one play: one of three, from the session and the slot, so a reload shows the same one.
+export const ARCADE_GAMES = 3
+export const arcadeGame = (id: number, slot: number): 0 | 1 | 2 => (fnv1a(`arcade:${id}:${slot}`) % ARCADE_GAMES) as 0 | 1 | 2
+export const arcadeTick = (t: number): number => Math.floor(t / 150)
 export const drops = (t: number): number => Math.floor(t / 220) % 4
 
 // Who talks, when. Sitters of a sofa, or the two of a chat, take the word in turn: a turn is 2.4 s of the wall clock, the speaker and the symbol come from the ids, so a reload shows the same bubbles.

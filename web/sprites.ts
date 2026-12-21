@@ -2,7 +2,7 @@
 import { fnv1a } from '../shared/hash'
 import type { AgentKind, AgentView, SessionView, Status } from '../shared/wire'
 import { drawMark } from './agents'
-import { arcadeFrame, blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, ballAt, drops, mouth, rod, runGait, swing, talkOf, thumb, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
+import { arcadeFrame, arcadeGame, arcadeTick, blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, ballAt, drops, mouth, rod, runGait, swing, talkOf, thumb, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
 import { avatarRows, miniRows } from './art'
 import { handAngles } from './clock'
 import { DAY_LIGHT, lit, mixHex, moonT, sunT, type Light } from './daycycle'
@@ -414,21 +414,67 @@ function bar(p: Painter, b: Block): void {
   coffee(p, BAR_MACHINE.gx, BAR_MACHINE.gy, null, BAR_TOP, BAR_MACHINE.w)
 }
 
-// The arcade cabinet, against the left wall: a purple body, its screen on the +x face that shows (where the player stands), a control deck under it. The screen flickers, a new colour for each stripe every 120 ms.
-const SCREEN = ['#3cf0ff', '#ff4fd8', '#ffe14a', '#6bff6b', '#ffffff']
-function arcade(p: Painter, b: Block, now: number): void {
-  p.box(b.gx, b.gy + 0.1, 0.6, 0.8, 0, 28, '#8a3fd0', '#6a2fa6', '#552685')
+// The arcade cabinet, against the left wall: a tall purple body, its screen high on the +x face that shows (where the player stands, above its head), a control deck under it.
+// The screen is a grid of 8 by 12 pixels: one of three small games while somebody plays (a falling-blocks stacker, a shooter, a paddle and bricks), an attract loop when nobody does. A frame every 150 ms.
+const SCREEN_W = 8
+const SCREEN_H = 12
+const SCREEN_TOP = 38
+const SCREEN_BG = '#0b0e1a'
+const GAME_COLOURS = ['#3cf0ff', '#ff4fd8', '#ffe14a', '#6bff6b', '#ff8c2b', '#8a8cff']
+const tri = (f: number, period: number, max: number): number => { const t = f % period, h = period / 2; return Math.round((t < h ? t : period - t) * max / h) }
+type Cell = (c: number, r: number, colour: string) => void
+
+function stacker(f: number, cell: Cell): void {
+  const col = (c: number): string => GAME_COLOURS[c % GAME_COLOURS.length] as string
+  for (let c = 0; c < SCREEN_W; c++) if (c !== 5) cell(c, 11, col(c))
+  for (const c of [0, 1, 2, 3, 6, 7]) cell(c, 10, col(c + 2))
+  for (const c of [1, 2]) cell(c, 9, col(c + 4))
+  const k = Math.floor(f / 8)
+  const x = (k * 3 + 1) % 7, y = f % 8 // a 2 by 2 block falls and lands on the stack
+  for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) cell(x + dx, y + dy, col(k))
+}
+function shooter(f: number, cell: Cell): void {
+  const off = tri(f, 8, 2)
+  for (const [r, colour] of [[1, '#ff4fd8'], [3, '#6bff6b']] as const) for (const c of [0, 2, 4, 6]) cell(c + off, r, colour)
+  const shot = Math.floor(f / 8) * 8
+  const ship = 1 + tri(shot, 24, 5)
+  const cur = tri(f, 24, 5)
+  for (const c of [0, 1, 2]) cell(cur + c, 11, '#3cf0ff')
+  cell(cur + 1, 10, '#ffffff')
+  cell(ship, 9 - (f % 8), '#ffe14a') // the bullet climbs from where the ship was when it fired
+}
+function bricks(f: number, cell: Cell): void {
+  const rows = ['#ff4f4f', '#ff8c2b', '#ffe14a']
+  for (let r = 0; r < 3; r++) for (let c = 0; c < SCREEN_W; c++) if ((c * 3 + r * 5 + Math.floor(f / 16)) % 7 !== 0) cell(c, r, rows[r] as string)
+  const bx = tri(f, 14, SCREEN_W - 1), by = 4 + tri(f, 12, 5)
+  cell(bx, by, '#ffffff')
+  const pad = Math.max(0, Math.min(SCREEN_W - 3, bx - 1))
+  for (let c = 0; c < 3; c++) cell(pad + c, 11, '#3cf0ff')
+}
+function attract(f: number, cell: Cell): void {
+  const frame = GAME_COLOURS[Math.floor(f / 6) % GAME_COLOURS.length] as string
+  for (let c = 0; c < SCREEN_W; c++) { cell(c, 0, frame); cell(c, SCREEN_H - 1, frame) }
+  if (Math.floor(f / 4) % 2 === 0) for (let c = 1; c < SCREEN_W - 1; c++) { cell(c, 5, '#ffe14a'); cell(c, 6, '#ffe14a') } // a bar that blinks: insert coin
+}
+const GAMES = [stacker, shooter, bricks] as const
+
+function arcade(p: Painter, b: Block, now: number, game: 0 | 1 | 2 | null): void {
+  p.box(b.gx, b.gy + 0.1, 0.6, 0.8, 0, 44, '#8a3fd0', '#6a2fa6', '#552685')
   p.box(b.gx + 0.6, b.gy + 0.1, 0.3, 0.8, 11, 2, '#2a2a33', '#1d1d24', '#16161c') // the control deck, in front of the screen
   const x = b.gx + 0.6
-  const f = Math.floor(now / 120)
-  const n = 6
-  for (let i = 0; i < n; i++) {
-    const v = b.gy + 0.18 + (i * 0.64) / (n - 1)
-    p.line(...at(x, v, 15), ...at(x, v, 24), SCREEN[(f + i * 2 + (i % 2)) % SCREEN.length] as string)
+  const v0 = b.gy + 0.15, v1 = b.gy + 0.85
+  const zb = SCREEN_TOP - SCREEN_H
+  p.fillPoly([at(x, v0, zb), at(x, v1, zb), at(x, v1, SCREEN_TOP + 1), at(x, v0, SCREEN_TOP + 1)], SCREEN_BG)
+  p.strokePoly([at(x, v0 - 0.03, zb - 1), at(x, v1 + 0.03, zb - 1), at(x, v1 + 0.03, SCREEN_TOP + 2), at(x, v0 - 0.03, SCREEN_TOP + 2)], INK)
+  const cell: Cell = (c, r, colour) => {
+    if (c < 0 || c >= SCREEN_W || r < 0 || r >= SCREEN_H) return
+    p.px(...at(x, v0 + ((c + 0.5) * (v1 - v0)) / SCREEN_W, SCREEN_TOP - r), colour)
   }
+  const f = arcadeTick(now)
+  ;(game === null ? attract : GAMES[game])(f, cell)
   for (const [v, c] of [[0.3, '#e64c3c'], [0.55, '#ffe14a'], [0.7, '#3cf0ff']] as const) p.px(...at(b.gx + 0.75, b.gy + v, 13), c)
   p.line(...at(b.gx + 0.75, b.gy + 0.28, 13), ...at(b.gx + 0.75, b.gy + 0.28, 15), '#c9d6e8') // the stick
-  p.line(...at(x, b.gy + 0.18, 26), ...at(x, b.gy + 0.82, 26), '#ffe14a') // the marquee
+  p.line(...at(x, b.gy + 0.18, 42), ...at(x, b.gy + 0.82, 42), '#ffe14a') // the marquee
 }
 
 // A foosball table, long along y: a wooden box a bit higher than the ping-pong table, a green field inside its frame, a goal slot at each end,
@@ -547,7 +593,7 @@ const DECOR: ((p: Painter, steamFrame: number | null) => Item)[] = [
 ]
 
 // The lounge corner on every floor; the hall adds its counter, its coffee bar, the football and ping-pong tables and the arcade cabinet.
-function loungeItems(p: Painter, floor: number, items: Item[], now: number): void {
+function loungeItems(p: Painter, floor: number, items: Item[], now: number, game: 0 | 1 | 2 | null): void {
   const mid = (b: Block): number => b.gx + b.w / 2 + b.gy + b.d / 2
   items.push({ depth: mid(LOUNGE.sofa), draw: () => sofa(p, LOUNGE.sofa) })
   items.push({ depth: mid(LOUNGE.table), draw: () => lowTable(p, LOUNGE.table) })
@@ -557,7 +603,7 @@ function loungeItems(p: Painter, floor: number, items: Item[], now: number): voi
   items.push({ depth: mid(HALL.bar), draw: () => bar(p, HALL.bar) })
   items.push({ depth: mid(HALL.football), draw: () => foosball(p, HALL.football) })
   items.push({ depth: mid(HALL.pingpong), draw: () => gameTable(p, HALL.pingpong, '#2c5fa8', '#234c86', '#1b3b69') })
-  items.push({ depth: mid(HALL.arcade), draw: () => arcade(p, HALL.arcade, now) })
+  items.push({ depth: mid(HALL.arcade), draw: () => arcade(p, HALL.arcade, now, game) })
 }
 
 // ---------- characters ----------
@@ -974,7 +1020,10 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     }
   })
   for (const make of DECOR) items.push(make(p, sipper ? steam(now) : null))
-  loungeItems(p, floor, items, now)
+  // somebody is playing once the player stands at the cabinet: the game is drawn from its session and the slot
+  let playing: 0 | 1 | 2 | null = null
+  for (const a of scene.actors.values()) if (a.floor === 0 && a.place === 'arcade' && a.path.length === 0 && a.riding === null && !a.leaving) playing = arcadeGame(a.id, scene.slot)
+  loungeItems(p, floor, items, now, playing)
   rooms.forEach((lv, r) => {
     if (lv <= 0) return
     roomWalls(p, r, lv, items, shut.has(r))
