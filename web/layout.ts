@@ -1,6 +1,6 @@
 // The room: 16x17 cells, 12 desks in three islands of 2 by 2, a lounge corner, two walled meeting rooms in the front strip, the lift on the left wall, decor along the walls.
 import { fnv1a } from '../shared/hash'
-import { islandOf, ISLAND_SIZE, ISLANDS, SEATS } from '../shared/wire'
+import { HALL_SEATS, islandOf, ISLAND_SIZE, ISLANDS, SEATS } from '../shared/wire'
 import type { Pt } from './iso'
 
 export const RW = 16
@@ -63,16 +63,16 @@ export function seatSpots(seat: number): { desk: Desk; stand: GridPt; agents: Gr
 export type Block = { gx: number; gy: number; w: number; d: number }
 // The lounge corner takes the area of the old fourth island, on every floor: a sofa against its back, a low table, two plants.
 export const LOUNGE = {
-  sofa: { gx: 9, gy: 8, w: 3, d: 1 } as Block,
-  table: { gx: 9, gy: 10, w: 1, d: 1 } as Block,
-  plants: [{ gx: 11, gy: 10 }] as GridPt[],
+  sofa: { gx: 10, gy: 8, w: 3, d: 1 } as Block,
+  table: { gx: 11, gy: 10, w: 1, d: 1 } as Block,
+  plants: [{ gx: 9, gy: 10 }, { gx: 13, gy: 10 }] as GridPt[],
 }
-// The hall adds a reception counter on the left wall, a coffee bar on the right edge and the places of the football and ping-pong tables (decor until they get a life).
+// The hall adds a reception counter on the left wall, a coffee bar on the right edge and the football and ping-pong tables, in the place of its missing third island (decor until they get a life).
 export const HALL = {
   counter: { gx: 0, gy: 9, w: 1, d: 3 } as Block,
   bar: { gx: 15, gy: 6, w: 1, d: 4 } as Block,
-  football: { gx: 13, gy: 8, w: 1, d: 2 } as Block,
-  pingpong: { gx: 13, gy: 11, w: 3, d: 1 } as Block,
+  football: { gx: 3, gy: 11, w: 2, d: 1 } as Block,
+  pingpong: { gx: 3, gy: 8, w: 3, d: 1 } as Block,
 }
 const blockCells = (b: Block): string[] => {
   const out: string[] = []
@@ -115,3 +115,6 @@ export function rugRepos(sessions: Iterable<{ seat: number | null; arrivedAt: nu
   }
   return first.map((f) => (f ? f.repo : null))
 }
+
+// The hall has desks on its first islands only; a repo floor has all three.
+export const islandOnFloor = (floor: number, island: number): boolean => floor !== 0 || island < HALL_SEATS / ISLAND_SIZE

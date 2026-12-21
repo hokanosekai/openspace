@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { PID_MAX, TASK_MAX, islandOf, parseEvent, type Body, type WireEvent } from '../shared/wire'
+import { HALL_SEATS, PID_MAX, TASK_MAX, islandOf, parseEvent, type Body, type WireEvent } from '../shared/wire'
 import { MAX_SESSIONS, emptyState, floorSession, noEffects, patches, reduce, relayout, resolveTo, seatFor, statusOf, view, type Session, type State } from './reduce'
 
 let seq = 0
@@ -243,9 +243,9 @@ describe('seats', () => {
     const st = emptyState()
     const order: (number | null)[] = []
     for (let pid = 1; pid <= 13; pid++) {
-      const seat = seatFor(st, 0)
+      const seat = seatFor(st, 1)
       order.push(seat)
-      put(st, pid, 0, seat)
+      put(st, pid, 1, seat)
     }
     expect(order).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, null])
     expect(order.map((x) => (x === null ? null : islandOf(x)))).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, null])
@@ -261,8 +261,15 @@ describe('seats', () => {
   })
   test('a full floor gives no seat', () => {
     const st = emptyState()
-    for (let pid = 1; pid <= 12; pid++) put(st, pid, 0, pid - 1)
+    for (let pid = 1; pid <= 12; pid++) put(st, pid, 1, pid - 1)
+    expect(seatFor(st, 1)).toBeNull()
+  })
+  test('the hall has 8 seats, a repo floor keeps 12', () => {
+    const st = emptyState()
+    for (let pid = 1; pid <= 8; pid++) put(st, pid, 0, pid - 1)
     expect(seatFor(st, 0)).toBeNull()
+    expect(seatFor(st, 1)).toBe(0)
+    expect(HALL_SEATS).toBe(8)
   })
   test('a session keeps its seat while idle and stale', () => {
     const st = emptyState()

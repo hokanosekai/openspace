@@ -11,7 +11,7 @@ import { islandOf } from '../shared/wire'
 import { deskItem, deskItems, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
 import { drawEffect, type Effects } from './effects'
 import { glow, tint } from './light'
-import { CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, LOUNGE, ORIGIN, RD, RW, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, rugColor, rugRepos, seatSpots, TABLES, WALL, type Block, type GridPt } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, islandOnFloor, LOUNGE, ORIGIN, RD, RW, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, rugColor, rugRepos, seatSpots, TABLES, WALL, type Block, type GridPt } from './layout'
 import { meetingSpot, MEETING_SEATS, SPOTS } from './spots'
 import { facingOf } from './facing'
 import { lookOf, type Look } from './look'
@@ -745,7 +745,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const level = (key: string, on: boolean): number => (opts.fades ? opts.fades.level(`${floor}:${key}`, on, now) : on ? 1 : 0)
   const sat = new Set<number>()
   for (const s of here) if (s.seat !== null) sat.add(islandOf(s.seat))
-  const islands = ISLAND_ORIGINS.map((_, k) => level(`island:${k}`, sat.has(k)))
+  const islands = ISLAND_ORIGINS.map((_, k) => level(`island:${k}`, sat.has(k) && islandOnFloor(floor, k)))
   drawRugs(p, floor, repos, islands)
   // The hall shows both rooms; a repo floor the first, and the second only while a meeting is in it. The second room fades in and out like an island.
   const inUse = scene.roomsInUse(floor)

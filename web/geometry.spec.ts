@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import { fitScale, toGrid, toScreen } from './iso'
-import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, RUGS, rugColor, rugRepos, seatSpots, walkable, RD, RW, LIFT_CELL, LIFT_POS, TABLES, LOUNGE, HALL } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, RUGS, rugColor, rugRepos, seatSpots, walkable, RD, RW, LIFT_CELL, LIFT_POS, TABLES, LOUNGE, HALL, islandOnFloor } from './layout'
 import { bfs } from './path'
 import { MEETING_SEATS, SPOTS, meetingSpot } from './spots'
-import { ISLAND_SIZE, SEATS, islandOf } from '../shared/wire'
+import { HALL_SEATS, ISLAND_SIZE, SEATS, islandOf } from '../shared/wire'
 
 describe('iso', () => {
   test('toGrid inverts toScreen at z = 0', () => {
@@ -219,21 +219,34 @@ describe('lounge and hall furniture', () => {
     for (const s of SPOTS) free(s.at)
   })
   test('every piece keeps a free cell from every other piece, from the room walls, the desks, the wall decor and the spots', () => {
-    const pieces = all.map((b) => cells(b))
-    const others = [
+    const games = [HALL.pingpong, HALL.football]
+    const pieces = all.map((b) => ({ b, cs: cells(b) }))
+    const deskCells = (n: number) => DESKS.slice(0, n).flatMap((d) => [{ x: d.gx, y: d.gy }, { x: d.gx + 1, y: d.gy }])
+    const fixed = [
       ...ROOM_WALLS.flat().map((c) => ({ x: c.x, y: c.y })),
-      ...DESKS.flatMap((d) => [{ x: d.gx, y: d.gy }, { x: d.gx + 1, y: d.gy }]),
       ...[{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 14, y: 0 }, { x: 15, y: 0 }, { x: 12, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 12 }],
       ...SPOTS.map((s) => ({ x: Math.floor(s.at.gx), y: Math.floor(s.at.gy) })),
     ]
     const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1
     pieces.forEach((p, i) => {
-      for (const c of p) {
-        pieces.forEach((q, j) => { if (j !== i) for (const o of q) expect(near(c, o)).toBe(false) })
-        if (all[i] === HALL.counter) continue // the reception counter hugs the left wall between the whiteboard spots and the corner plant, as before
+      if (p.b === HALL.counter) return // the reception counter hugs the left wall between the whiteboard spots and the corner plant, as before
+      // the games are hall-only, and the hall has no fourth island: they stand where its desks would be
+      const others = [...fixed, ...deskCells(games.includes(p.b) ? HALL_SEATS : SEATS)]
+      for (const c of p.cs) {
+        pieces.forEach((q, j) => { if (j !== i) for (const o of q.cs) expect(near(c, o)).toBe(false) })
         for (const o of others) expect(near(c, o)).toBe(false)
       }
     })
+  })
+  test('the hall has no third island: the games take its place, and the hall draws no island 2', () => {
+    expect(islandOnFloor(0, 0)).toBe(true)
+    expect(islandOnFloor(0, 1)).toBe(true)
+    expect(islandOnFloor(0, 2)).toBe(false)
+    expect(islandOnFloor(1, 2)).toBe(true)
+    const r = ISLAND_RECTS[2]!
+    for (const g of [HALL.pingpong, HALL.football]) {
+      expect(g.gx >= r.x0 && g.gx + g.w <= r.x1 && g.gy >= r.y0 && g.gy + g.d <= r.y1).toBe(true)
+    }
   })
   test('the lift reaches every free cell around the furniture: no cell that was reachable is cut off', () => {
     for (const b of all) for (const c of cells(b)) {

@@ -341,8 +341,8 @@ describe('living desks', () => {
   test('a desk keeps its items, with or without a session at it, as long as its island is drawn', () => {
     const paper = seatWith('paper')
     const mate = Array.from({ length: SEATS }, (_, i) => i).find((i) => i !== paper && islandOf(i) === islandOf(paper))!
-    expect(has(frame([sv(1, paper, { repo: 'r' })]), '#9a9aae')).toBe(true)
-    expect(has(frame([sv(1, mate, { repo: 'r' })]), '#9a9aae')).toBe(true) // the empty desk of an island somebody sits in still has its paper
+    expect(has(frame([sv(1, paper, { repo: 'r', floor: 1 })], 0, { floor: 1 }), '#9a9aae')).toBe(true)
+    expect(has(frame([sv(1, mate, { repo: 'r', floor: 1 })], 0, { floor: 1 }), '#9a9aae')).toBe(true) // the empty desk of an island somebody sits in still has its paper
   })
   test('a floor with nobody draws no desk', () => {
     expect(has(frame([]), '#9a9aae')).toBe(false)

@@ -3,6 +3,7 @@ export const MAX_STR = 120
 export const TASK_MAX = 80
 export const REPO_MAX = 60
 export const SEATS = 12
+export const HALL_SEATS = 8 // the hall (floor 0) has islands 0 and 1 only
 export const ISLANDS = 3
 export const ISLAND_SIZE = SEATS / ISLANDS
 export const islandOf = (seat: number): number => Math.floor(seat / ISLAND_SIZE)

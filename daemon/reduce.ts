@@ -1,5 +1,5 @@
 // The daemon's state and the deterministic fold of wire events into it (no I/O, the clock is an argument).
-import { MAX_SESSIONS, PID_MAX, SEATS, type AgentKind, type AgentView, type Flight, type Limit, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
+import { MAX_SESSIONS, HALL_SEATS, PID_MAX, SEATS, type AgentKind, type AgentView, type Flight, type Limit, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
 import { floorFor, floorsOf, repoKey, type FloorSession } from './floors'
 
 export type Session = {
@@ -59,7 +59,7 @@ export const floorSession = (s: Session): FloorSession => ({ repo: s.repo, cwdNa
 export function seatFor(state: State, floor: number): number | null {
   const used = new Set<number>()
   for (const s of state.sessions.values()) if (s.seat !== null && s.floor === floor) used.add(s.seat)
-  for (let i = 0; i < SEATS; i++) if (!used.has(i)) return i
+  for (let i = 0; i < (floor === 0 ? HALL_SEATS : SEATS); i++) if (!used.has(i)) return i
   return null
 }
 
