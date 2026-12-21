@@ -1,9 +1,13 @@
 // The daemon's state and the deterministic fold of wire events into it (no I/O, the clock is an argument).
-import { ISLAND_SIZE, ISLANDS, MAX_SESSIONS, SEATS, islandOf, type AgentView, type Flight, type Limit, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
+import { ISLAND_SIZE, ISLANDS, MAX_SESSIONS, PID_MAX, SEATS, islandOf, type AgentKind, type AgentView, type Flight, type Limit, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
 import { floorFor, floorsOf } from './floors'
 
 export type Session = {
-  pid: number; sid: string; epoch: number; lastSeq: number
+  id: number // the daemon's identity: the pid for Claude Code, a number above PID_MAX for the other agents
+  pid: number // the process the last hook saw: the session's own for Claude Code, the tool's host process for the others
+  agent: AgentKind
+  key: string | null // agent:sid for the other agents, null for Claude Code
+  sid: string; epoch: number; lastSeq: number
   label: string; cwdName: string; repo: string; displayName: string; named: boolean
   model: string; seat: number | null; floor: number; placed: boolean; arrivedAt: number; idleSince: number; failedAt: number | null
   agents: Map<string, AgentView>; tools: Map<string, string>; tool?: string
@@ -15,7 +19,7 @@ export type Session = {
   limitsAt: number
 }
 export type Outbound = { from: number; to: string; at: number }
-export type State = { sessions: Map<number, Session>; outbound: Outbound[]; floorBorn: Map<string, number> }
+export type State = { sessions: Map<number, Session>; byKey: Map<string, number>; nextId: number; outbound: Outbound[]; floorBorn: Map<string, number> }
 export type Effects = { changed: Set<number>; removed: number[]; flights: Flight[] }
 
 const RECENT = 20
@@ -23,7 +27,7 @@ const CAP = 50
 export { MAX_SESSIONS }
 export const PAIR_MS = 5000
 
-export const emptyState = (): State => ({ sessions: new Map(), outbound: [], floorBorn: new Map() })
+export const emptyState = (): State => ({ sessions: new Map(), byKey: new Map(), nextId: PID_MAX + 1, outbound: [], floorBorn: new Map() })
 export const noEffects = (): Effects => ({ changed: new Set(), removed: [], flights: [] })
 
 export function statusOf(s: Session): Status {
@@ -36,7 +40,7 @@ export function statusOf(s: Session): Status {
 export function view(s: Session): SessionView {
   const status = statusOf(s)
   return {
-    pid: s.pid, sid: s.sid, displayName: s.displayName, cwdName: s.cwdName, repo: s.repo, model: s.model, status, seat: s.seat, floor: s.floor,
+    id: s.id, pid: s.pid, agent: s.agent, sid: s.sid, displayName: s.displayName, cwdName: s.cwdName, repo: s.repo, model: s.model, status, seat: s.seat, floor: s.floor,
     agents: [...s.agents.values()].map((a) => ({ ...a })), ...(s.tool ? { tool: s.tool } : {}),
     ctxTokens: s.ctxTokens, ctxWindow: s.ctxWindow, cost: s.cost, arrivedAt: s.arrivedAt,
     idleSince: status === 'idle' ? s.idleSince : null, lastToolFailedAt: s.failedAt, recent: [...s.recent],
@@ -66,19 +70,24 @@ export function seatFor(state: State, floor: number, repo: string): number | nul
 }
 
 function nameFor(state: State, base: string, self: number): string {
-  const taken = new Set([...state.sessions.values()].filter((s) => s.pid !== self).map((s) => s.displayName))
+  const taken = new Set([...state.sessions.values()].filter((s) => s.id !== self).map((s) => s.displayName))
   if (!taken.has(base)) return base
   for (let n = 2; ; n++) if (!taken.has(`${base} #${n}`)) return `${base} #${n}`
 }
 
-function create(state: State, pid: number, now: number): Session {
+const keyOf = (agent: AgentKind, sid: string): string => `${agent}:${sid}`
+
+function create(state: State, e: WireEvent, now: number): Session {
+  const agent = e.agent ?? 'claude-code'
+  const id = agent === 'claude-code' ? e.pid : state.nextId++
   const s: Session = {
-    pid, sid: '', epoch: Number.NaN, lastSeq: -1, label: '', cwdName: '', repo: '', displayName: '', named: false,
+    id, pid: e.pid, agent, key: agent === 'claude-code' ? null : keyOf(agent, e.sid), sid: '', epoch: Number.NaN, lastSeq: -1, label: '', cwdName: '', repo: '', displayName: '', named: false,
     model: '', seat: null, floor: 0, placed: false, arrivedAt: now, idleSince: now, failedAt: null, agents: new Map(), tools: new Map(), ctxTokens: 0, ctxWindow: 0, cost: 0,
     pendingPerms: new Set(), turnActive: false, stale: false, staleSince: null, lastSeen: now, recent: [], limits: [], limitsAt: 0,
   }
-  s.displayName = nameFor(state, `pid ${pid}`, pid)
-  state.sessions.set(pid, s)
+  s.displayName = nameFor(state, agent === 'claude-code' ? `pid ${e.pid}` : agent, id)
+  state.sessions.set(id, s)
+  if (s.key !== null) state.byKey.set(s.key, id)
   return s
 }
 
@@ -89,7 +98,7 @@ function identify(state: State, s: Session, cwdName: string, label: string | und
   if (repo) s.repo = repo
   else if (!s.repo && cwdName) s.repo = cwdName
   if (!s.named && (s.label || s.cwdName)) {
-    s.displayName = nameFor(state, s.label || s.cwdName, s.pid)
+    s.displayName = nameFor(state, s.label || s.cwdName, s.id)
     s.named = true
   }
 }
@@ -117,7 +126,7 @@ function reseat(state: State, fx: Effects): void {
     const seat = seatFor(state, s.floor, s.repo)
     if (seat === null) continue
     s.seat = seat
-    fx.changed.add(s.pid)
+    fx.changed.add(s.id)
   }
 }
 
@@ -129,34 +138,40 @@ export function relayout(state: State, fx: Effects): void {
     if (n === s.floor) continue
     s.floor = n
     s.seat = null
-    fx.changed.add(s.pid)
+    fx.changed.add(s.id)
   }
   reseat(state, fx)
 }
 
-export function remove(state: State, pid: number, fx: Effects): void {
-  if (!state.sessions.delete(pid)) return
-  state.outbound = state.outbound.filter((o) => o.from !== pid)
-  fx.removed.push(pid)
-  fx.changed.delete(pid)
+export function remove(state: State, id: number, fx: Effects): void {
+  const s = state.sessions.get(id)
+  if (!s) return
+  state.sessions.delete(id)
+  if (s.key !== null) state.byKey.delete(s.key)
+  state.outbound = state.outbound.filter((o) => o.from !== id)
+  fx.removed.push(id)
+  fx.changed.delete(id)
   relayout(state, fx)
 }
 
 export function resolveTo(state: State, from: number, to: string): number | null {
   const t = to.trim().toLowerCase()
-  const others = [...state.sessions.values()].filter((s) => s.pid !== from)
+  const others = [...state.sessions.values()].filter((s) => s.id !== from)
   for (const key of ['displayName', 'label', 'cwdName'] as const) {
     const hit = others.find((s) => s[key] !== '' && s[key].toLowerCase() === t)
-    if (hit) return hit.pid
+    if (hit) return hit.id
   }
   return null
 }
 
 export function reduce(state: State, e: WireEvent, now: number, fx: Effects = noEffects()): Effects {
-  let s = state.sessions.get(e.pid)
+  const agent = e.agent ?? 'claude-code'
+  if (agent !== 'claude-code' && e.sid === '') return fx
+  const known = agent === 'claude-code' ? e.pid : state.byKey.get(keyOf(agent, e.sid))
+  let s = known === undefined ? undefined : state.sessions.get(known)
   if (!s) {
     if (e.kind === 'bye' || state.sessions.size >= MAX_SESSIONS) return fx
-    s = create(state, e.pid, now)
+    s = create(state, e, now)
   }
   if (e.epoch < s.epoch) return fx
   if (e.epoch !== s.epoch) {
@@ -165,12 +180,13 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
   }
   if (e.seq <= s.lastSeq) return fx
   s.lastSeq = e.seq
+  s.pid = e.pid
   s.sid = e.sid
   s.lastSeen = now
   const wasStale = s.stale
   s.stale = false
   s.staleSince = null
-  fx.changed.add(s.pid)
+  fx.changed.add(s.id)
   const wasBusy = busy(s)
   switch (e.kind) {
     case 'session':
@@ -229,7 +245,7 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
         note(s, now, a ? `${e.tool} · ${a.type}` : e.tool)
         // The target is a session name the page cannot match: the receiving session pairs it (msg in), or the sweep gives up (door or name match).
         if (e.tool === 'SendMessage' && e.to) {
-          state.outbound.push({ from: s.pid, to: e.to, at: now })
+          state.outbound.push({ from: s.id, to: e.to, at: now })
           if (state.outbound.length > CAP) state.outbound.splice(0, state.outbound.length - CAP)
         }
       } else if (a) {
@@ -244,9 +260,9 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
     case 'msg': {
       for (let i = state.outbound.length - 1; i >= 0; i--) {
         const o = state.outbound[i]
-        if (o.from === s.pid || now - o.at > PAIR_MS) continue
+        if (o.from === s.id || now - o.at > PAIR_MS) continue
         state.outbound.splice(i, 1)
-        fx.flights.push({ from: o.from, to: s.pid, at: now })
+        fx.flights.push({ from: o.from, to: s.id, at: now })
         break
       }
       break
@@ -259,7 +275,7 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
         s.failedAt = null
         clearTools(s)
         note(s, now, '/clear')
-      } else remove(state, s.pid, fx)
+      } else remove(state, s.id, fx)
       break
     case 'hb': {
       identify(state, s, e.cwdName, e.label, e.repo)
@@ -289,9 +305,9 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
 }
 
 export function patches(state: State, fx: Effects): Patch[] {
-  const out: Patch[] = fx.removed.map((pid) => ({ kind: 'removed', pid }))
-  for (const pid of fx.changed) {
-    const s = state.sessions.get(pid)
+  const out: Patch[] = fx.removed.map((id) => ({ kind: 'removed', id, pid: id }))
+  for (const id of fx.changed) {
+    const s = state.sessions.get(id)
     if (s) out.push({ kind: 'session', session: view(s) })
   }
   for (const flight of fx.flights) out.push({ kind: 'flight', flight })

@@ -42,7 +42,8 @@ export type Status = 'working' | 'waiting_perm' | 'idle' | 'stale'
 export type AgentView = { id: string; type: string; desc: string; tool?: string; task?: string; startedAt: number }
 export type RecentEvent = { at: number; text: string }
 export type SessionView = {
-  pid: number; sid: string; displayName: string; cwdName: string; repo: string; model: string; status: Status; seat: number | null
+  id: number; agent: AgentKind // id is the daemon's identity of the session (the pid for Claude Code)
+  pid: number; sid: string; displayName: string; cwdName: string; repo: string; model: string; status: Status; seat: number | null // pid: legacy, removed in Task 4
   floor: number // 0 is the shared floor, 1..N the repo floors; seat is per floor
   agents: AgentView[]; tool?: string; ctxTokens: number; ctxWindow: number; cost: number; arrivedAt: number
   idleSince: number | null // ms epoch of the last turn end (or arrival) while the session is idle, null otherwise
@@ -52,7 +53,7 @@ export type SessionView = {
 export type Flight = { from: number; to: number | null; at: number }
 export type Patch =
   | { kind: 'session'; session: SessionView }
-  | { kind: 'removed'; pid: number }
+  | { kind: 'removed'; id: number; pid: number } // pid: legacy copy of id, removed in Task 4
   | { kind: 'flight'; flight: Flight }
   | { kind: 'meta'; floors: FloorInfo[]; weather: Weather | null }
 

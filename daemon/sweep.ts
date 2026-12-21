@@ -24,7 +24,7 @@ export function sweep(state: State, now: number, lastSweep: number, alive: Alive
         s.stale = false
         s.staleSince = null
       }
-      fx.changed.add(s.pid)
+      fx.changed.add(s.id)
     }
     // a late sweep says nothing about the past: stale sends are dropped, not fired
     state.outbound = state.outbound.filter((o) => now - o.at <= PAIR_MS)
@@ -33,14 +33,14 @@ export function sweep(state: State, now: number, lastSweep: number, alive: Alive
   }
   for (const s of [...state.sessions.values()]) {
     if (!alive(s.pid)) {
-      remove(state, s.pid, fx)
+      remove(state, s.id, fx)
       continue
     }
     if (!s.stale && now - s.lastSeen > STALE_MS) {
       s.stale = true
       s.staleSince = now
-      fx.changed.add(s.pid)
-    } else if (s.stale && s.staleSince !== null && now - s.staleSince > GONE_MS) remove(state, s.pid, fx)
+      fx.changed.add(s.id)
+    } else if (s.stale && s.staleSince !== null && now - s.staleSince > GONE_MS) remove(state, s.id, fx)
   }
   relayout(state, fx)
   const keep: typeof state.outbound = []

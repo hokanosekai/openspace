@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { TASK_MAX, parseEvent, type Body, type WireEvent } from '../shared/wire'
+import { PID_MAX, TASK_MAX, parseEvent, type Body, type WireEvent } from '../shared/wire'
 import { MAX_SESSIONS, emptyState, noEffects, patches, reduce, relayout, resolveTo, seatFor, statusOf, view, type Session, type State } from './reduce'
 
 let seq = 0
@@ -110,7 +110,7 @@ describe('leaving, seats and messages', () => {
     feed(st, ev({ kind: 'session', cwdName: 'a' }))
     const fx = feed(st, ev({ kind: 'bye', reason: 'exit' }))
     expect(st.sessions.size).toBe(0)
-    expect(patches(st, fx)).toEqual([{ kind: 'removed', pid: 42 }])
+    expect(patches(st, fx)).toEqual([{ kind: 'removed', id: 42, pid: 42 }])
   })
   test('the 17th session waits in the corridor and takes the first seat freed', () => {
     const st = emptyState()
@@ -560,5 +560,79 @@ describe('limits on the heartbeat', () => {
     reduce(st, hb(), 6000)
     expect(one(st).limits).toEqual([{ kind: 'five_hour', pct: 40 }])
     expect(one(st).limitsAt).toBe(5000)
+  })
+})
+
+describe('agents and ids', () => {
+  // seq comes from the shared counter of ev(), so these tests do not depend on the dedup rule of Task 5
+  const codex = (body: Body, over: Partial<WireEvent> = {}) => ev(body, { agent: 'codex', pid: 900, sid: 'c1', ...over })
+  const byAgent = (st: State, agent: string, sid: string) => [...st.sessions.values()].find((s) => s.agent === agent && s.sid === sid)
+
+  test('a Codex session gets the first id above PID_MAX and keeps it across events', () => {
+    const st = emptyState()
+    feed(st, codex({ kind: 'session', cwdName: 'repo' }))
+    const s = byAgent(st, 'codex', 'c1')!
+    expect(s.id).toBe(PID_MAX + 1)
+    expect(s.pid).toBe(900)
+    feed(st, codex({ kind: 'turn', phase: 'start' }))
+    expect(st.sessions.size).toBe(1)
+    expect(s.turnActive).toBe(true)
+  })
+  test('two sessions behind one host pid are two sessions, ids are never reused', () => {
+    const st = emptyState()
+    feed(st, codex({ kind: 'session', cwdName: 'a' }), codex({ kind: 'session', cwdName: 'b' }, { sid: 'c2' }))
+    expect([...st.sessions.keys()]).toEqual([PID_MAX + 1, PID_MAX + 2])
+    feed(st, codex({ kind: 'bye', reason: 'end' }))
+    feed(st, codex({ kind: 'session', cwdName: 'c' }, { sid: 'c3' }))
+    expect(byAgent(st, 'codex', 'c3')!.id).toBe(PID_MAX + 3)
+  })
+  test('the same sid under two agents, and under Claude Code, gives three sessions', () => {
+    const st = emptyState()
+    feed(st, ev({ kind: 'session', cwdName: 'a' }, { sid: 's' }), codex({ kind: 'session', cwdName: 'a' }, { sid: 's' }), ev({ kind: 'session', cwdName: 'a' }, { agent: 'antigravity', pid: 901, sid: 's' }))
+    expect(st.sessions.size).toBe(3)
+    expect([...st.sessions.values()].map((s) => s.agent).sort()).toEqual(['antigravity', 'claude-code', 'codex'])
+  })
+  test('a Claude Code pid is its own id and can never be an allocated one', () => {
+    const st = emptyState()
+    feed(st, ev({ kind: 'session', cwdName: 'a' }, { pid: PID_MAX }), codex({ kind: 'session', cwdName: 'b' }))
+    expect(one(st, PID_MAX).agent).toBe('claude-code')
+    expect(byAgent(st, 'codex', 'c1')!.id).toBe(PID_MAX + 1)
+  })
+  test('a bye for an unknown key creates nothing; a bye for a known key removes it and frees the key', () => {
+    const st = emptyState()
+    feed(st, codex({ kind: 'bye', reason: 'end' }))
+    expect(st.sessions.size).toBe(0)
+    expect(st.nextId).toBe(PID_MAX + 1)
+    feed(st, codex({ kind: 'session', cwdName: 'r' }))
+    expect(st.byKey.get('codex:c1')).toBe(PID_MAX + 1)
+    const fx = feed(st, codex({ kind: 'bye', reason: 'end' }))
+    expect(st.sessions.size).toBe(0)
+    expect(st.byKey.size).toBe(0)
+    expect(fx.removed).toEqual([PID_MAX + 1])
+    feed(st, codex({ kind: 'session', cwdName: 'r' }))
+    expect(byAgent(st, 'codex', 'c1')!.id).toBe(PID_MAX + 2)
+  })
+  test('an agent other than Claude Code with an empty sid is ignored', () => {
+    const st = emptyState()
+    feed(st, codex({ kind: 'session', cwdName: 'r' }, { sid: '' }))
+    expect(st.sessions.size).toBe(0)
+  })
+  test('without a folder the default name is the agent name, then #2', () => {
+    const st = emptyState()
+    feed(st, codex({ kind: 'turn', phase: 'start' }), codex({ kind: 'turn', phase: 'start' }, { sid: 'c2' }), ev({ kind: 'turn', phase: 'start' }, { agent: 'antigravity', pid: 901, sid: 'g1' }))
+    expect(byAgent(st, 'codex', 'c1')!.displayName).toBe('codex')
+    expect(byAgent(st, 'codex', 'c2')!.displayName).toBe('codex #2')
+    expect(byAgent(st, 'antigravity', 'g1')!.displayName).toBe('antigravity')
+  })
+  test('the view carries id, pid and agent', () => {
+    const st = emptyState()
+    feed(st, codex({ kind: 'session', cwdName: 'r' }))
+    expect(view(byAgent(st, 'codex', 'c1')!)).toMatchObject({ id: PID_MAX + 1, pid: 900, agent: 'codex', sid: 'c1' })
+  })
+  test('the host pid follows the latest event of the session', () => {
+    const st = emptyState()
+    feed(st, codex({ kind: 'session', cwdName: 'r' }), codex({ kind: 'turn', phase: 'start' }, { pid: 901 }))
+    expect(st.sessions.size).toBe(1)
+    expect(byAgent(st, 'codex', 'c1')!.pid).toBe(901)
   })
 })

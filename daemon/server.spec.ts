@@ -43,6 +43,11 @@ describe('ingest', () => {
     const j: any = await (await fetch(`${base}/state`, { headers: cookie })).json()
     expect(j.sessions[0].displayName).toBe('infra')
   })
+  test('a Codex session lands with its agent and an id above the pid range', async () => {
+    expect((await post([ev({ agent: 'codex', pid: 900, sid: 'cx', epoch: 0, seq: 0, kind: 'session', cwdName: 'x', repo: 'x' })])).status).toBe(204)
+    const j: any = await (await fetch(`${base}/state`, { headers: cookie })).json()
+    expect(j.sessions[0]).toMatchObject({ agent: 'codex', id: 4194305, sid: 'cx' })
+  })
   test('the new bodies land in the state: repo, agent task, idle time', async () => {
     await post([
       ev({ kind: 'session', cwdName: 'app', repo: 'mono' }),
