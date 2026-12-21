@@ -1,4 +1,4 @@
-// The room: 16x17 cells, 12 desks in three islands of 2 by 2, two walled meeting rooms in the front strip, the lift on the left wall, decor along the walls.
+// The room: 16x17 cells, 12 desks in three islands of 2 by 2, a lounge corner, two walled meeting rooms in the front strip, the lift on the left wall, decor along the walls.
 import { fnv1a } from '../shared/hash'
 import { islandOf, ISLAND_SIZE, ISLANDS, SEATS } from '../shared/wire'
 import type { Pt } from './iso'
@@ -39,7 +39,7 @@ export const ROOM_WALLS: WallCell[][] = [wallCells(2, 7, ROOM_DOORS[0] as Cell),
 export const ROOM_FLOORS = [{ x0: 3, x1: 7, y0: ROOM_ROW + 1, y1: RD }, { x0: 10, x1: 14, y0: ROOM_ROW + 1, y1: RD }]
 
 
-// Top-left desk of each island: 0 and 1 on the back row, 2 in front on the left.
+// Top-left desk of each island: 0 and 1 on the back row, 2 in front on the left. The front right area is the lounge corner.
 export const ISLAND_ORIGINS: Desk[] = [{ gx: 3, gy: 2 }, { gx: 10, gy: 2 }, { gx: 3, gy: 8 }]
 
 export const DESKS: Desk[] = Array.from({ length: SEATS }, (_, i) => {
@@ -59,6 +59,27 @@ export function seatSpots(seat: number): { desk: Desk; stand: GridPt; agents: Gr
   }
 }
 
+// Furniture that is not a desk: a box on the floor, in grid units.
+export type Block = { gx: number; gy: number; w: number; d: number }
+// The lounge corner takes the area of the old fourth island, on every floor: a sofa against its back, a low table, two plants.
+export const LOUNGE = {
+  sofa: { gx: 10, gy: 8, w: 3, d: 1 } as Block,
+  table: { gx: 11, gy: 10, w: 1, d: 1 } as Block,
+  plants: [{ gx: 9, gy: 8 }, { gx: 14, gy: 8 }] as GridPt[],
+}
+// The hall adds a reception counter on the left wall, a coffee bar on the right edge and the places of the football and ping-pong tables (decor until they get a life).
+export const HALL = {
+  counter: { gx: 0, gy: 9, w: 1, d: 3 } as Block,
+  bar: { gx: 15, gy: 5, w: 1, d: 4 } as Block,
+  football: { gx: 13, gy: 10, w: 2, d: 1 } as Block,
+  pingpong: { gx: 12, gy: 11, w: 3, d: 1 } as Block,
+}
+const blockCells = (b: Block): string[] => {
+  const out: string[] = []
+  for (let x = b.gx; x < b.gx + b.w; x++) for (let y = b.gy; y < b.gy + b.d; y++) out.push(`${x},${y}`)
+  return out
+}
+
 const BLOCKED = new Set<string>(['0,0', '0,1', '14,0', '15,0', '12,0', '4,0', '0,12'])
 for (const d of DESKS) {
   BLOCKED.add(`${d.gx},${d.gy}`)
@@ -69,6 +90,9 @@ for (const t of TABLES) {
   BLOCKED.add(`${t.gx + 1},${t.gy}`)
 }
 for (const room of ROOM_WALLS) for (const c of room) BLOCKED.add(`${c.x},${c.y}`)
+// The lounge and the hall furniture are blocked on every floor, drawn or not, so the walkable map is the same everywhere.
+for (const b of [LOUNGE.sofa, LOUNGE.table, ...Object.values(HALL)]) for (const k of blockCells(b)) BLOCKED.add(k)
+for (const pl of LOUNGE.plants) BLOCKED.add(`${pl.gx},${pl.gy}`)
 
 export function walkable(x: number, y: number): boolean {
   return x >= 0 && y >= 0 && x < RW && y < RD && !BLOCKED.has(`${x},${y}`)

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { CANVAS_H, CANVAS_W, DESKS } from './layout'
 import { at, Painter } from './sprites'
-import { applyMask, avatarShadow, buildMask, FOOTPRINTS, FULL, onFloor, SHADE, TABLE_FOOTPRINTS } from './shadows'
+import { applyMask, avatarShadow, buildMask, DECOR_FOOTPRINTS, DESK_FOOTPRINTS, FULL, HALL_FOOTPRINTS, LOUNGE_FOOTPRINTS, onFloor, SHADE, TABLE_FOOTPRINTS } from './shadows'
 
 const solid = () => {
   const p = new Painter(CANVAS_W, CANVAS_H)
@@ -21,8 +21,11 @@ describe('floor', () => {
 })
 
 describe('furniture mask', () => {
-  const m = buildMask()
-  test('one footprint per desk plus the shelf, the machine and three plants', () => expect(FOOTPRINTS.length).toBe(DESKS.length + 5))
+  const m = buildMask(CANVAS_W, CANVAS_H, [...DECOR_FOOTPRINTS, ...DESK_FOOTPRINTS])
+  test('one footprint per desk, and the shelf, the machine and three plants as decor', () => {
+    expect(DESK_FOOTPRINTS.length).toBe(DESKS.length)
+    expect(DECOR_FOOTPRINTS.length).toBe(5)
+  })
   test('indexes are unique and sorted, coverage is full or rim, everything is on the floor', () => {
     expect(m.idx.length).toBe(m.val.length)
     expect(m.idx.length).toBeGreaterThan(3000)
@@ -63,12 +66,15 @@ describe('avatar shadow', () => {
   })
 })
 
-describe('table shadows', () => {
-  test('two tables cast more shadow than one, one more than none; the footprint list of the room is unchanged', () => {
-    expect(FOOTPRINTS.length).toBe(DESKS.length + 5)
+describe('the footprints of a frame', () => {
+  const n = (feet: Parameters<typeof buildMask>[2]) => buildMask(CANVAS_W, CANVAS_H, feet).idx.length
+  test('a desk, a table, the lounge and the hall furniture each cast more shadow, nothing casts none', () => {
     expect(TABLE_FOOTPRINTS.length).toBe(2)
-    const n = (tables: number) => buildMask(CANVAS_W, CANVAS_H, tables).idx.length
-    expect(n(2)).toBeGreaterThan(n(1))
-    expect(n(1)).toBeGreaterThan(n(0))
+    expect(n([])).toBe(0)
+    expect(n([DESK_FOOTPRINTS[0]!])).toBeGreaterThan(0)
+    expect(n([...DESK_FOOTPRINTS.slice(0, 4)])).toBeGreaterThan(n([DESK_FOOTPRINTS[0]!]))
+    expect(n([TABLE_FOOTPRINTS[0]!, TABLE_FOOTPRINTS[1]!])).toBeGreaterThan(n([TABLE_FOOTPRINTS[0]!]))
+    expect(n([...DECOR_FOOTPRINTS, ...LOUNGE_FOOTPRINTS])).toBeGreaterThan(n(DECOR_FOOTPRINTS))
+    expect(n([...DECOR_FOOTPRINTS, ...HALL_FOOTPRINTS])).toBeGreaterThan(n(DECOR_FOOTPRINTS))
   })
 })

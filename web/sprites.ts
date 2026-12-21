@@ -11,12 +11,13 @@ import { islandOf } from '../shared/wire'
 import { deskItem, deskItems, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
 import { drawEffect, type Effects } from './effects'
 import { glow, tint } from './light'
-import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ORIGIN, RD, RW, rugColor, rugRepos, ROOM_FLOORS, seatSpots, TABLES, WALL, type GridPt } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, LOUNGE, ORIGIN, RD, RW, ROOM_FLOORS, rugColor, rugRepos, seatSpots, TABLES, WALL, type Block, type GridPt } from './layout'
 import { meetingSpot, MEETING_SEATS, SPOTS } from './spots'
 import { facingOf } from './facing'
 import { lookOf, type Look } from './look'
 import { FLIGHT_MS, type Actor, type Scene } from './scene'
-import { applyMask, avatarShadow, buildMask, type Mask } from './shadows'
+import type { Fades } from './fade'
+import { applyMask, avatarShadow, buildMask, DECOR_FOOTPRINTS, DESK_FOOTPRINTS, HALL_FOOTPRINTS, LOUNGE_FOOTPRINTS, TABLE_FOOTPRINTS, type Mask } from './shadows'
 
 export const INK = '#1c1a24'
 const C = {
@@ -272,15 +273,22 @@ export function drawRoom(p: Painter, light: Light = DAY_LIGHT): void {
 }
 
 // ---------- rugs (they depend on who sits where, so they are drawn each frame under the furniture) ----------
-function drawRugs(p: Painter, repos: (string | null)[]): void {
+const RUG_MEMORY = new Map<string, string>() // floor:island -> the last repo whose rug was drawn there, so a rug that fades out keeps its colour
+function drawRugs(p: Painter, floor: number, repos: (string | null)[], levels: readonly number[]): void {
   repos.forEach((repo, k) => {
-    if (repo === null) return
+    const key = `${floor}:${k}`
+    if (repo !== null) RUG_MEMORY.set(key, repo)
+    const shown = repo ?? RUG_MEMORY.get(key)
+    const level = levels[k] as number
+    if (shown === undefined || level <= 0) return
     const r = ISLAND_RECTS[k] as (typeof ISLAND_RECTS)[number]
-    const base = rugColor(repo)
+    const base = rugColor(shown)
     const poly: P[] = [at(r.x0, r.y0), at(r.x1, r.y0), at(r.x1, r.y1), at(r.x0, r.y1)]
+    p.alpha = level
     p.fillPoly(poly, base)
     p.strokePoly(poly, shade(base, 0.7))
     p.strokePoly([at(r.x0 + 0.35, r.y0 + 0.35), at(r.x1 - 0.35, r.y0 + 0.35), at(r.x1 - 0.35, r.y1 - 0.35), at(r.x0 + 0.35, r.y1 - 0.35)], shade(base, 1.25))
+    p.alpha = 1
   })
 }
 
@@ -306,6 +314,41 @@ const CHAIRS: GridPt[][] = TABLES.map((_, i) => Array.from({ length: MEETING_SEA
 
 function chair(p: Painter, gx: number, gy: number): void {
   p.box(gx - 0.2, gy - 0.2, 0.4, 0.4, 0, 7, '#3d7be0', '#2f62b6', '#274f94')
+}
+
+// ---------- lounge corner and hall furniture ----------
+function sofa(p: Painter, b: Block): void {
+  p.box(b.gx, b.gy, b.w, b.d, 0, 7, '#c4675f', '#9a443d', '#7f3631') // seat
+  p.box(b.gx, b.gy, b.w, 0.3, 7, 8, '#b5564e', '#9a443d', '#7f3631') // back
+  for (const x of [b.gx, b.gx + b.w - 0.3]) p.box(x, b.gy + 0.3, 0.3, b.d - 0.3, 7, 3, '#b5564e', '#9a443d', '#7f3631') // arms
+}
+
+function lowTable(p: Painter, b: Block): void {
+  p.box(b.gx + 0.1, b.gy + 0.1, b.w - 0.2, b.d - 0.2, 0, 5, '#d9c7a0', '#b39e74', '#97835d')
+  const [x, y] = at(b.gx + 0.5, b.gy + 0.5, 5)
+  p.px(x, y, '#ffffff')
+  p.px(x + 1, y, '#ffffff')
+}
+
+function counter(p: Painter, b: Block): void {
+  p.box(b.gx + 0.05, b.gy, b.w - 0.3, b.d, 0, 11, '#e9e3d3', '#bfb59d', '#a39a82')
+  p.box(b.gx + 0.15, b.gy + 0.3, 0.3, 0.5, 11, 4, '#2c2f3b', '#3b3f4e', '#232631') // the screen
+  const [x, y] = at(b.gx + 0.3, b.gy + 2.3, 11)
+  p.px(x, y, '#ff9a1f')
+  p.px(x + 1, y, '#ff9a1f')
+}
+
+function bar(p: Painter, b: Block): void {
+  p.box(b.gx + 0.1, b.gy, b.w - 0.2, b.d, 0, 10, '#8a5a36', '#a86f43', '#7a4b2b')
+  p.box(b.gx + 0.2, b.gy + 0.3, 0.4, 0.4, 10, 3, '#ffffff', '#f2f2f2', '#d8d8d8') // cups
+  p.box(b.gx + 0.2, b.gy + 1.6, 0.4, 0.4, 10, 3, '#ffffff', '#f2f2f2', '#d8d8d8')
+  coffee(p, b.gx - 0.1, b.gy + 2.8, null)
+}
+
+function gameTable(p: Painter, b: Block, top: string, left: string, right: string): void {
+  for (const [lx, ly] of [[0.1, 0.1], [b.w - 0.25, 0.1], [0.1, b.d - 0.25], [b.w - 0.25, b.d - 0.25]]) p.box(b.gx + lx, b.gy + ly, 0.15, 0.15, 0, 8, C.leg, C.leg, C.leg)
+  p.box(b.gx, b.gy, b.w, b.d, 8, 3, top, left, right)
+  p.line(...at(b.gx + b.w / 2, b.gy, 12), ...at(b.gx + b.w / 2, b.gy + b.d, 12), '#ffffff') // the net, or the middle line
 }
 
 // ---------- furniture ----------
@@ -390,6 +433,19 @@ const DECOR: ((p: Painter, steamFrame: number | null) => Item)[] = [
   (p) => ({ depth: 5.5, draw: () => plant(p, 4.2, 0.25, false) }),
   (p) => ({ depth: 13.5, draw: () => plant(p, 0.25, 12.2, true) }),
 ]
+
+// The lounge corner on every floor; the hall adds its counter, its coffee bar and the places of the football and ping-pong tables.
+function loungeItems(p: Painter, floor: number, items: Item[]): void {
+  const mid = (b: Block): number => b.gx + b.w / 2 + b.gy + b.d / 2
+  items.push({ depth: mid(LOUNGE.sofa), draw: () => sofa(p, LOUNGE.sofa) })
+  items.push({ depth: mid(LOUNGE.table), draw: () => lowTable(p, LOUNGE.table) })
+  for (const pl of LOUNGE.plants) items.push({ depth: pl.gx + pl.gy + 1, draw: () => plant(p, pl.gx + 0.2, pl.gy + 0.2, false) })
+  if (floor !== 0) return
+  items.push({ depth: mid(HALL.counter), draw: () => counter(p, HALL.counter) })
+  items.push({ depth: mid(HALL.bar), draw: () => bar(p, HALL.bar) })
+  items.push({ depth: mid(HALL.football), draw: () => gameTable(p, HALL.football, '#2f8a3e', '#256b30', '#1d5526') })
+  items.push({ depth: mid(HALL.pingpong), draw: () => gameTable(p, HALL.pingpong, '#2c5fa8', '#234c86', '#1b3b69') })
+}
 
 // ---------- characters ----------
 export type Box = { x: number; y: number; w: number; h: number }
@@ -601,8 +657,10 @@ const deskDepth = (d: { gx: number; gy: number }): number => d.gx + 1 + d.gy + 0
 
 export type Hit = { key: string; id: number; box: Box; label: { x: number; y: number }; name: string; kind: 'session' | 'agent'; status: Status; task?: string; agent?: AgentKind }
 
-const masks = new Map<number, Mask>() // the furniture's shadows, baked on first use, one per number of tables shown
-export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number }
+const masks = new Map<string, Mask>() // the furniture's shadows, baked on first use, one per set of furniture shown
+// fades: absent, everything is at its state at once.
+export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number; fades?: Fades }
+
 export const HALO = '#fff3a0'
 
 // By night the monitor of a typist lights the face and the desk, and a lit lamp the desk top. Drawn after the tint, so it stays bright.
@@ -627,14 +685,21 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const floor = opts.floor ?? 0
   const here = [...sessions.values()].filter((s) => s.floor === floor)
   const repos = rugRepos(here)
-  drawRugs(p, repos)
+  // Only the islands somebody sits in are drawn; each fades in or out through `fades`.
+  const level = (key: string, on: boolean): number => (opts.fades ? opts.fades.level(`${floor}:${key}`, on, now) : on ? 1 : 0)
+  const sat = new Set<number>()
+  for (const s of here) if (s.seat !== null) sat.add(islandOf(s.seat))
+  const islands = ISLAND_ORIGINS.map((_, k) => level(`island:${k}`, sat.has(k)))
+  drawRugs(p, floor, repos, islands)
   // The hall shows both rooms; a repo floor the first, and the second only while a meeting is in it.
   const inUse = scene.roomsInUse(floor)
   const rooms = TABLES.map((_, r) => floor === 0 || r === 0 || inUse.has(r))
   meetingRugs(p, rooms)
   const tables = rooms.filter(Boolean).length
-  let mask = masks.get(tables)
-  if (!mask) masks.set(tables, (mask = buildMask(CANVAS_W, CANVAS_H, tables)))
+  const feet = [...DECOR_FOOTPRINTS, ...LOUNGE_FOOTPRINTS, ...(floor === 0 ? HALL_FOOTPRINTS : []), ...DESK_FOOTPRINTS.filter((_, i) => (islands[islandOf(i)] as number) > 0), ...TABLE_FOOTPRINTS.filter((_, r) => rooms[r])]
+  const maskKey = `${floor === 0 ? 'h' : 'f'}:${islands.map((v) => (v > 0 ? 1 : 0)).join('')}:${rooms.map((v) => (v ? 1 : 0)).join('')}`
+  let mask = masks.get(maskKey)
+  if (!mask) masks.set(maskKey, (mask = buildMask(CANVAS_W, CANVAS_H, feet)))
   applyMask(p, mask)
   const typists = new Map<number, Actor>() // seat -> whoever types at that desk
   let sipper = false
@@ -647,15 +712,22 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const bySeat = new Map<number, SessionView>()
   for (const s of here) if (s.seat !== null) bySeat.set(s.seat, s)
   const night = opts.light?.night ?? 0
-  DESKS.forEach((d, i) => items.push({ depth: deskDepth(d), draw: () => {
-    const typist = typists.get(i)
-    const s = bySeat.get(i)
-    desk(p, d.gx, d.gy, {
-      seat: i, mode: screenMode(s), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
-      typing: typist === undefined ? null : { t: now + phaseOf(typist.id), skin: lookOf(typist.key, typist.family).skin },
-    })
-  } }))
+  DESKS.forEach((d, i) => {
+    const lv = islands[islandOf(i)] as number
+    if (lv <= 0) return
+    items.push({ depth: deskDepth(d), draw: () => {
+      const typist = typists.get(i)
+      const s = bySeat.get(i)
+      p.alpha = lv
+      desk(p, d.gx, d.gy, {
+        seat: i, mode: screenMode(s), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
+        typing: typist === undefined ? null : { t: now + phaseOf(typist.id), skin: lookOf(typist.key, typist.family).skin },
+      })
+      p.alpha = 1
+    } })
+  })
   for (const make of DECOR) items.push(make(p, sipper ? steam(now) : null))
+  loungeItems(p, floor, items)
   for (let i = 0; i < tables; i++) {
     const t = TABLES[i] as GridPt
     items.push({ depth: t.gx + 1 + t.gy + 0.5, draw: () => meetingTable(p, t) })

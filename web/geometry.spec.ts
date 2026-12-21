@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { fitScale, toGrid, toScreen } from './iso'
-import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, RUGS, rugColor, rugRepos, seatSpots, walkable, RD, RW, LIFT_CELL, LIFT_POS, TABLES } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, RUGS, rugColor, rugRepos, seatSpots, walkable, RD, RW, LIFT_CELL, LIFT_POS, TABLES, LOUNGE, HALL } from './layout'
 import { bfs } from './path'
 import { MEETING_SEATS, SPOTS, meetingSpot } from './spots'
 import { ISLAND_SIZE, SEATS, islandOf } from '../shared/wire'
@@ -182,5 +182,48 @@ describe('meeting rooms', () => {
       for (const a of seatSpots(i).agents) expect(walls.has(cell(a))).toBe(false)
     }
     for (const s of SPOTS) expect(walls.has(cell(s.at))).toBe(false)
+  })
+})
+
+describe('lounge and hall furniture', () => {
+  const cells = (b: { gx: number; gy: number; w: number; d: number }) => {
+    const out: { x: number; y: number }[] = []
+    for (let x = b.gx; x < b.gx + b.w; x++) for (let y = b.gy; y < b.gy + b.d; y++) out.push({ x, y })
+    return out
+  }
+  const all = [LOUNGE.sofa, LOUNGE.table, ...Object.values(HALL), ...LOUNGE.plants.map((p) => ({ gx: p.gx, gy: p.gy, w: 1, d: 1 }))]
+  test('every piece is blocked, inside the floor, on whole cells, and no two pieces share a cell', () => {
+    const seen = new Set<string>()
+    for (const b of all) for (const c of cells(b)) {
+      expect(walkable(c.x, c.y)).toBe(false)
+      expect(c.x).toBeGreaterThanOrEqual(0)
+      expect(c.x).toBeLessThan(RW)
+      expect(c.y).toBeGreaterThanOrEqual(0)
+      expect(c.y).toBeLessThan(RD)
+      expect(seen.has(`${c.x},${c.y}`)).toBe(false)
+      seen.add(`${c.x},${c.y}`)
+    }
+  })
+  test('the lounge sits in the area of the old fourth island, clear of the three islands', () => {
+    for (const b of [LOUNGE.sofa, LOUNGE.table]) {
+      for (const r of ISLAND_RECTS) expect(b.gx + b.w <= r.x0 || r.x1 <= b.gx || b.gy + b.d <= r.y0 || r.y1 <= b.gy).toBe(true)
+    }
+  })
+  test('nothing stands on a desk, a stand spot, a subagent home or a spot', () => {
+    const blocked = new Set(all.flatMap(cells).map((c) => `${c.x},${c.y}`))
+    const free = (p: { gx: number; gy: number }) => expect(blocked.has(`${Math.floor(p.gx)},${Math.floor(p.gy)}`)).toBe(false)
+    for (let i = 0; i < SEATS; i++) {
+      free(seatSpots(i).stand)
+      for (const a of seatSpots(i).agents) free(a)
+    }
+    for (const s of SPOTS) free(s.at)
+  })
+  test('the lift reaches every free cell around the furniture: no cell that was reachable is cut off', () => {
+    for (const b of all) for (const c of cells(b)) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const n = { x: c.x + dx, y: c.y + dy }
+        if (walkable(n.x, n.y)) expect(bfs(walkable, LIFT_CELL, n)).not.toBeNull()
+      }
+    }
   })
 })

@@ -1,21 +1,22 @@
 // Drop shadows: an ellipse of darkened floor under every avatar, desk, plant, bookshelf and machine. The furniture's are baked into a mask once (they never move) and
 // applied each frame after the rugs, so a rug does not cover them; an avatar's follows it.
 import { toGrid, toScreen } from './iso'
-import { CANVAS_H, CANVAS_W, DESKS, ORIGIN, RD, RW, TABLES } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, HALL, LOUNGE, ORIGIN, RD, RW, TABLES } from './layout'
 import type { Painter } from './sprites'
 
 type Foot = { gx: number; gy: number; w: number; d: number }
-// Floor footprints, the same places as desk() and DECOR in sprites.ts. The whiteboard, the door and the windows hang on walls: no shadow.
-export const FOOTPRINTS: Foot[] = [
-  ...DESKS.map((d) => ({ gx: d.gx, gy: d.gy, w: 2, d: 0.95 })),
+// Floor footprints, the same places as desk(), DECOR and the lounge in sprites.ts. The whiteboard, the window and the glass walls hang on walls or cast none: no shadow.
+export const DESK_FOOTPRINTS: Foot[] = DESKS.map((d) => ({ gx: d.gx, gy: d.gy, w: 2, d: 0.95 })) // index = seat
+export const DECOR_FOOTPRINTS: Foot[] = [
   { gx: 0.05, gy: 0.1, w: 0.55, d: 1.8 }, // bookshelf
   { gx: 14.1, gy: 0.15, w: 1.2, d: 0.7 }, // coffee machine
   { gx: 12.2, gy: 0.3, w: 0.6, d: 0.6 }, // plants
   { gx: 4.2, gy: 0.25, w: 0.6, d: 0.6 },
   { gx: 0.25, gy: 12.2, w: 0.6, d: 0.6 },
 ]
-
-// The meeting tables: a repo floor shows the first one only, so they are added by count.
+export const LOUNGE_FOOTPRINTS: Foot[] = [LOUNGE.sofa, LOUNGE.table, ...LOUNGE.plants.map((p) => ({ gx: p.gx + 0.2, gy: p.gy + 0.2, w: 0.6, d: 0.6 }))]
+export const HALL_FOOTPRINTS: Foot[] = Object.values(HALL)
+// The meeting tables, one per room.
 export const TABLE_FOOTPRINTS: Foot[] = TABLES.map((t) => ({ gx: t.gx, gy: t.gy, w: 2, d: 1 }))
 
 export function onFloor(x: number, y: number): boolean {
@@ -27,9 +28,9 @@ export type Mask = { idx: Int32Array; val: Uint8Array } // pixel indexes and cov
 export const FULL = 255
 export const RIM = 128
 
-export function buildMask(w = CANVAS_W, h = CANVAS_H, tables = 0): Mask {
+export function buildMask(w = CANVAS_W, h = CANVAS_H, feet: readonly Foot[] = DECOR_FOOTPRINTS): Mask {
   const cover = new Map<number, number>()
-  for (const f of [...FOOTPRINTS, ...TABLE_FOOTPRINTS.slice(0, tables)]) {
+  for (const f of feet) {
     // the light comes from the back left: the shadow slips a little towards the viewer
     const c = toScreen(f.gx + f.w / 2 + 0.2, f.gy + f.d / 2 + 0.2, 0, ORIGIN)
     const rx = (f.w + f.d) * 5.5 + 2

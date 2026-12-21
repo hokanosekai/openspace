@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { SessionView } from '../shared/wire'
+import { SEATS, islandOf, type SessionView } from '../shared/wire'
 import { CANVAS_H, CANVAS_W, rugColor, TABLES } from './layout'
 import { Scene } from './scene'
 import { phaseOf, type Pose } from './anim'
 import { lightAt } from './daycycle'
 import { deskItems } from './desk'
 import { Effects } from './effects'
+import { FADE_MS, Fades } from './fade'
 import { lookOf } from './look'
 import { at, drawFrame, drawRoom, glyphOf, overlay, Painter } from './sprites'
 
@@ -336,19 +337,28 @@ describe('living desks', () => {
     expect(has(frame([]), '#8da2ff')).toBe(false)
     expect(has(on({ status: 'stale' }), '#8da2ff')).toBe(false)
   })
-  test('a desk keeps its items, with or without a session', () => {
-    const seatWith = (item: string) => Array.from({ length: 16 }, (_, i) => i).find((i) => (deskItems(i) as string[]).includes(item))!
+  const seatWith = (item: string) => Array.from({ length: SEATS }, (_, i) => i).find((i) => (deskItems(i) as string[]).includes(item))!
+  test('a desk keeps its items, with or without a session at it, as long as its island is drawn', () => {
     const paper = seatWith('paper')
-    const without = Array.from({ length: 16 }, (_, i) => i).find((i) => !(deskItems(i) as string[]).includes('paper'))!
+    const mate = Array.from({ length: SEATS }, (_, i) => i).find((i) => i !== paper && islandOf(i) === islandOf(paper))!
     expect(has(frame([sv(1, paper, { repo: 'r' })]), '#9a9aae')).toBe(true)
-    expect(has(frame([sv(1, without, { repo: 'r' })]), '#9a9aae')).toBe(true) // the other desks still have theirs
-    expect(has(frame([]), '#9a9aae')).toBe(true)
+    expect(has(frame([sv(1, mate, { repo: 'r' })]), '#9a9aae')).toBe(true) // the empty desk of an island somebody sits in still has its paper
+  })
+  test('a floor with nobody draws no desk', () => {
+    expect(has(frame([]), '#9a9aae')).toBe(false)
+    expect(has(frame([]), '#8da2ff')).toBe(false)
+  })
+  test('only the islands somebody sits in are drawn', () => {
+    const paperIsland = islandOf(seatWith('paper'))
+    const other = [0, 1, 2].find((k) => k !== paperIsland)!
+    expect(has(frame([sv(1, other * 4, { repo: 'r' })]), '#9a9aae')).toBe(Array.from({ length: 4 }, (_, j) => other * 4 + j).some((i) => (deskItems(i) as string[]).includes('paper')))
   })
   test('a lamp is lit at night and not by day', () => {
     const night = { ...lightAt(3 * 60), mul: [1, 1, 1] as [number, number, number] } // no tint: the colours can be read back
-    expect(has(frame([], 0, { light: night }), '#fff3a0')).toBe(true)
-    expect(has(frame([], 0, { light: lightAt(13 * 60) }), '#fff3a0')).toBe(false)
-    expect(has(frame([], 0, { light: lightAt(13 * 60) }), '#f4c430')).toBe(true)
+    const lamp = [sv(1, seatWith('lamp'), { repo: 'r' })]
+    expect(has(frame(lamp, 0, { light: night }), '#fff3a0')).toBe(true)
+    expect(has(frame(lamp, 0, { light: lightAt(13 * 60) }), '#fff3a0')).toBe(false)
+    expect(has(frame(lamp, 0, { light: lightAt(13 * 60) }), '#f4c430')).toBe(true)
   })
   test('by night a typing avatar lights its face and its desk, by day nothing is added', () => {
     const typist = [sv(1, 5, { repo: 'r', status: 'working', tool: 'Bash' })]
@@ -424,6 +434,65 @@ describe('meeting rooms', () => {
     expect(top(0, 1)).toEqual(wood)
     expect(top(1, 0)).toEqual(wood)
     expect(top(1, 1)).not.toEqual(wood)
+  })
+})
+
+describe('lounge corner and hall furniture', () => {
+  const frame = (floor: number): Painter => {
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    drawRoom(p)
+    drawFrame(p, new Scene(), new Map(), 0, new Map(), { floor })
+    return p
+  }
+  const has = (p: Painter, hex: string) => {
+    const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16)
+    for (let i = 0; i < p.data.length; i += 4) if (p.data[i] === r && p.data[i + 1] === g && p.data[i + 2] === b && p.data[i + 3] === 255) return true
+    return false
+  }
+  test('every floor has its sofa, even with nobody on it', () => {
+    expect(has(frame(0), '#c4675f')).toBe(true)
+    expect(has(frame(1), '#c4675f')).toBe(true)
+  })
+  test('the ping-pong table, the football table and the counter are the hall only', () => {
+    for (const c of ['#2c5fa8', '#2f8a3e', '#e9e3d3']) expect(has(frame(0), c)).toBe(true)
+    expect(has(frame(1), '#2c5fa8')).toBe(false)
+  })
+})
+
+describe('fades', () => {
+  const frame = (list: SessionView[], now: number, fades: Fades | undefined): Painter => {
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    const sc = new Scene()
+    const m = new Map(list.map((x) => [x.id, x]))
+    sc.sync(m.values(), true)
+    drawRoom(p)
+    drawFrame(p, sc, m, now, new Map(), { fades })
+    return p
+  }
+  const one = [sv(1, 0, { repo: 'r' })]
+  const two = [sv(1, 0, { repo: 'r' }), sv(2, 4, { repo: 'r' })]
+  test('on the first frame nothing animates: a floor drawn with fades is the floor drawn without', () => {
+    expect(frame(two, 1000, new Fades()).data).toEqual(frame(two, 1000, undefined).data)
+  })
+  test('a second island fades in over FADE_MS, then it is drawn as it is', () => {
+    const f = new Fades()
+    frame(one, 1000, f)
+    const mid = frame(two, 1000 + FADE_MS / 2, f)
+    expect(mid.data).not.toEqual(frame(two, 1000 + FADE_MS / 2, undefined).data)
+    expect(mid.data).not.toEqual(frame(one, 1000 + FADE_MS / 2, undefined).data)
+    expect(frame(two, 1000 + FADE_MS * 2, f).data).toEqual(frame(two, 1000 + FADE_MS * 2, undefined).data)
+  })
+  test('an island that goes fades out, then it is gone', () => {
+    const f = new Fades()
+    frame(two, 1000, f)
+    expect(frame(one, 1000 + FADE_MS / 2, f).data).not.toEqual(frame(one, 1000 + FADE_MS / 2, undefined).data)
+    expect(frame(one, 1000 + FADE_MS * 2, f).data).toEqual(frame(one, 1000 + FADE_MS * 2, undefined).data)
+  })
+  test('a reset floor (a reconnect) draws what it has at once', () => {
+    const f = new Fades()
+    frame(one, 1000, f)
+    f.reset()
+    expect(frame(two, 1100, f).data).toEqual(frame(two, 1100, undefined).data)
   })
 })
 
