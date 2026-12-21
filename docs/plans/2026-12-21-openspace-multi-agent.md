@@ -397,10 +397,10 @@ describe('agents and ids', () => {
     expect(byAgent(st, 'codex', 'c2')!.displayName).toBe('codex #2')
     expect(byAgent(st, 'antigravity', 'g1')!.displayName).toBe('antigravity')
   })
-  test('the view carries id, pid and agent', () => {
+  test('the view carries id, agent and a legacy pid equal to the id', () => {
     const st = emptyState()
     feed(st, codex({ kind: 'session', cwdName: 'r' }))
-    expect(view(byAgent(st, 'codex', 'c1')!)).toMatchObject({ id: PID_MAX + 1, pid: 900, agent: 'codex', sid: 'c1' })
+    expect(view(byAgent(st, 'codex', 'c1')!)).toMatchObject({ id: PID_MAX + 1, pid: PID_MAX + 1, agent: 'codex', sid: 'c1' })
   })
   test('the host pid follows the latest event of the session', () => {
     const st = emptyState()
@@ -546,7 +546,7 @@ In `view`, replace the start of the returned object (after the sed it reads `pid
 with:
 
 ```ts
-    id: s.id, pid: s.pid, agent: s.agent, sid: s.sid,
+    id: s.id, pid: s.id /* legacy copy of id for the page, removed in Task 4 */, agent: s.agent, sid: s.sid,
 ```
 
 Replace the head of `create`:
@@ -693,7 +693,7 @@ with:
 rtk grep -nw pid daemon/reduce.ts daemon/sweep.ts
 ```
 
-Expected hits in `daemon/reduce.ts`: the `Session.pid` field, `create` (`pid: e.pid` and the `pid ${e.pid}` name), the two `e.pid` reads in `reduce` (`known` and `s.pid = e.pid`), `view` (`pid: s.pid`) and `patches` (`pid: id`). In `daemon/sweep.ts`: `isAlive(pid)`, `process.kill(pid, 0)`, the `Alive` type, and `alive(s.pid)`. Any other `s.pid` means the sed missed a spot.
+Expected hits in `daemon/reduce.ts`: the `Session.pid` field, `create` (`pid: e.pid` and the `pid ${e.pid}` name), the two `e.pid` reads in `reduce` (`known` and `s.pid = e.pid`), `view` (`pid: s.id`, no `s.pid`) and `patches` (`pid: id`). In `daemon/sweep.ts`: `isAlive(pid)`, `process.kill(pid, 0)`, the `Alive` type, and `alive(s.pid)`. Any other `s.pid` means the sed missed a spot.
 
 ```bash
 rtk grep -n "state.sessions.get(e.pid)\|create(state, e.pid" daemon/reduce.ts
@@ -861,7 +861,7 @@ with:
   | { kind: 'removed'; id: number }
 ```
 
-In `daemon/reduce.ts`, in `view`, replace `id: s.id, pid: s.pid, agent: s.agent, sid: s.sid,` with:
+In `daemon/reduce.ts`, in `view`, replace `id: s.id, pid: s.id /* legacy copy of id for the page, removed in Task 4 */, agent: s.agent, sid: s.sid,` with:
 
 ```ts
     id: s.id, agent: s.agent, sid: s.sid,

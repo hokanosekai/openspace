@@ -624,15 +624,25 @@ describe('agents and ids', () => {
     expect(byAgent(st, 'codex', 'c2')!.displayName).toBe('codex #2')
     expect(byAgent(st, 'antigravity', 'g1')!.displayName).toBe('antigravity')
   })
-  test('the view carries id, pid and agent', () => {
+  test('the view carries id, agent and a legacy pid equal to the id', () => {
     const st = emptyState()
     feed(st, codex({ kind: 'session', cwdName: 'r' }))
-    expect(view(byAgent(st, 'codex', 'c1')!)).toMatchObject({ id: PID_MAX + 1, pid: 900, agent: 'codex', sid: 'c1' })
+    expect(view(byAgent(st, 'codex', 'c1')!)).toMatchObject({ id: PID_MAX + 1, pid: PID_MAX + 1, agent: 'codex', sid: 'c1' })
   })
   test('the host pid follows the latest event of the session', () => {
     const st = emptyState()
     feed(st, codex({ kind: 'session', cwdName: 'r' }), codex({ kind: 'turn', phase: 'start' }, { pid: 901 }))
     expect(st.sessions.size).toBe(1)
     expect(byAgent(st, 'codex', 'c1')!.pid).toBe(901)
+  })
+  test('for a non-Claude-Code session the legacy pid of the patches is the id, never the host pid', () => {
+    const st = emptyState()
+    feed(st, codex({ kind: 'session', cwdName: 'r' }, { pid: 777 }))
+    const id = byAgent(st, 'codex', 'c1')!.id
+    const s = patches(st, { ...noEffects(), changed: new Set([id]) })[0] as { kind: 'session'; session: { id: number; pid: number } }
+    expect(s.session.pid).toBe(id)
+    expect(id).toBeGreaterThan(PID_MAX)
+    const fx = feed(st, codex({ kind: 'bye', reason: 'end' }, { pid: 777 }))
+    expect(patches(st, fx)).toEqual([{ kind: 'removed', id, pid: id }])
   })
 })
