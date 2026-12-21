@@ -22,7 +22,7 @@ describe('spots', () => {
     expect(walkable(9, 0)).toBe(true)
     expect(walkable(10, 0)).toBe(true)
   })
-  test('every spot is inside the room, walkable and reachable from the door', () => {
+  test('every spot is inside the room, walkable and reachable from the lift', () => {
     for (const s of SPOTS) {
       expect(s.at.gx).toBeGreaterThan(0)
       expect(s.at.gx).toBeLessThan(RW)
@@ -55,7 +55,7 @@ describe('spots', () => {
 })
 
 describe('subagent homes', () => {
-  test('all 12 seats: every home is walkable and reachable from the door', () => {
+  test('all 12 seats: every home is walkable and reachable from the lift', () => {
     for (let seat = 0; seat < SEATS; seat++) {
       for (const h of seatSpots(seat).agents) {
         const c = { x: Math.floor(h.gx), y: Math.floor(h.gy) }
@@ -75,7 +75,7 @@ describe('meeting spots', () => {
       expect(seats).toEqual([0, 1, 2, 3, 4, 5])
     }
   })
-  test('every seat is walkable, reachable from the door, and never a table cell', () => {
+  test('every seat is walkable, reachable from the lift, and never a table cell', () => {
     const tableCells = new Set(TABLES.flatMap((t) => [`${t.gx},${t.gy}`, `${t.gx + 1},${t.gy}`]))
     TABLES.forEach((_, table) => {
       for (let k = 0; k < MEETING_SEATS; k++) {

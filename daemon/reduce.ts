@@ -244,7 +244,7 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
           syncTool(s)
         }
         note(s, now, a ? `${e.tool} · ${a.type}` : e.tool)
-        // The target is a session name the page cannot match: the receiving session pairs it (msg in), or the sweep gives up (door or name match).
+        // The target is a session name the page cannot match: the receiving session pairs it (msg in), or the sweep gives up (lift or name match).
         if (e.tool === 'SendMessage' && e.to) {
           state.outbound.push({ from: s.id, to: e.to, at: now })
           if (state.outbound.length > CAP) state.outbound.splice(0, state.outbound.length - CAP)

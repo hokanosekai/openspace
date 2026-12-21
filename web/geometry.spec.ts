@@ -40,7 +40,7 @@ describe('layout', () => {
     expect(DESKS[4]).toEqual({ gx: 10, gy: 2 })
     expect(DESKS[11]).toEqual({ gx: 5, gy: 11 })
   })
-  test('every stand spot is on its own free cell and reachable from the door', () => {
+  test('every stand spot is on its own free cell and reachable from the lift', () => {
     const cells = new Set<string>()
     for (let i = 0; i < SEATS; i++) {
       const s = seatSpots(i).stand
@@ -126,7 +126,7 @@ describe('rugs', () => {
 
 describe('lift and meeting tables', () => {
   test('the room is 17 rows deep', () => expect(RD).toBe(17))
-  test('the lift is on the left wall, inside the room, walkable and reachable from the door', () => {
+  test('the lift is on the left wall, inside the room, walkable and reachable from the lift', () => {
     expect(LIFT_POS.gx).toBeLessThan(1)
     expect(LIFT_POS.gy).toBeLessThan(RD)
     expect(walkable(Math.floor(LIFT_POS.gx), Math.floor(LIFT_POS.gy))).toBe(true)

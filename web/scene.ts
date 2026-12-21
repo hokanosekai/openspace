@@ -1,4 +1,4 @@
-// Who is where in the room: actors and subagents walking to their desk, to a spot by kind of work, or to the door; paper planes in flight.
+// Who is where in the room: actors and subagents walking to their desk, to a spot by kind of work, or to the lift; paper planes in flight.
 import { fnv1a } from '../shared/hash'
 import { toolKind } from '../shared/tools'
 import type { SessionView } from '../shared/wire'

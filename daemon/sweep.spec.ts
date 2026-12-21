@@ -55,7 +55,7 @@ describe('late sweep and stale', () => {
 
 describe('sweep of unpaired sends', () => {
   const send = (st: any, pid: number, to: string, at: number) => reduce(st, { pid, sid: 's', epoch: 1, seq: 100 + at, kind: 'tool', phase: 'start', id: 'm' + at, tool: 'SendMessage', to } as WireEvent, at)
-  test('no receive within 5 s: the sweep sends the flight to the door', () => {
+  test('no receive within 5 s: the sweep sends the flight to the lift', () => {
     const st = start(1, 0)
     send(st, 1, 'some-session-17', 1000)
     expect(sweep(st, 1000 + PAIR_MS - 1, 1000, () => true).flights).toEqual([])
