@@ -13,7 +13,7 @@ describe('deskItems', () => {
       for (const it of a) expect(DESK_ITEMS).toContain(it)
     }
   })
-  test('across the 16 desks every count and every item shows up', () => {
+  test('across the 12 desks every count and every item shows up', () => {
     const all = Array.from({ length: SEATS }, (_, i) => deskItems(i))
     expect(new Set(all.map((a) => a.length))).toEqual(new Set([0, 1, 2]))
     expect(new Set(all.flat())).toEqual(new Set(DESK_ITEMS))

@@ -55,7 +55,7 @@ describe('spots', () => {
 })
 
 describe('subagent homes', () => {
-  test('all 16 seats: every home is walkable and reachable from the door', () => {
+  test('all 12 seats: every home is walkable and reachable from the door', () => {
     for (let seat = 0; seat < SEATS; seat++) {
       for (const h of seatSpots(seat).agents) {
         const c = { x: Math.floor(h.gx), y: Math.floor(h.gy) }

@@ -109,11 +109,11 @@ describe('v3 bodies', () => {
 })
 
 describe('seats and islands', () => {
-  test('16 seats in 4 islands of 4', () => {
-    expect(SEATS).toBe(16)
-    expect(ISLANDS).toBe(4)
+  test('12 seats in 3 islands of 4', () => {
+    expect(SEATS).toBe(12)
+    expect(ISLANDS).toBe(3)
     expect(ISLAND_SIZE).toBe(4)
-    expect([0, 3, 4, 7, 8, 15].map(islandOf)).toEqual([0, 0, 1, 1, 2, 3])
+    expect([0, 3, 4, 7, 8, 11].map(islandOf)).toEqual([0, 0, 1, 1, 2, 2])
   })
 })
 

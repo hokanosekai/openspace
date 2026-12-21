@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { PID_MAX, TASK_MAX, parseEvent, type Body, type WireEvent } from '../shared/wire'
+import { PID_MAX, TASK_MAX, islandOf, parseEvent, type Body, type WireEvent } from '../shared/wire'
 import { MAX_SESSIONS, emptyState, noEffects, patches, reduce, relayout, resolveTo, seatFor, statusOf, view, type Session, type State } from './reduce'
 
 let seq = 0
@@ -112,13 +112,13 @@ describe('leaving, seats and messages', () => {
     expect(st.sessions.size).toBe(0)
     expect(patches(st, fx)).toEqual([{ kind: 'removed', id: 42 }])
   })
-  test('the 17th session waits in the corridor and takes the first seat freed', () => {
+  test('the 13th session of a floor waits in the corridor and takes the first seat freed', () => {
     const st = emptyState()
-    for (let p = 1; p <= 17; p++) feed(st, ev({ kind: 'session', cwdName: `s${p}`, repo: `r${p}` }, { pid: p }))
-    expect(one(st, 17).seat).toBeNull()
+    for (let p = 1; p <= 13; p++) feed(st, ev({ kind: 'session', cwdName: 'mono', repo: 'mono' }, { pid: p }))
+    expect(one(st, 13).seat).toBeNull()
     const fx = feed(st, ev({ kind: 'bye', reason: 'exit' }, { pid: 5 }))
-    expect(one(st, 17).seat).toBe(1)
-    expect(fx.changed.has(17)).toBe(true)
+    expect(one(st, 13).seat).toBe(4)
+    expect(fx.changed.has(13)).toBe(true)
   })
   test('SendMessage records an outbound, no flight yet; resolveTo still matches names', () => {
     const st = emptyState()
@@ -225,42 +225,52 @@ describe('pending asks', () => {
   })
 })
 
-describe('seats by repo island', () => {
-  const join = (st: State, pid: number, repo: string) => feed(st, ev({ kind: 'session', cwdName: repo, repo }, { pid }))
-  const seatOf = (st: State, pid: number) => st.sessions.get(pid)!.seat
-  // a session of repo a built apart (own maps), seated by the test
-  const fresh = (st: State, pid: number): Session => {
+describe('seats', () => {
+  // a session of floor `floor` sitting on `seat`, built apart (own maps) and put in the state by hand
+  const put = (st: State, pid: number, floor: number, seat: number | null): void => {
     const other = emptyState()
-    feed(other, ev({ kind: 'session', cwdName: 'a', repo: 'a' }, { pid }))
-    return { ...one(other, pid), arrivedAt: one(st, 1).arrivedAt }
+    feed(other, ev({ kind: 'session', cwdName: `p${pid}`, repo: `p${pid}` }, { pid }))
+    st.sessions.set(pid, { ...one(other, pid), floor, seat })
   }
-
-  test('the first session takes island 0, another repo an empty island', () => {
+  test('a new session takes the lowest free seat of its floor', () => {
     const st = emptyState()
-    join(st, 1, 'a')
-    join(st, 2, 'b')
-    expect([seatOf(st, 1), seatOf(st, 2)]).toEqual([0, 4])
+    expect(seatFor(st, 0)).toBe(0)
+    for (const [pid, seat] of [[1, 0], [2, 1], [3, 3]] as const) put(st, pid, 0, seat)
+    expect(seatFor(st, 0)).toBe(2)
+    expect(seatFor(st, 1)).toBe(0)
   })
-  test('the same repo fills its island, then spills to the next empty island', () => {
+  test('the islands fill in order 0, 1, 2', () => {
     const st = emptyState()
-    join(st, 1, 'a')
-    join(st, 2, 'b')
-    // two live sessions of one repo share a floor of their own now, so seat the rest of floor 0 by hand
-    for (const pid of [3, 4, 5]) st.sessions.set(pid, { ...fresh(st, pid), seat: seatFor(st, 0, 'a') })
-    expect([3, 4, 5].map((p) => seatOf(st, p))).toEqual([1, 2, 3])
-    expect(seatFor(st, 0, 'a')).toBe(8)
+    const order: (number | null)[] = []
+    for (let pid = 1; pid <= 13; pid++) {
+      const seat = seatFor(st, 0)
+      order.push(seat)
+      put(st, pid, 0, seat)
+    }
+    expect(order).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, null])
+    expect(order.map((x) => (x === null ? null : islandOf(x)))).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, null])
   })
-  test('with no empty island left, any free seat, lowest first', () => {
+  test('a leaving session frees its seat and nobody moves to fill the gap', () => {
     const st = emptyState()
-    for (let p = 1; p <= 16; p++) join(st, p, `r${p}`)
-    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((p) => seatOf(st, p))).toEqual([0, 4, 8, 12, 1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15])
+    for (let p = 1; p <= 6; p++) feed(st, ev({ kind: 'session', cwdName: 'mono', repo: 'mono' }, { pid: p }))
+    const before = [1, 2, 3, 4, 5, 6].map((p) => one(st, p).seat)
+    feed(st, ev({ kind: 'bye', reason: 'exit' }, { pid: 2 }))
+    expect([1, 3, 4, 5, 6].map((p) => one(st, p).seat)).toEqual(before.filter((_, i) => i !== 1))
+    feed(st, ev({ kind: 'session', cwdName: 'mono', repo: 'mono' }, { pid: 7 }))
+    expect(one(st, 7).seat).toBe(before[1] as number)
   })
-  test('a session joins the island of its repo even when it is not the lowest one', () => {
+  test('a full floor gives no seat', () => {
     const st = emptyState()
-    join(st, 1, 'a')
-    join(st, 2, 'b')
-    join(st, 3, 'c')
-    expect(seatFor(st, 0, 'b')).toBe(5)
+    for (let pid = 1; pid <= 12; pid++) put(st, pid, 0, pid - 1)
+    expect(seatFor(st, 0)).toBeNull()
+  })
+  test('a session keeps its seat while idle and stale', () => {
+    const st = emptyState()
+    feed(st, ev({ kind: 'session', cwdName: 'a', repo: 'a' }), ev({ kind: 'turn', phase: 'start' }), ev({ kind: 'turn', phase: 'end' }))
+    expect(one(st).seat).toBe(0)
+    one(st).stale = true
+    relayout(st, noEffects())
+    expect(one(st).seat).toBe(0)
   })
   test('the repo falls back to the folder name', () => {
     const st = emptyState()
@@ -278,11 +288,11 @@ describe('seats by repo island', () => {
   })
   test('an unplaced session does not take a freed seat before it is placed', () => {
     const st = emptyState()
-    for (let p = 1; p <= 16; p++) join(st, p, `r${p}`)
+    for (let p = 1; p <= 12; p++) feed(st, ev({ kind: 'session', cwdName: 'mono', repo: 'mono' }, { pid: p }))
     feed(st, ev({ kind: 'turn', phase: 'start' }, { pid: 99 }))
     feed(st, ev({ kind: 'bye', reason: 'exit' }, { pid: 1 }))
     expect(one(st, 99).seat).toBeNull()
-    feed(st, ev({ kind: 'hb', agents: [], turnActive: true, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'z', model: '', repo: 'z' }, { pid: 99 }))
+    feed(st, ev({ kind: 'hb', agents: [], turnActive: true, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'z', model: '', repo: 'mono' }, { pid: 99 }))
     expect(one(st, 99).seat).toBe(0)
   })
   test('the view carries sid and repo', () => {
@@ -500,8 +510,8 @@ describe('floors', () => {
   })
   test('a full floor leaves the session standing, as a full room does', () => {
     const st = emptyState()
-    for (let p = 1; p <= 17; p++) join(st, p, 'mono', 1000 + p)
-    expect(st.sessions.size).toBe(17)
+    for (let p = 1; p <= 13; p++) join(st, p, 'mono', 1000 + p)
+    expect(st.sessions.size).toBe(13)
     expect([...st.sessions.values()].every((x) => x.floor === 1)).toBe(true)
     expect([...st.sessions.values()].filter((x) => x.seat === null).length).toBe(1)
   })

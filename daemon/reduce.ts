@@ -1,5 +1,5 @@
 // The daemon's state and the deterministic fold of wire events into it (no I/O, the clock is an argument).
-import { ISLAND_SIZE, ISLANDS, MAX_SESSIONS, PID_MAX, SEATS, islandOf, type AgentKind, type AgentView, type Flight, type Limit, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
+import { MAX_SESSIONS, PID_MAX, SEATS, type AgentKind, type AgentView, type Flight, type Limit, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
 import { floorFor, floorsOf } from './floors'
 
 export type Session = {
@@ -49,22 +49,10 @@ export function view(s: Session): SessionView {
 
 const busy = (s: Session): boolean => s.turnActive || s.pendingPerms.size > 0
 
-// A new session sits in an island already used by its repo on its floor, else in an empty island, else on any free seat of the floor; null when the floor is full.
-export function seatFor(state: State, floor: number, repo: string): number | null {
-  const seated = [...state.sessions.values()].filter((s) => s.seat !== null && s.floor === floor)
-  const used = new Set(seated.map((s) => s.seat as number))
-  const freeIn = (island: number): number | null => {
-    for (let i = island * ISLAND_SIZE; i < (island + 1) * ISLAND_SIZE; i++) if (!used.has(i)) return i
-    return null
-  }
-  if (repo) {
-    for (let k = 0; k < ISLANDS; k++) {
-      if (!seated.some((s) => islandOf(s.seat as number) === k && s.repo === repo)) continue
-      const seat = freeIn(k)
-      if (seat !== null) return seat
-    }
-  }
-  for (let k = 0; k < ISLANDS; k++) if (!seated.some((s) => islandOf(s.seat as number) === k)) return k * ISLAND_SIZE
+// A new session takes the lowest free seat of its floor, so the islands fill in order; null when the floor is full. A leaving session leaves a gap: nobody moves to fill it.
+export function seatFor(state: State, floor: number): number | null {
+  const used = new Set<number>()
+  for (const s of state.sessions.values()) if (s.seat !== null && s.floor === floor) used.add(s.seat)
   for (let i = 0; i < SEATS; i++) if (!used.has(i)) return i
   return null
 }
@@ -123,7 +111,7 @@ function clearTools(s: Session): void {
 function reseat(state: State, fx: Effects): void {
   const waiting = [...state.sessions.values()].filter((s) => s.placed && s.seat === null).sort((a, b) => a.arrivedAt - b.arrivedAt)
   for (const s of waiting) {
-    const seat = seatFor(state, s.floor, s.repo)
+    const seat = seatFor(state, s.floor)
     if (seat === null) continue
     s.seat = seat
     fx.changed.add(s.id)

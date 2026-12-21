@@ -1,4 +1,4 @@
-// The room: 16x17 cells, 16 desks in four islands of 2 by 2, a door on the left wall, decor along the walls.
+// The room: 16x17 cells, 12 desks in three islands of 2 by 2, a door on the left wall, decor along the walls.
 import { fnv1a } from '../shared/hash'
 import { islandOf, ISLAND_SIZE, ISLANDS, SEATS } from '../shared/wire'
 import type { Pt } from './iso'
@@ -19,8 +19,8 @@ export type Desk = { gx: number; gy: number }
 export const TABLES: GridPt[] = [{ gx: 4, gy: 14 }, { gx: 11, gy: 14 }]
 export const tablesOn = (floor: number): number => (floor === 0 ? 2 : 1) // floor 0 shows both tables, a repo floor the first
 
-// Top-left desk of each island: 0 and 1 on the back row, 2 and 3 in front.
-export const ISLAND_ORIGINS: Desk[] = [{ gx: 3, gy: 2 }, { gx: 10, gy: 2 }, { gx: 3, gy: 8 }, { gx: 10, gy: 8 }]
+// Top-left desk of each island: 0 and 1 on the back row, 2 in front on the left.
+export const ISLAND_ORIGINS: Desk[] = [{ gx: 3, gy: 2 }, { gx: 10, gy: 2 }, { gx: 3, gy: 8 }]
 
 export const DESKS: Desk[] = Array.from({ length: SEATS }, (_, i) => {
   const o = ISLAND_ORIGINS[islandOf(i)] as Desk

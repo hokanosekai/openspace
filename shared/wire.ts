@@ -2,8 +2,8 @@
 export const MAX_STR = 120
 export const TASK_MAX = 80
 export const REPO_MAX = 60
-export const SEATS = 16
-export const ISLANDS = 4
+export const SEATS = 12
+export const ISLANDS = 3
 export const ISLAND_SIZE = SEATS / ISLANDS
 export const islandOf = (seat: number): number => Math.floor(seat / ISLAND_SIZE)
 

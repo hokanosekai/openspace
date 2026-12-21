@@ -22,13 +22,13 @@ describe('iso', () => {
 
 describe('layout', () => {
   const cell = (p: { gx: number; gy: number }) => `${Math.floor(p.gx)},${Math.floor(p.gy)}`
-  test('sixteen desks, none on the same cells', () => {
-    expect(DESKS.length).toBe(16)
+  test('twelve desks, none on the same cells', () => {
+    expect(DESKS.length).toBe(12)
     const cells = DESKS.flatMap((d) => [`${d.gx},${d.gy}`, `${d.gx + 1},${d.gy}`])
-    expect(new Set(cells).size).toBe(32)
+    expect(new Set(cells).size).toBe(24)
   })
   test('the four desks of an island form a 2 by 2 block, islands are apart', () => {
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < 3; k++) {
       const ds = DESKS.slice(k * ISLAND_SIZE, (k + 1) * ISLAND_SIZE)
       expect(new Set(ds.map((d) => d.gx)).size).toBe(2)
       expect(new Set(ds.map((d) => d.gy)).size).toBe(2)
@@ -37,7 +37,7 @@ describe('layout', () => {
     }
     expect(islandOf(5)).toBe(1)
     expect(DESKS[4]).toEqual({ gx: 10, gy: 2 })
-    expect(DESKS[15]).toEqual({ gx: 12, gy: 11 })
+    expect(DESKS[11]).toEqual({ gx: 5, gy: 11 })
   })
   test('every stand spot is on its own free cell and reachable from the door', () => {
     const cells = new Set<string>()
@@ -95,15 +95,15 @@ describe('rugs', () => {
       { seat: 5, arrivedAt: 5, repo: 'c' },
       { seat: null, arrivedAt: 0, repo: 'z' },
     ])
-    expect(r).toEqual(['a', 'c', null, null])
+    expect(r).toEqual(['a', 'c', null])
   })
   test('the colour is stable per repo and comes from the palette', () => {
     expect(rugColor('infra')).toBe(rugColor('infra'))
     expect(RUGS).toContain(rugColor('infra'))
     expect(new Set(['a', 'b', 'c', 'd', 'e'].map(rugColor)).size).toBeGreaterThan(2)
   })
-  test('the four rugs are apart, inside the room, and cover their own desks', () => {
-    expect(ISLAND_RECTS.length).toBe(4)
+  test('the three rugs are apart, inside the room, and cover their own desks', () => {
+    expect(ISLAND_RECTS.length).toBe(3)
     ISLAND_RECTS.forEach((r, k) => {
       expect(r.x0).toBeGreaterThan(0)
       expect(r.x1).toBeLessThan(RW)
@@ -116,7 +116,7 @@ describe('rugs', () => {
         expect(d.gy + 1).toBeLessThanOrEqual(r.y1)
       }
     })
-    for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
       const a = ISLAND_RECTS[i]!, b = ISLAND_RECTS[j]!
       expect(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0).toBe(true)
     }
