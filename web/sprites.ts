@@ -2,7 +2,7 @@
 import { fnv1a } from '../shared/hash'
 import type { AgentKind, AgentView, SessionView, Status } from '../shared/wire'
 import { drawMark } from './agents'
-import { blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, ballAt, drops, mouth, rod, runGait, swing, thumb, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
+import { blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, ballAt, drops, mouth, rod, runGait, swing, talkOf, thumb, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
 import { avatarRows, miniRows } from './art'
 import { handAngles } from './clock'
 import { DAY_LIGHT, lit, mixHex, moonT, sunT, type Light } from './daycycle'
@@ -364,6 +364,18 @@ function meetingTable(p: Painter, t: GridPt): void {
 // the seat positions of each table, resolved once
 const CHAIRS: GridPt[][] = TABLES.map((_, i) => Array.from({ length: MEETING_SEATS }, (_, k) => (SPOTS[meetingSpot(i, k)] as (typeof SPOTS)[number]).at))
 
+// The chair of a desk whose owner is somewhere else: pushed back from the desk, a quarter turn off.
+const awayChair = (seat: number): GridPt => {
+  const st = seatSpots(seat).stand
+  return { gx: st.gx + (seat % 2 === 1 ? 0.65 : -0.65), gy: st.gy - 0.5 }
+}
+function emptyChair(p: Painter, gx: number, gy: number, right: boolean): void {
+  p.box(gx - 0.2, gy - 0.2, 0.4, 0.4, 0, 7, '#3d7be0', '#2f62b6', '#274f94')
+  // the back, on the side the chair was turned to
+  if (right) p.box(gx - 0.2, gy + 0.15, 0.4, 0.1, 7, 7, '#3d7be0', '#2f62b6', '#274f94')
+  else p.box(gx + 0.15, gy - 0.2, 0.1, 0.4, 7, 7, '#3d7be0', '#2f62b6', '#274f94')
+}
+
 function chair(p: Painter, gx: number, gy: number): void {
   p.box(gx - 0.2, gy - 0.2, 0.4, 0.4, 0, 7, '#3d7be0', '#2f62b6', '#274f94')
 }
@@ -575,6 +587,8 @@ const GLYPH: Record<string, string[]> = {
   think2: ['.....', '.....', '.#.#.', '.....', '.....'],
   think3: ['.....', '.....', '#.#.#', '.....', '.....'],
   bang: ['..#..', '..#..', '..#..', '.....', '..#..'],
+  bulb: ['.###.', '#...#', '#...#', '.###.', '..#..'],
+  heart: ['.#.#.', '#####', '#####', '.###.', '..#..'],
 }
 
 export function glyphOf(tool: string): string {
@@ -816,7 +830,8 @@ export type Hit = { key: string; id: number; box: Box; label: { x: number; y: nu
 
 const masks = new Map<string, Mask>() // the furniture's shadows, baked on first use, one per set of furniture shown
 // fades: absent, everything is at its state at once. asleep: the floor is dark, screens and lamps are off.
-export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number; fades?: Fades; asleep?: boolean }
+// away: the ids of the sessions whose avatar is not on their floor: their desk shows an empty chair, pushed back and turned, and the screen in standby.
+export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number; fades?: Fades; asleep?: boolean; away?: ReadonlySet<number> }
 export const ASLEEP_MUL: readonly [number, number, number] = [0.55, 0.58, 0.74] // what is left of each channel on a sleeping floor
 
 export const HALO = '#fff3a0'
@@ -882,6 +897,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const bySeat = new Map<number, SessionView>()
   for (const s of here) if (s.seat !== null) bySeat.set(s.seat, s)
   const night = asleep ? 0 : opts.light?.night ?? 0
+  const away = opts.away ?? new Set<number>()
   DESKS.forEach((d, i) => {
     const lv = islands[islandOf(i)] as number
     if (lv <= 0) return
@@ -890,11 +906,16 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
       const s = bySeat.get(i)
       p.alpha = lv
       desk(p, d.gx, d.gy, {
-        seat: i, mode: screenMode(s, asleep), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
+        seat: i, mode: s !== undefined && away.has(s.id) && !asleep ? 'saver' : screenMode(s, asleep), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
         typing: typist === undefined ? null : { t: now + phaseOf(typist.id), skin: lookOf(typist.key, typist.family).skin },
       })
       p.alpha = 1
     } })
+    const gone = bySeat.get(i)
+    if (gone !== undefined && away.has(gone.id)) {
+      const c = awayChair(i)
+      items.push({ depth: c.gx + c.gy, draw: () => { p.alpha = lv; emptyChair(p, c.gx, c.gy, i % 2 === 1); p.alpha = 1 } })
+    }
   })
   for (const make of DECOR) items.push(make(p, sipper ? steam(now) : null))
   loungeItems(p, floor, items)
@@ -952,6 +973,15 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
         else if (s.seat !== null) { const d = DESKS[s.seat] as (typeof DESKS)[number]; const [mx, my] = at(d.gx + 1.7, d.gy + 0.2, 26); overlays.push(() => drawEffect(p, 'smoke', eff.age, mx, my)) }
       }
       if (walking && a.run) { overlays.push(() => bubble(p, fx + 10, box.y + 2, 'dots')); return }
+      if (pose === 'talk') {
+        const ids = a.place === 'sofa' ? scene.sitters(a.floor) : [a.id, scene.partnerOf(a)?.id ?? a.id]
+        const w = talkOf(ids, now)
+        if (w !== null && w.id === a.id) {
+          const g = w.glyph === 'dots' ? `think${dots(now)}` : w.glyph
+          overlays.push(() => bubble(p, fx + 10, box.y + 1, g, '#ffffff', INK, w.glyph === 'heart' ? '#e64c3c' : w.glyph === 'bulb' ? '#c79a00' : INK))
+        }
+        return
+      }
       if (pose === 'nap') overlays.push(() => zz(p, fx + 8, box.y - 2 - (Math.floor(now / 300) % 3)))
       if (walking || !s) return
       if (status === 'working') { const g = s.tool ? glyphOf(s.tool) : `think${dots(t)}`; overlays.push(() => bubble(p, fx + 10, box.y + 2, g)) }

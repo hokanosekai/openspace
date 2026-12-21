@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { FloorInfo } from '../shared/wire'
 import { MAX_SESSIONS } from '../shared/wire'
-import { FAIL_ALERT_MS, FloorMemory, flightFloors, repoChoice, repoOfFloor, resolveView, slabsOf, slabTitle, slideFrames, stepFloor, viewKey } from './floors'
+import { awayLabel, FAIL_ALERT_MS, FloorMemory, flightFloors, repoChoice, repoOfFloor, resolveView, slabsOf, slabTitle, slideFrames, stepFloor, viewKey } from './floors'
 
 const F = (n: number, repo: string | null = null, count = 1, asleep = false): FloorInfo => ({ n, repo, count, asleep })
 const floors = [F(0), F(1, 'mono', 2), F(2, 'infra', 3)]
@@ -130,5 +130,12 @@ describe('flightFloors', () => {
     expect(flightFloors(2, null, of)).toEqual([1, 1])
     expect(flightFloors(9, null, of)).toEqual([0, 0])
     expect(flightFloors(2, 9, of)).toEqual([1, 1])
+  })
+})
+
+describe('the label of an empty desk', () => {
+  test('the hall, or the floor number', () => {
+    expect(awayLabel(0)).toBe('hall')
+    expect(awayLabel(3)).toBe('floor 3')
   })
 })

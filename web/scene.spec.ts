@@ -750,6 +750,34 @@ describe('a load places every place at once', () => {
   })
 })
 
+describe('the empty desk', () => {
+  test('a session whose avatar is on another floor is away, with that floor, until it is back on its own', () => {
+    const o: Outcome = { act: 'sofa', floor: 2, spot: placeGroups('sofa', 2)[0]![0]!, variant: 'phone' }
+    const k = first()
+    const { sc, m } = liveWith({ plan: bySlot((slot) => (slot === k ? { 1: o } : {})) }, sv(1, 0, { floor: 1, repo: 'a' }), sv(2, 0, { floor: 2, repo: 'b' }))
+    sc.setView(1)
+    expect(sc.away(m).size).toBe(0)
+    until(sc, m, () => sc.actors.get(1)!.riding === 2)
+    expect(sc.away(m).size).toBe(0) // on the lift of its own floor: still here
+    until(sc, m, () => sc.actors.get(1)!.floor === 2)
+    expect(sc.away(m).get(1)).toBe(2)
+    sc.setView(2) // a lift ride plays only on the floor on screen
+    until(sc, m, () => sc.actors.get(1)!.riding === 1) // the way back: still away until it comes out of the lift
+    expect(sc.away(m).get(1)).toBe(2)
+    until(sc, m, () => sc.actors.get(1)!.floor === 1)
+    expect(sc.away(m).size).toBe(0)
+  })
+  test('on its own floor, at the sofa or the window, it is not away: only another floor counts', () => {
+    const { sc, m } = liveWith({ plan: planOf({ 1: { act: 'sofa', floor: 0, spot: placeGroups('sofa', 0)[0]![0]!, variant: 'phone' } }) }, sv(1, 0))
+    run(sc, m, 30_000)
+    expect(sc.away(m).size).toBe(0)
+  })
+  test('a hall session in a meeting upstairs is away too, and a session with no seat never is', () => {
+    const { sc, m } = world(sv(1, 0, { floor: 1, repo: 'x' }), sv(2, null, { floor: 1, repo: 'x' }))
+    expect(sc.away(m).size).toBe(0)
+  })
+})
+
 describe('the floor of an act', () => {
   const homeAt = (id: number, floor: number, repo: string, over: Partial<SessionView> = {}) => sv(id, 0, { floor, repo, ...over })
   const settleOn = (sc: Scene, m: Map<number, SessionView>) => run(sc, m, 6000)

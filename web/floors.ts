@@ -81,3 +81,6 @@ export const slideFrames = (dir: 1 | -1): { transform: string; opacity: number }
   { transform: `translateY(${dir * 14}%)`, opacity: 0.2 },
   { transform: 'none', opacity: 1 },
 ]
+
+// Where an avatar that is not at its desk is, for the label on the empty desk.
+export const awayLabel = (floor: number): string => (floor === 0 ? 'hall' : `floor ${floor}`)

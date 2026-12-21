@@ -9,6 +9,7 @@ body { margin: 0; background: #0f121b; color: #e9e6f2; font-family: system-ui, s
 .tag.picked { background: #f4c430; color: #1c1a24; }
 .tag.picked::after { content: ''; position: absolute; top: 100%; right: 10px; margin-top: 2px; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid #f4c430; }
 .tag.stale { opacity: 0.55; }
+.tag.away { transform: translate(-50%, -100%); font: 500 11px ui-monospace, monospace; padding: 3px 7px; border: 2px solid #07080d; border-radius: 0; background: #262c40; color: #e9e6f2; box-shadow: 2px 2px 0 rgba(7, 8, 13, 0.6); pointer-events: none; }
 #hud { position: fixed; top: 16px; left: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: calc(100% - 420px); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #181c2a; border: 3px solid #07080d; border-radius: 6px; }
 .brand h1 { margin: 0; font: 700 20px ui-monospace, monospace; color: #fff; }

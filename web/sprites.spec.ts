@@ -11,6 +11,7 @@ import { FADE_MS, Fades } from './fade'
 import { lookOf } from './look'
 import { at, drawFrame, drawRoom, glyphOf, lieDown, NAP_DROP, overlay, Painter } from './sprites'
 import { napOf, type Plan } from './idle'
+import { TURN_MS } from './anim'
 import { placeGroups } from './spots'
 
 import { sv as fixture } from './fixtures'
@@ -725,6 +726,59 @@ describe('lying on the sofa', () => {
     const p = new Painter(60, 30)
     lieDown(p, lookOf('sid-1'), 30, 20, false, '#fff3a0')
     expect(opaque(p)).toBeGreaterThan(opaque(lie(false).p))
+  })
+})
+
+describe('an empty desk', () => {
+  const draw = (away: ReadonlySet<number>, status: 'idle' | 'working' = 'idle') => {
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    const sc = new Scene()
+    const m = new Map([[1, sv(1, 0, { status })]])
+    sc.sync(m.values(), true)
+    // the avatar is out of the picture: its desk is all there is
+    sc.actors.get(1)!.floor = 5
+    drawFrame(p, sc, m, 0, new Map(), { away })
+    return p.data
+  }
+  test('the chair is pushed back and the screen is in standby', () => {
+    expect(sig(draw(new Set([1])))).not.toBe(sig(draw(new Set())))
+  })
+  test('the screen of an away desk is the saver, whatever the session does', () => {
+    expect(sig(draw(new Set([1]), 'working'))).toBe(sig(draw(new Set([1]), 'idle')))
+  })
+})
+
+describe('talk bubbles', () => {
+  const seats = placeGroups('sofa', 0).map((g) => g[0]!)
+  const [c0, c1] = placeGroups('chat', 0)[0] as [number, number]
+  const frame = (plan: Plan, list: SessionView[], now: number) => {
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    const sc = new Scene({ plan: () => plan })
+    const m = new Map(list.map((x) => [x.id, x]))
+    sc.sync(m.values(), true)
+    for (let i = 0; i < 3; i++) { sc.tick(m, 1000 + i * 100, 1000 + i * 100); sc.step(100) }
+    drawFrame(p, sc, m, now)
+    return p.data
+  }
+  const turn = (n: number) => n * TURN_MS + 5
+  const sofaPlan: Plan = new Map([
+    [1, { act: 'sofa', floor: 0, spot: seats[0]!, variant: 'magazine' }],
+    [2, { act: 'sofa', floor: 0, spot: seats[1]!, variant: 'phone' }],
+  ])
+  const list = [sv(1, 0, { status: 'idle' }), sv(2, 1, { status: 'idle' })]
+  test('two sitters take the word in turn: a turn later the picture is another one', () => {
+    const sigs = new Set<number>()
+    for (let n = 0; n < 12; n++) sigs.add(sig(frame(sofaPlan, list, turn(n))))
+    expect(sigs.size).toBeGreaterThan(2)
+  })
+  test('the same wall clock gives the same bubbles', () => {
+    expect(sig(frame(sofaPlan, list, turn(7)))).toBe(sig(frame(sofaPlan, list, turn(7))))
+  })
+  test('a chat pair talks the same way', () => {
+    const plan: Plan = new Map([[1, { act: 'chat', floor: 0, spot: c0, with: 2 }], [2, { act: 'chat', floor: 0, spot: c1, with: 1 }]])
+    const sigs = new Set<number>()
+    for (let n = 0; n < 12; n++) sigs.add(sig(frame(plan, list, turn(n))))
+    expect(sigs.size).toBeGreaterThan(2)
   })
 })
 

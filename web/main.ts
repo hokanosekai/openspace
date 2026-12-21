@@ -3,7 +3,7 @@ import { Pseudos } from '../shared/pseudo'
 import type { FloorInfo, Patch, SessionView, Weather } from '../shared/wire'
 import { labelText } from './agents'
 import { renderBuilding } from './building'
-import { FLOOR_KEY, FloorMemory, flightFloors, repoChoice, repoOfFloor, resolveView, slabsOf, SLIDE_MS, slideFrames, stepFloor, viewKey } from './floors'
+import { awayLabel, FLOOR_KEY, FloorMemory, flightFloors, repoChoice, repoOfFloor, resolveView, slabsOf, SLIDE_MS, slideFrames, stepFloor, viewKey } from './floors'
 import { minutesOf, parseTimeParam } from './clock'
 import { lightAt, lightKey, phaseNow, type Phase } from './daycycle'
 import { Effects } from './effects'
@@ -11,13 +11,13 @@ import { Fades } from './fade'
 import { drawIcon, iconFor } from './icons'
 import { labelVisible, pickHit } from './labels'
 import { fitScale } from './iso'
-import { CANVAS_H, CANVAS_W, LIFT_POS, seatSpots, type GridPt } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, LIFT_POS, seatSpots, type GridPt } from './layout'
 import { PANEL_KEY, clampPanel, endSave, onHeadEl, resetPos, startPos, type Pos } from './drag'
 import { scaled } from './idle'
 import { renderPanel } from './panel'
 import { Scene } from './scene'
 import { placeBubbles, type Rect } from './place'
-import { drawFrame, drawRoom, Painter, type Hit } from './sprites'
+import { at, drawFrame, drawRoom, Painter, type Hit } from './sprites'
 import { drawSky } from './sky'
 import { clip } from './text'
 import { chipOf, drawRain, Lightning, usageParam, weatherOf, type WeatherKind } from './weather'
@@ -31,6 +31,7 @@ const scene = new Scene(idleSec >= 1 && idleSec <= 600 ? { idle: scaled(idleSec)
 let selected: number | null = null
 let scale = 3
 let hits: Hit[] = []
+let awayNow = new Map<number, number>() // the sessions whose avatar is on another floor, with that floor: their desks show it
 const effects = new Effects()
 const fades = new Fades() // islands and meeting rooms that appear or go fade; a snapshot (page load, reconnect) animates nothing
 let floors: FloorInfo[] = [{ n: 0, repo: null, count: 0, asleep: false }]
@@ -365,11 +366,20 @@ function renderLabels(): void {
     t.style.top = `${y}px`
     return t
   }
+  // The empty desk says where its owner is.
+  for (const [id, on] of awayNow) {
+    const s = sessions.get(id)
+    if (!s || s.seat === null || s.floor !== viewFloor) continue
+    const d = DESKS[s.seat] as (typeof DESKS)[number]
+    const [x, y] = at(d.gx + 1, d.gy + 0.5, 22)
+    tag(`away:${id}`, awayLabel(on), 'tag away', x * scale, y * scale)
+  }
   const fixed: HTMLSpanElement[] = []
   const bubbles: { el: HTMLSpanElement; top: number }[] = []
   for (const h of hits) {
     if (!labelVisible({ key: h.key, kind: h.kind, id: h.id, status: h.status }, { selected, hover, alt })) continue
-    fixed.push(tag(h.key, labelText(h.name, h.kind, h.agent), `tag ${h.kind}${h.kind === 'session' && h.id === selected ? ' picked' : ''}${h.status === 'stale' ? ' stale' : ''}`, h.label.x * scale, h.label.y * scale))
+    const home = h.kind === 'session' && awayNow.has(h.id) ? `from ${(sessions.get(h.id)?.floor ?? 0) === 0 ? 'the hall' : awayLabel(sessions.get(h.id)?.floor ?? 0)}` : undefined
+    fixed.push(tag(h.key, labelText(h.name, h.kind, h.agent, home), `tag ${h.kind}${h.kind === 'session' && h.id === selected ? ' picked' : ''}${h.status === 'stale' ? ' stale' : ''}`, h.label.x * scale, h.label.y * scale))
     if (h.kind === 'agent' && h.task) {
       const top = h.label.y * scale - 26
       bubbles.push({ el: tag(`${h.key}:task`, clip(h.task, 24), 'tag task', (h.box.x + h.box.w / 2) * scale, top), top })
@@ -454,7 +464,8 @@ setInterval(() => {
   tickPhase()
   tickWeather(now)
   painter.data.set(background)
-  hits = drawFrame(painter, scene, sessions, now, names, { light, effects, selected, floor: viewFloor, fades: reduced ? undefined : fades, asleep: floors.find((f) => f.n === viewFloor)?.asleep === true })
+  awayNow = scene.away(sessions)
+  hits = drawFrame(painter, scene, sessions, now, names, { light, effects, selected, floor: viewFloor, fades: reduced ? undefined : fades, asleep: floors.find((f) => f.n === viewFloor)?.asleep === true, away: new Set(awayNow.keys()) })
   ctx.putImageData(new ImageData(painter.data, CANVAS_W, CANVAS_H), 0, 0)
   building.hidden = floors.length < 2
   renderBuilding(building, slabsOf(floors, sessions.values(), viewFloor, Date.now()), (n) => showFloor(n))

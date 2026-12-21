@@ -30,6 +30,8 @@ export function drawMark(p: Painter, agent: AgentKind, x0: number, y0: number): 
 }
 
 // A session of another agent names it in its hover label; Claude Code sessions and subagents keep their text.
-export function labelText(name: string, kind: 'session' | 'agent', agent: AgentKind | undefined): string {
-  return kind === 'session' && agent !== undefined && agent !== 'claude-code' ? `${name} · ${AGENT_NAMES[agent]}` : name
+// A visitor, an avatar that is on another floor than its session, says where it comes from (home: "from floor 2").
+export function labelText(name: string, kind: 'session' | 'agent', agent: AgentKind | undefined, home?: string): string {
+  const base = kind === 'session' && agent !== undefined && agent !== 'claude-code' ? `${name} · ${AGENT_NAMES[agent]}` : name
+  return kind === 'session' && home !== undefined ? `${base} · ${home}` : base
 }

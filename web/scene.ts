@@ -607,6 +607,16 @@ export class Scene {
     }
   }
 
+  // The sessions whose avatar is not on their own floor: id to the floor it is on. An avatar riding the lift is on the floor it left until it comes out, so its desk stays empty on the way back too.
+  away(sessions: ReadonlyMap<number, SessionView>): Map<number, number> {
+    const out = new Map<number, number>()
+    for (const a of this.actors.values()) {
+      const s = sessions.get(a.id)
+      if (s && !a.leaving && s.seat !== null && a.floor !== s.floor) out.set(a.id, a.floor)
+    }
+    return out
+  }
+
   // The partner of a chat or a game, once both avatars are at their places on the floor of the act: the pair talks, the game starts.
   // Null while one of them is still walking, and for the one left behind when the other goes (its act is gone): it goes on alone until the end of the slot.
   partnerOf(a: Actor): Actor | null {

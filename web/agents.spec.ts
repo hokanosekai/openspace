@@ -48,4 +48,10 @@ describe('labelText', () => {
     expect(labelText('lead', 'session', undefined)).toBe('lead')
     expect(labelText('Explore', 'agent', 'codex')).toBe('Explore')
   })
+  test('a visitor says which floor it comes from, after the agent name when there is one', () => {
+    expect(labelText('lead', 'session', 'claude-code', 'from floor 2')).toBe('lead · from floor 2')
+    expect(labelText('lead', 'session', undefined, 'from the hall')).toBe('lead · from the hall')
+    expect(labelText('amber otter', 'session', 'codex', 'from floor 3')).toBe(`amber otter · ${AGENT_NAMES.codex} · from floor 3`)
+    expect(labelText('Explore', 'agent', 'claude-code', 'from floor 2')).toBe('Explore') // a subagent has no floor of its own
+  })
 })
