@@ -414,11 +414,11 @@ function bar(p: Painter, b: Block): void {
   coffee(p, BAR_MACHINE.gx, BAR_MACHINE.gy, null, BAR_TOP, BAR_MACHINE.w)
 }
 
-// The arcade cabinet, against the left wall: a tall purple body, its screen high on the +x face that shows (where the player stands, above its head), a control deck under it.
+// The arcade cabinet, against the left wall: a purple body, its screen on the +x face that shows (where the player stands), a control deck under it.
 // The screen is a grid of 8 by 12 pixels: one of three small games while somebody plays (a falling-blocks stacker, a shooter, a paddle and bricks), an attract loop when nobody does. A frame every 150 ms.
 const SCREEN_W = 8
 const SCREEN_H = 12
-const SCREEN_TOP = 38
+const SCREEN_TOP = 25
 const SCREEN_BG = '#0b0e1a'
 const GAME_COLOURS = ['#3cf0ff', '#ff4fd8', '#ffe14a', '#6bff6b', '#ff8c2b', '#8a8cff']
 const tri = (f: number, period: number, max: number): number => { const t = f % period, h = period / 2; return Math.round((t < h ? t : period - t) * max / h) }
@@ -459,7 +459,7 @@ function attract(f: number, cell: Cell): void {
 const GAMES = [stacker, shooter, bricks] as const
 
 function arcade(p: Painter, b: Block, now: number, game: 0 | 1 | 2 | null): void {
-  p.box(b.gx, b.gy + 0.1, 0.6, 0.8, 0, 44, '#8a3fd0', '#6a2fa6', '#552685')
+  p.box(b.gx, b.gy + 0.1, 0.6, 0.8, 0, 28, '#8a3fd0', '#6a2fa6', '#552685')
   p.box(b.gx + 0.6, b.gy + 0.1, 0.3, 0.8, 11, 2, '#2a2a33', '#1d1d24', '#16161c') // the control deck, in front of the screen
   const x = b.gx + 0.6
   const v0 = b.gy + 0.15, v1 = b.gy + 0.85
@@ -474,7 +474,7 @@ function arcade(p: Painter, b: Block, now: number, game: 0 | 1 | 2 | null): void
   ;(game === null ? attract : GAMES[game])(f, cell)
   for (const [v, c] of [[0.3, '#e64c3c'], [0.55, '#ffe14a'], [0.7, '#3cf0ff']] as const) p.px(...at(b.gx + 0.75, b.gy + v, 13), c)
   p.line(...at(b.gx + 0.75, b.gy + 0.28, 13), ...at(b.gx + 0.75, b.gy + 0.28, 15), '#c9d6e8') // the stick
-  p.line(...at(x, b.gy + 0.18, 42), ...at(x, b.gy + 0.82, 42), '#ffe14a') // the marquee
+  p.line(...at(x, b.gy + 0.18, 27), ...at(x, b.gy + 0.82, 27), '#ffe14a') // the marquee
 }
 
 // A foosball table, long along y: a wooden box a bit higher than the ping-pong table, a green field inside its frame, a goal slot at each end,

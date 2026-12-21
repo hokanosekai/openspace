@@ -547,7 +547,7 @@ describe('lounge corner and hall furniture', () => {
     // the pixels of the screen, a box around its four corners
     const screen = (p: Painter): string => {
       const b = HALL.arcade
-      const cs = [at(b.gx + 0.6, b.gy + 0.15, 27), at(b.gx + 0.6, b.gy + 0.85, 27), at(b.gx + 0.6, b.gy + 0.15, 38), at(b.gx + 0.6, b.gy + 0.85, 38)]
+      const cs = [at(b.gx + 0.6, b.gy + 0.15, 14), at(b.gx + 0.6, b.gy + 0.85, 14), at(b.gx + 0.6, b.gy + 0.15, 25), at(b.gx + 0.6, b.gy + 0.85, 25)]
       const x0 = Math.floor(Math.min(...cs.map((c) => c[0]))), x1 = Math.ceil(Math.max(...cs.map((c) => c[0])))
       const y0 = Math.floor(Math.min(...cs.map((c) => c[1]))), y1 = Math.ceil(Math.max(...cs.map((c) => c[1])))
       const out: number[] = []
