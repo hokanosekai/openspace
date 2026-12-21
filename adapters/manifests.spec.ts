@@ -74,3 +74,10 @@ describe('Antigravity plugin', () => {
     for (const e of ANTIGRAVITY_EVENTS) expect(mapAntigravity(e, payload, 1).length).toBeGreaterThan(0)
   })
 })
+
+describe('versions', () => {
+  test('the Claude Code plugin and both agent plugins share one version, 0.6.0', () => {
+    const v = [json('.claude-plugin/plugin.json'), json('agents/codex/plugins/openspace/.codex-plugin/plugin.json'), json('agents/antigravity/plugin.json')].map((p) => p.version)
+    expect(v).toEqual(['0.6.0', '0.6.0', '0.6.0'])
+  })
+})
