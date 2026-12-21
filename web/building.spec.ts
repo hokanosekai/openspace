@@ -1,0 +1,45 @@
+import { beforeAll, describe, expect, test } from 'bun:test'
+import { renderBuilding } from './building'
+import type { Slab } from './floors'
+
+// A tiny stand-in for the DOM: just enough for renderBuilding.
+class El {
+  attrs: Record<string, string> = {}
+  children: El[] = []
+  className = ''
+  title: string | undefined
+  constructor(readonly tag: string) {}
+  setAttribute(k: string, v: string) {
+    this.attrs[k] = v
+  }
+  addEventListener() {}
+  append(...c: El[]) {
+    this.children.push(...c)
+  }
+  replaceChildren() {
+    this.children = []
+  }
+}
+
+beforeAll(() => {
+  ;(globalThis as unknown as { document: unknown }).document = {
+    createElement: (t: string) => new El(t),
+    createElementNS: (_: string, t: string) => new El(t),
+  }
+})
+
+const S = (n: number, repo: string | null, count: number, asleep = false): Slab => ({ n, repo, count, asleep, current: false, alert: false })
+
+describe('renderBuilding', () => {
+  test('a slab carries its label for the hover tip: repo, count, asleep', () => {
+    const root = new El('div')
+    renderBuilding(root as never, [S(1, 'mono', 2, true), S(0, null, 1)], () => {})
+    const tips = root.children.map((b) => b.attrs['data-tip'])
+    expect(tips).toEqual(['mono · 2 sessions · asleep', 'hall · 1 session'])
+  })
+  test('no native title is left to double the tip', () => {
+    const root = new El('div')
+    renderBuilding(root as never, [S(3, 'solo', 1)], () => {})
+    expect(root.children[0]!.title).toBeUndefined()
+  })
+})

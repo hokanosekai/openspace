@@ -1,4 +1,4 @@
-// The mini building on the right edge: one isometric slab per floor (the hall at the bottom), dark while its floor sleeps, a raised hand on a slab in alert. Text only through attributes.
+// The mini building on the right edge: one isometric slab per floor (the hall at the bottom), dark while its floor sleeps, a raised hand on a slab in alert. Text only through attributes: data-tip feeds the CSS hover label (no native title, it is slow).
 import { slabTitle, type Slab } from './floors'
 
 const NS = 'http://www.w3.org/2000/svg'
@@ -19,7 +19,7 @@ export function renderBuilding(root: HTMLElement, slabs: readonly Slab[], pick: 
   for (const s of slabs) {
     const b = document.createElement('button')
     b.className = `slab${s.asleep ? ' asleep' : ''}${s.current ? ' current' : ''}${s.alert ? ' alert' : ''}`
-    b.title = slabTitle(s)
+    b.setAttribute('data-tip', slabTitle(s))
     b.setAttribute('aria-label', `${slabTitle(s)}${s.current ? ', shown' : ''}${s.alert ? ', needs attention' : ''}`)
     b.addEventListener('click', () => pick(s.n))
     const svg = node('svg', { viewBox: '0 0 44 26', width: '66', height: '39' })

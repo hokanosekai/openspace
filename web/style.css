@@ -45,7 +45,7 @@ body { margin: 0; background: #0f121b; color: #e9e6f2; font-family: system-ui, s
 #phase-icon { width: 18px; height: 18px; image-rendering: pixelated; image-rendering: crisp-edges; }
 #building { position: fixed; right: 16px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; z-index: 10; }
 #building[hidden] { display: none; }
-.slab { all: unset; display: block; width: 66px; height: 39px; margin-top: -12px; cursor: pointer; }
+.slab { all: unset; position: relative; display: block; width: 66px; height: 39px; margin-top: -12px; cursor: pointer; }
 .slab:first-child { margin-top: 0; }
 .slab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .slab svg { display: block; overflow: visible; shape-rendering: crispEdges; }
@@ -72,3 +72,5 @@ body { margin: 0; background: #0f121b; color: #e9e6f2; font-family: system-ui, s
 .chip.weather.red { background: #e64c3c; color: #fff; font-weight: 700; }
 .panel-head { cursor: grab; touch-action: none; user-select: none; }
 #panel.dragging .panel-head { cursor: grabbing; }
+.slab::after { content: attr(data-tip); position: absolute; right: 100%; top: 50%; margin-right: 10px; transform: translateY(-50%); white-space: nowrap; pointer-events: none; opacity: 0; font: 14px ui-monospace, monospace; padding: 6px 10px; border-radius: 6px; background: #262c40; color: #fff; border: 3px solid #07080d; box-shadow: 0 3px 0 rgba(7, 8, 13, 0.6); }
+.slab:hover::after, .slab:focus-visible::after { opacity: 1; }
