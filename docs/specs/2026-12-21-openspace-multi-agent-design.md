@@ -94,9 +94,10 @@ Revision 2: rewritten after a review (REQUEST_CHANGES) and the hook spike
 
 ### Turns and permissions
 
-- On turn end, every pending permission of the session is cleared, for all agents. A
+- On turn end, every pending permission of a Codex or Antigravity session is cleared. A
   lost `Stop` leaves a busy avatar until the quiet stale rule; the Codex failed-request
-  rule (section 5) covers the case seen in the spike.
+  rule (section 5) covers the case seen in the spike. Claude Code keeps its 0.5.0
+  behaviour: a background subagent can still ask after the main turn ends.
 - `perm settled` for an unknown id is a no-op (already true, kept by a test).
 
 ### Placement
@@ -230,7 +231,7 @@ it.
 - Daemon: same `sid` under two agents gives two sessions; Claude Code pid equal to an
   allocated id cannot happen (ids start above `PID_MAX`); no seq dedup for others;
   quiet stale and gone; a dead host pid removes all its sessions, a live one keeps them; `bye`
-  for an unknown key creates nothing; turn end clears perms; a session placed from a
+  for an unknown key creates nothing; turn end clears perms for Codex and Antigravity only; a session placed from a
   non-start event.
 - Page: id-based identity (selection survives updates), the mark per agent.
 
