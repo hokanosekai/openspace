@@ -1,6 +1,6 @@
 // The daemon's state and the deterministic fold of wire events into it (no I/O, the clock is an argument).
 import { MAX_SESSIONS, PID_MAX, SEATS, type AgentKind, type AgentView, type Flight, type Limit, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
-import { floorFor, floorsOf, type FloorSession } from './floors'
+import { floorFor, floorsOf, repoKey, type FloorSession } from './floors'
 
 export type Session = {
   id: number // the daemon's identity: the pid for Claude Code, a number above PID_MAX for the other agents
@@ -9,7 +9,7 @@ export type Session = {
   key: string | null // agent:sid for the other agents, null for Claude Code
   sid: string; epoch: number; lastSeq: number
   label: string; cwdName: string; repo: string; displayName: string; named: boolean
-  model: string; seat: number | null; floor: number; placed: boolean; arrivedAt: number; idleSince: number; failedAt: number | null
+  model: string; seat: number | null; floor: number; floorKey: string; placed: boolean; arrivedAt: number; idleSince: number; failedAt: number | null
   agents: Map<string, AgentView>; tools: Map<string, string>; tool?: string
   ctxTokens: number; ctxWindow: number; cost: number
   pendingPerms: Set<string>; turnActive: boolean
@@ -73,7 +73,7 @@ function create(state: State, e: WireEvent, now: number): Session {
   const id = agent === 'claude-code' ? e.pid : state.nextId++
   const s: Session = {
     id, pid: e.pid, agent, key: agent === 'claude-code' ? null : keyOf(agent, e.sid), sid: '', epoch: Number.NaN, lastSeq: -1, label: '', cwdName: '', repo: '', displayName: '', named: false,
-    model: '', seat: null, floor: 0, placed: false, arrivedAt: now, idleSince: now, failedAt: null, agents: new Map(), tools: new Map(), ctxTokens: 0, ctxWindow: 0, cost: 0,
+    model: '', seat: null, floor: 0, floorKey: '', placed: false, arrivedAt: now, idleSince: now, failedAt: null, agents: new Map(), tools: new Map(), ctxTokens: 0, ctxWindow: 0, cost: 0,
     pendingPerms: new Set(), turnActive: false, stale: false, staleSince: null, lastSeen: now, recent: [], limits: [], limitsAt: 0,
   }
   s.displayName = nameFor(state, agent === 'claude-code' ? `pid ${e.pid}` : agent, id)
@@ -121,14 +121,16 @@ function reseat(state: State, fx: Effects): void {
   }
 }
 
-// The floors follow the live session count at every change. A session that changes floor drops its seat and takes one on the new floor.
+// The floors follow the live session count at every change. A session whose repo changes drops its seat and takes one on its new floor; one whose floor only changes number (a lower floor dissolved) keeps its desk.
 export function relayout(state: State, fx: Effects): void {
   const floors = floorsOf(state.sessions.values(), state.floorBorn)
   for (const s of state.sessions.values()) {
     const n = floorFor(floors, s)
-    if (n === s.floor) continue
+    const key = repoKey(s)
+    if (n === s.floor && key === s.floorKey) continue
+    if (key !== s.floorKey) s.seat = null
     s.floor = n
-    s.seat = null
+    s.floorKey = key
     fx.changed.add(s.id)
   }
   reseat(state, fx)

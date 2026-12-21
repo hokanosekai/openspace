@@ -542,6 +542,16 @@ describe('floors', () => {
 describe('floor numbers stay while their repo lives', () => {
   const join = (st: State, pid: number, repo: string, now: number) => reduce(st, ev({ kind: 'session', cwdName: repo, repo }, { pid }), now)
   const floorOfPid = (st: State, pid: number) => one(st, pid).floor
+  test('a floor that only changes number keeps every seat of its sessions', () => {
+    const st = emptyState()
+    join(st, 1, 'a', 1000)
+    for (let p = 2; p <= 7; p++) join(st, p, 'b', 2000 + p)
+    for (const p of [3, 4, 5, 6]) reduce(st, ev({ kind: 'bye', reason: 'exit' }, { pid: p }), 3000)
+    expect([2, 7].map((p) => one(st, p).seat)).toEqual([0, 5])
+    reduce(st, ev({ kind: 'bye', reason: 'exit' }, { pid: 1 }), 4000)
+    expect([2, 7].map((p) => one(st, p).floor)).toEqual([1, 1])
+    expect([2, 7].map((p) => one(st, p).seat)).toEqual([0, 5])
+  })
   test('an older session leaving does not swap two floors', () => {
     const st = emptyState()
     join(st, 1, 'a', 1000)
