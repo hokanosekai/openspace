@@ -17,7 +17,7 @@ export const LIFT_POS = { gx: 0.5, gy: 13.5 }
 export type GridPt = { gx: number; gy: number }
 export type Desk = { gx: number; gy: number }
 export const TABLES: GridPt[] = [{ gx: 4, gy: 14 }, { gx: 11, gy: 14 }]
-export const tablesOn = (floor: number): number => (floor === 0 ? 2 : 1) // floor 0 shows both tables, a repo floor the first
+
 
 // Top-left desk of each island: 0 and 1 on the back row, 2 in front on the left.
 export const ISLAND_ORIGINS: Desk[] = [{ gx: 3, gy: 2 }, { gx: 10, gy: 2 }, { gx: 3, gy: 8 }]

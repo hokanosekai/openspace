@@ -39,11 +39,6 @@ const AROUND: { dx: number; dy: number; flip: boolean; back: boolean }[] = [
 ]
 TABLES.forEach((t, table) => AROUND.forEach((a, seat) => SPOTS.push({ kind: 'meeting', at: { gx: t.gx + a.dx, gy: t.gy + a.dy }, flip: a.flip, back: a.back, table, seat })))
 
-// Cells around a table for the participants that have no seat, as offsets from the table origin.
-export const STANDING: { dx: number; dy: number }[] = [
-  { dx: -1.5, dy: 0.5 }, { dx: -0.5, dy: -1.5 }, { dx: -0.5, dy: 2.5 }, { dx: 2.5, dy: -1.5 }, { dx: 2.5, dy: 2.5 }, { dx: 3.5, dy: 0.5 },
-]
-
 // The index in SPOTS of a seat of a table.
 export function meetingSpot(table: number, seat: number): number {
   const i = SPOTS.findIndex((s) => s.kind === 'meeting' && s.table === table && s.seat === seat)

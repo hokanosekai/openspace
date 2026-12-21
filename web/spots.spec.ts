@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { SEATS } from '../shared/wire'
 import { DESKS, DOOR_CELL, RD, RW, seatSpots, TABLES, walkable, type GridPt } from './layout'
 import { bfs } from './path'
-import { MEETING_SEATS, SPOTS, STANDING, meetingSpot, type SpotKind } from './spots'
+import { MEETING_SEATS, SPOTS, meetingSpot, type SpotKind } from './spots'
 
 const cell = (p: GridPt) => `${Math.floor(p.gx)},${Math.floor(p.gy)}`
 const ofKind = (k: SpotKind) => SPOTS.filter((s) => s.kind === k)
@@ -75,28 +75,16 @@ describe('meeting spots', () => {
       expect(seats).toEqual([0, 1, 2, 3, 4, 5])
     }
   })
-  test('every seat and every standing cell is walkable, reachable and never a table cell', () => {
+  test('every seat is walkable, reachable from the door, and never a table cell', () => {
     const tableCells = new Set(TABLES.flatMap((t) => [`${t.gx},${t.gy}`, `${t.gx + 1},${t.gy}`]))
-    TABLES.forEach((t, table) => {
+    TABLES.forEach((_, table) => {
       for (let k = 0; k < MEETING_SEATS; k++) {
         const at = (SPOTS[meetingSpot(table, k)] as (typeof SPOTS)[number]).at
         expect(walkable(Math.floor(at.gx), Math.floor(at.gy))).toBe(true)
         expect(tableCells.has(cell(at))).toBe(false)
         expect(bfs(walkable, DOOR_CELL, { x: Math.floor(at.gx), y: Math.floor(at.gy) })).not.toBeNull()
       }
-      for (const d of STANDING) {
-        const c = { gx: t.gx + d.dx, gy: t.gy + d.dy }
-        expect(walkable(Math.floor(c.gx), Math.floor(c.gy))).toBe(true)
-        expect(bfs(walkable, DOOR_CELL, { x: Math.floor(c.gx), y: Math.floor(c.gy) })).not.toBeNull()
-      }
     })
-    expect(STANDING.length).toBe(6)
-    const seatCells = new Set(TABLES.flatMap((_, table) => Array.from({ length: MEETING_SEATS }, (_, k) => cell((SPOTS[meetingSpot(table, k)] as (typeof SPOTS)[number]).at))))
-    for (const t of TABLES) for (const d of STANDING) {
-      const c = cell({ gx: t.gx + d.dx, gy: t.gy + d.dy })
-      expect(tableCells.has(c)).toBe(false)
-      expect(seatCells.has(c)).toBe(false)
-    }
   })
   test('the head sits at the west end, the others face the table', () => {
     const head = SPOTS[meetingSpot(0, 0)] as (typeof SPOTS)[number]

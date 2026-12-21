@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { TABLES } from './layout'
-import { destOf, inMeeting, pickTable } from './meeting'
-import { MEETING_SEATS, SPOTS, STANDING, meetingSpot } from './spots'
+import { assignRooms, destOf, inMeeting, pickRoom, roomKey } from './meeting'
+import { SPOTS, meetingSpot } from './spots'
 
 const ag = [{ id: 'a', type: 'Explore', desc: '', startedAt: 0 }]
 const s = (over: object = {}) => ({ status: 'idle' as const, tool: undefined as string | undefined, agents: ag, ...over })
@@ -35,36 +34,65 @@ describe('inMeeting', () => {
   })
 })
 
-describe('pickTable', () => {
-  test('the lowest free table of the floor', () => {
-    expect(pickTable(0, new Set())).toEqual({ table: 0, seated: true, floor: 0 })
-    expect(pickTable(0, new Set([0]))).toEqual({ table: 1, seated: true, floor: 0 })
+describe('pickRoom', () => {
+  const taken = (...keys: [number, number][]) => new Set(keys.map(([f, t]) => roomKey(f, t)))
+  test('the lowest free room of the own floor', () => {
+    expect(pickRoom(1, taken())).toEqual({ floor: 1, table: 0 })
+    expect(pickRoom(1, taken([1, 0]))).toEqual({ floor: 1, table: 1 })
+    expect(pickRoom(0, taken([0, 0]))).toEqual({ floor: 0, table: 1 })
   })
-  test('a repo floor has one table', () => {
-    expect(pickTable(1, new Set())).toEqual({ table: 0, seated: true, floor: 1 })
-    expect(pickTable(1, new Set([0]))).toEqual({ table: 0, seated: false, floor: 1 })
+  test('both rooms of a repo floor taken: a free room of the hall, the lowest one', () => {
+    expect(pickRoom(1, taken([1, 0], [1, 1]))).toEqual({ floor: 0, table: 0 })
+    expect(pickRoom(1, taken([1, 0], [1, 1], [0, 0]))).toEqual({ floor: 0, table: 1 })
   })
-  test('no free table: the meeting stands around table 0', () => expect(pickTable(0, new Set([0, 1]))).toEqual({ table: 0, seated: false, floor: 0 }))
+  test('everything taken, or the hall full for a hall session: none', () => {
+    expect(pickRoom(1, taken([1, 0], [1, 1], [0, 0], [0, 1]))).toBeNull()
+    expect(pickRoom(0, taken([0, 0], [0, 1]))).toBeNull()
+  })
+  test('a room of another floor never counts', () => {
+    expect(pickRoom(2, taken([1, 0], [1, 1]))).toEqual({ floor: 2, table: 0 })
+  })
+})
+
+describe('assignRooms', () => {
+  const w = (id: number, floor: number, arrivedAt: number) => ({ id, floor, arrivedAt })
+  test('a slot holds the room, its floor and the floor of the session', () => {
+    expect(assignRooms([w(1, 2, 5)], new Set()).get(1)).toEqual({ table: 0, floor: 2, home: 2 })
+  })
+  test('two meetings on a repo floor take its two rooms, a third goes down to the hall', () => {
+    const m = assignRooms([w(1, 1, 1), w(2, 1, 2), w(3, 1, 3)], new Set())
+    expect(m.get(1)).toEqual({ table: 0, floor: 1, home: 1 })
+    expect(m.get(2)).toEqual({ table: 1, floor: 1, home: 1 })
+    expect(m.get(3)).toEqual({ table: 0, floor: 0, home: 1 })
+  })
+  test('the waiting sessions are served in arrival order whatever the order of the list', () => {
+    const m = assignRooms([w(3, 0, 30), w(1, 0, 10), w(2, 0, 20)], new Set())
+    expect([...m.keys()].sort()).toEqual([1, 2])
+    expect(m.has(3)).toBe(false)
+  })
+  test('a tie in arrival is broken by the id', () => {
+    const m = assignRooms([w(9, 0, 5), w(4, 0, 5), w(7, 0, 5)], new Set())
+    expect([...m.keys()].sort((a, b) => a - b)).toEqual([4, 7])
+  })
+  test('rooms already held are never given away: a running meeting keeps its room', () => {
+    const m = assignRooms([w(5, 1, 1)], new Set([roomKey(1, 0)]))
+    expect(m.get(5)).toEqual({ table: 1, floor: 1, home: 1 })
+    expect(assignRooms([w(5, 1, 1)], new Set([roomKey(1, 0), roomKey(1, 1), roomKey(0, 0), roomKey(0, 1)])).size).toBe(0)
+  })
+  test('the first room to free goes to the one that waits the longest, on its floor or in the hall', () => {
+    const held = new Set([roomKey(1, 0), roomKey(1, 1), roomKey(0, 1), roomKey(2, 0), roomKey(2, 1)])
+    // the hall room 0 is free: the floor 1 session that came first takes it, the floor 2 one keeps waiting
+    const m = assignRooms([w(8, 2, 20), w(7, 1, 10)], held)
+    expect(m.get(7)).toEqual({ table: 0, floor: 0, home: 1 })
+    expect(m.has(8)).toBe(false)
+  })
 })
 
 describe('destOf', () => {
   test('the owner takes the head, the others the seats in order', () => {
-    const slot = { table: 0, seated: true, floor: 0 }
+    const slot = { table: 0 }
     expect(destOf(slot, 0)).toEqual({ spot: meetingSpot(0, 0), at: (SPOTS[meetingSpot(0, 0)] as (typeof SPOTS)[number]).at })
     expect(destOf(slot, 3).spot).toBe(meetingSpot(0, 3))
-    expect(destOf({ table: 1, seated: true, floor: 0 }, 5).spot).toBe(meetingSpot(1, 5))
-  })
-  test('more than six: the overflow stands around the table, on cells of its own', () => {
-    const slot = { table: 0, seated: true, floor: 0 }
-    const t = TABLES[0] as (typeof TABLES)[number]
-    const d = destOf(slot, MEETING_SEATS)
-    expect(d.spot).toBeNull()
-    expect(d.at).toEqual({ gx: t.gx + (STANDING[0] as (typeof STANDING)[number]).dx, gy: t.gy + (STANDING[0] as (typeof STANDING)[number]).dy })
-    expect(destOf(slot, MEETING_SEATS + 1).at).not.toEqual(d.at)
-  })
-  test('without a seated table everybody stands, the owner included', () => {
-    const slot = { table: 0, seated: false, floor: 0 }
-    expect(destOf(slot, 0).spot).toBeNull()
-    expect(destOf(slot, 1).at).not.toEqual(destOf(slot, 0).at)
+    expect(destOf({ table: 1 }, 5).spot).toBe(meetingSpot(1, 5))
   })
 })

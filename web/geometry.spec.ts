@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { fitScale, toGrid, toScreen } from './iso'
-import { CANVAS_H, CANVAS_W, DESKS, DOOR_CELL, ISLAND_RECTS, RUGS, rugColor, rugRepos, seatSpots, walkable, RD, RW, LIFT_POS, TABLES, tablesOn } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, DOOR_CELL, ISLAND_RECTS, RUGS, rugColor, rugRepos, seatSpots, walkable, RD, RW, LIFT_POS, TABLES } from './layout'
 import { bfs } from './path'
 import { ISLAND_SIZE, SEATS, islandOf } from '../shared/wire'
 
@@ -131,7 +131,7 @@ describe('lift and meeting tables', () => {
     expect(walkable(Math.floor(LIFT_POS.gx), Math.floor(LIFT_POS.gy))).toBe(true)
     expect(bfs(walkable, DOOR_CELL, { x: Math.floor(LIFT_POS.gx), y: Math.floor(LIFT_POS.gy) })).not.toBeNull()
   })
-  test('two tables of 2 by 1 cells, blocked, inside the room; floor 0 shows two, a repo floor one', () => {
+  test('two tables of 2 by 1 cells, blocked, inside the room', () => {
     expect(TABLES.length).toBe(2)
     for (const t of TABLES) {
       expect(walkable(t.gx, t.gy)).toBe(false)
@@ -139,6 +139,6 @@ describe('lift and meeting tables', () => {
       expect(t.gx + 2).toBeLessThan(RW)
       expect(t.gy + 1).toBeLessThan(RD)
     }
-    expect([tablesOn(0), tablesOn(1), tablesOn(5)]).toEqual([2, 1, 1])
+
   })
 })

@@ -595,7 +595,7 @@ describe('meetings', () => {
     settleAll(sc, m, 100_000)
     expect(sc.helpers.get('1:a1')!.spot).toBe(meetingSpot(0, 2))
   })
-  test('two meetings on floor 0 take two tables, a third stands around the first', () => {
+  test('two meetings in the hall take its two rooms, a third waits at its desk with its subagents beside it', () => {
     const sc = new Scene()
     const m = new Map([[1, mk(1, 0, { arrivedAt: 1 })], [2, mk(2, 4, { arrivedAt: 2 })], [3, mk(3, 8, { arrivedAt: 3 })]])
     sc.sync(m.values(), true)
@@ -603,16 +603,29 @@ describe('meetings', () => {
     expect(sc.actors.get(1)!.spot).toBe(meetingSpot(0, 0))
     expect(sc.actors.get(2)!.spot).toBe(meetingSpot(1, 0))
     expect(sc.actors.get(3)!.spot).toBeNull()
-    expect(sc.actors.get(3)!.place).toBe('meeting')
+    expect(sc.actors.get(3)!.place).toBe('desk')
+    expect(sc.actors.get(3)!.pos).toEqual(seatSpots(8).stand)
+    expect(sc.helpers.get('3:a0')!.place).toBe('desk')
+    expect(sc.helpers.get('3:a0')!.pos).toEqual(seatSpots(8).agents[0]!)
   })
-  test('a repo floor has one table: the second meeting stands', () => {
+  test('a repo floor has two rooms: the first meeting takes the first, the second meeting the second', () => {
     const sc = new Scene()
     sc.setView(1)
     const m = new Map([[1, mk(1, 0, { floor: 1, arrivedAt: 1 })], [2, mk(2, 4, { floor: 1, arrivedAt: 2 })]])
     sc.sync(m.values(), true)
     settleAll(sc, m)
     expect(sc.actors.get(1)!.spot).toBe(meetingSpot(0, 0))
-    expect(sc.actors.get(2)!.spot).toBeNull()
+    expect(sc.actors.get(2)!.spot).toBe(meetingSpot(1, 0))
+    expect([...sc.roomsInUse(1)]).toEqual([0, 1])
+    expect([...sc.roomsInUse(0)]).toEqual([])
+  })
+  test('a repo floor with one meeting draws one room only', () => {
+    const sc = new Scene()
+    sc.setView(1)
+    const m = new Map([[1, mk(1, 0, { floor: 1, arrivedAt: 1 })]])
+    sc.sync(m.values(), true)
+    settleAll(sc, m)
+    expect([...sc.roomsInUse(1)]).toEqual([0])
   })
   test('helpers are capped by the desk homes (3), so a lone meeting always seats everybody', () => {
     const sc = new Scene()
@@ -809,7 +822,7 @@ describe('meetings, lifecycle', () => {
     expect(sc.actors.get(1)!.spot).toBe(meetingSpot(0, 0))
     expect(sc.actors.get(2)!.spot).toBe(meetingSpot(1, 0))
   })
-  test('on a repo floor the next meeting stands when a stale avatar holds the only table', () => {
+  test('on a repo floor the next meeting takes the second room while a stale avatar holds the first', () => {
     const sc = new Scene()
     sc.setView(1)
     const m = new Map([[1, mk(1, 0, { floor: 1, arrivedAt: 1 })]])
@@ -820,7 +833,7 @@ describe('meetings, lifecycle', () => {
     m.set(2, mk(2, 4, { floor: 1, arrivedAt: 2 }))
     sc.sync(m.values(), true)
     run(sc, m, 20_000, 100)
-    expect(sc.actors.get(2)!.spot).toBeNull()
+    expect(sc.actors.get(2)!.spot).toBe(meetingSpot(1, 0))
     expect(sc.actors.get(2)!.place).toBe('meeting')
   })
   test('a walker leaving a meeting with no free spot of its next kind walks to its desk', () => {
@@ -850,12 +863,13 @@ describe('meetings, lifecycle', () => {
     run(sc, m, 12_000, 30)
     expect(sc.actors.get(1)!.place).not.toBe('meeting')
   })
-  test('a standing meeting takes a table when one frees on its floor', () => {
+  test('a waiting meeting takes a room when one frees on its floor', () => {
     const sc = new Scene()
     const m = new Map([[1, mk(1, 0, { arrivedAt: 1 })], [2, mk(2, 4, { arrivedAt: 2 })], [3, mk(3, 8, { arrivedAt: 3 })]])
     sc.sync(m.values(), true)
     run(sc, m, 0, 100)
     expect(sc.actors.get(3)!.spot).toBeNull()
+    expect(sc.actors.get(3)!.place).toBe('desk')
     m.set(1, mk(1, 0, { arrivedAt: 1, tool: 'Bash' }))
     run(sc, m, 10_000, 100)
     expect(sc.actors.get(3)!.spot).toBe(meetingSpot(0, 0))
@@ -902,6 +916,111 @@ describe('meetings, lifecycle', () => {
     sc.sync(m.values(), true)
     run(sc, m, 30_000, 100)
     expect(sc.actors.get(2)!.spot).toBe(meetingSpot(0, 0))
+  })
+})
+
+describe('meetings, the hall', () => {
+  const agents = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, type: 'Explore', desc: '', startedAt: i }))
+  const mk = (id: number, seat: number, over: object = {}) => sv(id, seat, { status: 'working', tool: 'Agent', floor: 1, repo: 'mono', agents: agents(2), ...over })
+  const run = (sc: Scene, m: Map<number, SessionView>, from: number, ticks: number) => { for (let i = 0; i < ticks; i++) { sc.tick(m, from + i * 100, from + i * 100); sc.step(100) } }
+  const three = () => new Map([[1, mk(1, 0, { arrivedAt: 1 })], [2, mk(2, 4, { arrivedAt: 2 })], [3, mk(3, 8, { arrivedAt: 3 })]])
+  test('both rooms of the floor taken: the group rides to a free hall room, with its subagents, and sits there', () => {
+    const sc = new Scene()
+    sc.setView(1)
+    const m = three()
+    sc.sync(m.values(), true)
+    run(sc, m, 0, 200)
+    const a = sc.actors.get(3)!
+    expect(a.floor).toBe(0)
+    expect(a.riding).toBeNull()
+    expect(a.place).toBe('meeting')
+    expect(a.spot).toBe(meetingSpot(0, 0))
+    expect(sc.helpers.get('3:a0')!.floor).toBe(0)
+    expect(sc.helpers.get('3:a0')!.spot).toBe(meetingSpot(0, 1))
+    expect(sc.helpers.get('3:a1')!.spot).toBe(meetingSpot(0, 2))
+    expect([...sc.roomsInUse(0)]).toEqual([0])
+  })
+  test('on screen the group walks to the lift first and is gone from its floor once it arrived', () => {
+    const sc = new Scene()
+    sc.setView(1)
+    const m = three()
+    sc.sync(m.values(), true)
+    sc.tick(m, 0, 0)
+    const a = sc.actors.get(3)!
+    expect(a.riding).toBe(0)
+    expect(a.target).toEqual(LIFT_POS)
+    expect(a.floor).toBe(1)
+    run(sc, m, 100, 100)
+    expect(a.floor).toBe(0)
+  })
+  test('the meeting over, the group rides back and everybody is at the desk of the session again', () => {
+    const sc = new Scene()
+    sc.setView(1)
+    const m = three()
+    sc.sync(m.values(), true)
+    run(sc, m, 0, 200)
+    m.set(3, mk(3, 8, { arrivedAt: 3, tool: 'Bash' }))
+    run(sc, m, 20_000, 300)
+    const a = sc.actors.get(3)!
+    expect(a.floor).toBe(1)
+    expect(a.riding).toBeNull()
+    expect(a.place).toBe('desk')
+    expect(a.pos).toEqual(seatSpots(8).stand)
+    const h = sc.helpers.get('3:a0')!
+    expect(h.floor).toBe(1)
+    expect(h.pos).toEqual(seatSpots(8).agents[0]!)
+    expect([...sc.roomsInUse(0)]).toEqual([])
+  })
+  test('a running meeting keeps its hall room when a room of its own floor frees', () => {
+    const sc = new Scene()
+    sc.setView(1)
+    const m = three()
+    sc.sync(m.values(), true)
+    run(sc, m, 0, 200)
+    m.set(1, mk(1, 0, { arrivedAt: 1, tool: 'Bash' }))
+    run(sc, m, 20_000, 200)
+    expect(sc.actors.get(3)!.floor).toBe(0)
+    expect(sc.actors.get(3)!.spot).toBe(meetingSpot(0, 0))
+  })
+  test('everything taken: the session waits at its desk with its subagents, and the longest waiting takes the first room that frees, in the hall or on its floor', () => {
+    const sc = new Scene()
+    sc.setView(1)
+    // floor 1 has two meetings, the hall has two (floor 2 sessions), floor 1 has two more waiting: 7 arrives before 6
+    const m = new Map<number, SessionView>([
+      [1, mk(1, 0, { arrivedAt: 1 })], [2, mk(2, 4, { arrivedAt: 2 })],
+      [3, mk(3, 0, { floor: 0, repo: '', arrivedAt: 3 })], [4, mk(4, 4, { floor: 0, repo: '', arrivedAt: 4 })],
+      [7, mk(7, 8, { arrivedAt: 5 })], [6, mk(6, 9, { arrivedAt: 6 })],
+    ])
+    sc.sync(m.values(), true)
+    run(sc, m, 0, 200)
+    expect(sc.actors.get(7)!.place).toBe('desk')
+    expect(sc.actors.get(6)!.place).toBe('desk')
+    expect(sc.helpers.get('7:a0')!.place).toBe('desk')
+    m.set(4, mk(4, 4, { floor: 0, repo: '', arrivedAt: 4, tool: 'Bash' })) // a hall room frees
+    run(sc, m, 20_000, 200)
+    expect(sc.actors.get(7)!.place).toBe('meeting')
+    expect(sc.actors.get(7)!.floor).toBe(0)
+    expect(sc.actors.get(6)!.place).toBe('desk')
+  })
+  test('a session with its own tool running and subagents beside it holds no meeting', () => {
+    const sc = new Scene()
+    const m = new Map([[1, sv(1, 0, { status: 'working', tool: 'Read', agents: agents(2) })]])
+    sc.sync(m.values(), true)
+    run(sc, m, 0, 100)
+    expect(sc.actors.get(1)!.place).not.toBe('meeting')
+    expect([...sc.roomsInUse(0)]).toEqual([])
+  })
+  test('a hall meeting is cut short when the session changes floor', () => {
+    const sc = new Scene()
+    sc.setView(1)
+    const m = three()
+    sc.sync(m.values(), true)
+    run(sc, m, 0, 200)
+    m.set(3, mk(3, 0, { arrivedAt: 3, floor: 2, repo: 'other' }))
+    sc.sync(m.values())
+    run(sc, m, 20_000, 300)
+    expect(sc.actors.get(3)!.floor).toBe(2)
+    expect([...sc.roomsInUse(0)]).toEqual([])
   })
 })
 

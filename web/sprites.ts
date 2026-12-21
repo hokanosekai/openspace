@@ -11,7 +11,7 @@ import { islandOf } from '../shared/wire'
 import { deskItem, deskItems, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
 import { drawEffect, type Effects } from './effects'
 import { glow, tint } from './light'
-import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ORIGIN, RD, RW, rugColor, rugRepos, seatSpots, tablesOn, TABLES, WALL, type GridPt } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ORIGIN, RD, RW, rugColor, rugRepos, seatSpots, TABLES, WALL, type GridPt } from './layout'
 import { meetingSpot, MEETING_SEATS, SPOTS } from './spots'
 import { facingOf } from './facing'
 import { lookOf, type Look } from './look'
@@ -284,13 +284,14 @@ function drawRugs(p: Painter, repos: (string | null)[]): void {
 
 // ---------- meeting rooms (they depend on the floor, so they are drawn each frame) ----------
 const TABLE_RUG = '#5c6b8a'
-function meetingRugs(p: Painter, floor: number): void {
-  for (let i = 0; i < tablesOn(floor); i++) {
+function meetingRugs(p: Painter, rooms: readonly boolean[]): void {
+  rooms.forEach((on, i) => {
+    if (!on) return
     const t = TABLES[i] as GridPt
     const poly: P[] = [at(t.gx - 1.2, t.gy - 1.2), at(t.gx + 3.2, t.gy - 1.2), at(t.gx + 3.2, t.gy + 2.2), at(t.gx - 1.2, t.gy + 2.2)]
     p.fillPoly(poly, TABLE_RUG)
     p.strokePoly(poly, shade(TABLE_RUG, 0.7))
-  }
+  })
 }
 
 function meetingTable(p: Painter, t: GridPt): void {
@@ -625,8 +626,11 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const here = [...sessions.values()].filter((s) => s.floor === floor)
   const repos = rugRepos(here)
   drawRugs(p, repos)
-  meetingRugs(p, floor)
-  const tables = tablesOn(floor)
+  // The hall shows both rooms; a repo floor the first, and the second only while a meeting is in it.
+  const inUse = scene.roomsInUse(floor)
+  const rooms = TABLES.map((_, r) => floor === 0 || r === 0 || inUse.has(r))
+  meetingRugs(p, rooms)
+  const tables = rooms.filter(Boolean).length
   let mask = masks.get(tables)
   if (!mask) masks.set(tables, (mask = buildMask(CANVAS_W, CANVAS_H, tables)))
   applyMask(p, mask)

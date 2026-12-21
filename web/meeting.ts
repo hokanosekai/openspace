@@ -1,7 +1,7 @@
-// Meeting rooms: when a session is in one, which table it takes, and where each participant goes. Pure.
+// Meeting rooms: when a session is in a meeting, which room it takes, and where each participant goes. Pure.
 import type { SessionView } from '../shared/wire'
-import { TABLES, tablesOn, type GridPt } from './layout'
-import { MEETING_SEATS, SPOTS, STANDING, meetingSpot } from './spots'
+import type { GridPt } from './layout'
+import { SPOTS, meetingSpot } from './spots'
 
 // The tools that only wait on subagents: Agent and Task for Claude Code, collaborationwait_agent for Codex.
 const WAIT_TOOLS = new Set(['Agent', 'Task', 'collaborationwait_agent'])
@@ -11,24 +11,45 @@ const WAIT_TOOLS = new Set(['Agent', 'Task', 'collaborationwait_agent'])
 export const inMeeting = (s: Pick<SessionView, 'status' | 'tool' | 'agents'>): boolean =>
   s.status !== 'stale' && s.agents.length > 0 && (s.tool === undefined || WAIT_TOOLS.has(s.tool))
 
-export type Slot = { table: number; seated: boolean; floor: number }
+export const ROOMS = 2 // the two meeting rooms of the front strip: the hall has both, a repo floor sets the second up when the first is taken
+export const roomKey = (floor: number, table: number): string => `${floor}:${table}`
 
-// A meeting takes a whole table: the lowest free one of its floor. None free: it stands around table 0.
-export function pickTable(floor: number, used: ReadonlySet<number>): Slot {
-  for (let t = 0; t < tablesOn(floor); t++) if (!used.has(t)) return { table: t, seated: true, floor }
-  return { table: 0, seated: false, floor }
+// The room a meeting holds: `floor` is the floor of the room, `home` the floor of the session (they differ for a trip to the hall). It keeps it until it ends.
+export type Slot = { table: number; floor: number; home: number }
+
+// The lowest free room of the session's own floor, else (on a repo floor) the lowest free room of the hall, else none.
+export function pickRoom(floor: number, taken: ReadonlySet<string>): { floor: number; table: number } | null {
+  const free = (f: number): number | null => {
+    for (let t = 0; t < ROOMS; t++) if (!taken.has(roomKey(f, t))) return t
+    return null
+  }
+  const own = free(floor)
+  if (own !== null) return { floor, table: own }
+  if (floor === 0) return null
+  const hall = free(0)
+  return hall === null ? null : { floor: 0, table: hall }
 }
 
-export type Dest = { spot: number | null; at: GridPt }
+export type Waiting = { id: number; floor: number; arrivedAt: number }
 
-// Participant k of a meeting (0 is the session at the head, then its subagents in start order): a seat while there is one, else a cell around the table.
-export function destOf(slot: Slot, k: number): Dest {
-  if (slot.seated && k < MEETING_SEATS) {
-    const i = meetingSpot(slot.table, k)
-    return { spot: i, at: { ...(SPOTS[i] as (typeof SPOTS)[number]).at } }
+// The waiting sessions are served in arrival order (the id breaks a tie), so the first room that frees goes to the one waiting the longest and the order survives a reload.
+// A session that finds no room is left out: it waits at its desk with its subagents beside it.
+export function assignRooms(waiting: readonly Waiting[], taken: ReadonlySet<string>): Map<number, Slot> {
+  const used = new Set(taken)
+  const out = new Map<number, Slot>()
+  for (const w of [...waiting].sort((a, b) => a.arrivedAt - b.arrivedAt || a.id - b.id)) {
+    const room = pickRoom(w.floor, used)
+    if (room === null) continue
+    used.add(roomKey(room.floor, room.table))
+    out.set(w.id, { table: room.table, floor: room.floor, home: w.floor })
   }
-  const j = (slot.seated ? k - MEETING_SEATS : k) % STANDING.length
-  const d = STANDING[j] as (typeof STANDING)[number]
-  const t = TABLES[slot.table] as GridPt
-  return { spot: null, at: { gx: t.gx + d.dx, gy: t.gy + d.dy } }
+  return out
+}
+
+export type Dest = { spot: number; at: GridPt }
+
+// Participant k of a meeting (0 is the session at the head, then its subagents in start order) takes seat k. A meeting has at most four participants, the room six seats.
+export function destOf(slot: Pick<Slot, 'table'>, k: number): Dest {
+  const i = meetingSpot(slot.table, k)
+  return { spot: i, at: { ...(SPOTS[i] as (typeof SPOTS)[number]).at } }
 }
