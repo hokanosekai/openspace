@@ -64,7 +64,7 @@ export class Scene {
   private meets = new Map<number, Slot>() // id -> the room its meeting holds
   private metOff = new Map<number, number>() // id -> since when its meeting condition is false
   private metRepo = new Map<number, string>() // id -> the repo of the session when its meeting got a room: a floor change within it is a renumber
-  private snap = false // an instant sync is pending its first tick: the meetings it finds running are joined directly
+  private snap = false // an instant sync is pending its first tick: the meetings and the idle places it finds are joined directly, with no walk and no ride
   private cfg: Config
   private planner = new Planner()
   private planFn: PlanFn
@@ -210,7 +210,9 @@ export class Scene {
     if (this.snap) {
       this.snap = false
       for (const w of [...this.actors.values(), ...this.helpers.values()]) {
-        if (w.place !== 'meeting' || w.leaving || w.riding !== null) continue
+        if (w.leaving || w.riding !== null) continue
+        const idle = 'idleAway' in w && ((w as Actor).idleAway || (w as Actor).nap !== null)
+        if (w.place !== 'meeting' && !idle) continue
         w.pos = { ...w.target }
         w.path = []
       }
@@ -595,7 +597,7 @@ export class Scene {
       const s = sessions.get(a.id)
       if (!s || s.seat === null || a.leaving) continue
       const want = this.floorWanted(s)
-      if ((a.riding ?? a.floor) !== want) this.changeFloor(a, want, seatSpots(s.seat).stand)
+      if ((a.riding ?? a.floor) !== want) this.changeFloor(a, want, seatSpots(s.seat).stand, this.snap && a.act !== null && want === a.act.floor)
     }
     for (const h of this.helpers.values()) {
       const s = sessions.get(h.id)

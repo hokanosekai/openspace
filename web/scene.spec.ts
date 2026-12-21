@@ -76,6 +76,13 @@ const worldWith = (opts: ConstructorParameters<typeof Scene>[0], ...list: Sessio
   sc.sync(m.values(), true)
   return { sc, m }
 }
+// A world that is not a load: the avatars come out of the lift and walk (a load, an instant sync, places them at once).
+const liveWith = (opts: ConstructorParameters<typeof Scene>[0], ...list: SessionView[]) => {
+  const m = new Map(list.map((s) => [s.id, s]))
+  const sc = new Scene(opts)
+  sc.sync(m.values())
+  return { sc, m }
+}
 const MIN = 60_000
 // Runs until the condition holds (and fails the test if it never does), in steps of 100 ms.
 const until = (sc: Scene, m: Map<number, SessionView>, cond: () => boolean, limit = 120_000): void => {
@@ -247,7 +254,7 @@ describe('going to a place and back', () => {
   const C = placeGroups('coffee', 0).map((g) => g[0]!)
   const out = (act: Outcome['act'], spot: number | null, floor = 0): Outcome => ({ act, floor, spot })
   test('the avatar walks to the place of the plan and stays there', () => {
-    const { sc, m } = worldWith({ plan: planOf({ 1: out('window', W[0]!) }) }, sv(1, 0))
+    const { sc, m } = liveWith({ plan: planOf({ 1: out('window', W[0]!) }) }, sv(1, 0))
     const a = sc.actors.get(1)!
     run(sc, m, 300)
     expect(a.place).toBe('look')
@@ -431,7 +438,7 @@ describe('partners and sitters', () => {
   const chat = (spot: number, partner: number): Outcome => ({ act: 'chat', floor: 0, spot, with: partner })
   const game = (spot: number, partner: number, floor = 0): Outcome => ({ act: 'game', floor, spot, with: partner, variant: 'pingpong' })
   test('a chat pair is a pair once both are at their cells', () => {
-    const { sc, m } = worldWith({ plan: planOf({ 1: chat(c0, 2), 2: chat(c1, 1) }) }, sv(1, 0), sv(2, 1))
+    const { sc, m } = liveWith({ plan: planOf({ 1: chat(c0, 2), 2: chat(c1, 1) }) }, sv(1, 0), sv(2, 1))
     const [a, b] = [sc.actors.get(1)!, sc.actors.get(2)!]
     run(sc, m, 300)
     expect(sc.partnerOf(a)).toBeNull()
@@ -441,7 +448,7 @@ describe('partners and sitters', () => {
   })
   test('a game starts only when both players are at the table', () => {
     // 1 is a hall session whose desk is near the table, 2 comes from floor 1 and steps out of the lift at the other end of the room
-    const { sc, m } = worldWith({ plan: planOf({ 1: game(p0, 2), 2: game(p1, 1) }) }, sv(1, 2), sv(2, 0, { floor: 1, repo: 'a' }))
+    const { sc, m } = liveWith({ plan: planOf({ 1: game(p0, 2), 2: game(p1, 1) }) }, sv(1, 2), sv(2, 0, { floor: 1, repo: 'a' }))
     sc.setView(0)
     const [a, b] = [sc.actors.get(1)!, sc.actors.get(2)!]
     let early = false
@@ -480,7 +487,7 @@ describe('partners and sitters', () => {
   test('the sitters of a sofa are the awake avatars seated there, by id', () => {
     const seats = placeGroups('sofa', 0).map((g) => g[0]!)
     const s = (spot: number): Outcome => ({ act: 'sofa', floor: 0, spot, variant: 'phone' })
-    const { sc, m } = worldWith({ plan: planOf({ 3: s(seats[0]!), 1: s(seats[1]!), 2: s(seats[2]!) }) }, sv(1, 0), sv(2, 1), sv(3, 2), sv(4, 3))
+    const { sc, m } = liveWith({ plan: planOf({ 3: s(seats[0]!), 1: s(seats[1]!), 2: s(seats[2]!) }) }, sv(1, 0), sv(2, 1), sv(3, 2), sv(4, 3))
     run(sc, m, 300)
     expect(sc.sitters(0)).toEqual([])
     run(sc, m, 40_000)
@@ -492,13 +499,7 @@ describe('partners and sitters', () => {
 describe('the book', () => {
   const seats = placeGroups('sofa', 0).map((g) => g[0]!)
   const shelves = placeGroups('shelf', 0).map((g) => g[0]!)
-  // not an instant sync (that is the load, which places the avatars at once): the avatars come out of the lift
-  const live = (plan: PlanFn, ...list: SessionView[]) => {
-    const m = new Map(list.map((v) => [v.id, v]))
-    const sc = new Scene({ plan })
-    sc.sync(m.values())
-    return { sc, m }
-  }
+  const live = (plan: PlanFn, ...list: SessionView[]) => liveWith({ plan }, ...list)
   const reader = (seat = 0): Outcome => ({ act: 'sofa', floor: 0, spot: seats[seat]!, variant: 'book', shelf: shelves[seat]! })
   test('the reader first takes a book at the shelf, then carries it to the sofa and reads there', () => {
     const { sc, m } = live(planOf({ 1: reader() }), sv(1, 0))
@@ -679,11 +680,81 @@ describe('naps', () => {
   })
 })
 
+describe('a load places every place at once', () => {
+  const seats = placeGroups('sofa', 0).map((g) => g[0]!)
+  const shelves = placeGroups('shelf', 0).map((g) => g[0]!)
+  const [c0, c1] = placeGroups('chat', 0)[0] as [number, number]
+  const [p0, p1] = placeGroups('pingpong', 0)[0] as [number, number]
+  const free = () => true
+  const settled = (a: Actor) => a.path.length === 0 && a.riding === null
+  test('a place of the idle life: no walk', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: { act: 'sofa', floor: 0, spot: seats[0]!, variant: 'phone' } }) }, sv(1, 0))
+    run(sc, m, 100)
+    const a = sc.actors.get(1)!
+    expect(a.spot).toBe(seats[0]!)
+    expect(settled(a)).toBe(true)
+    expect(a.pos).toEqual(SPOTS[seats[0]!]!.at)
+  })
+  test('a place on another floor: no ride either', () => {
+    const o: Outcome = { act: 'sofa', floor: 2, spot: placeGroups('sofa', 2)[0]![0]!, variant: 'phone' }
+    const { sc, m } = worldWith({ plan: planOf({ 1: o }) }, sv(1, 0, { floor: 1, repo: 'a' }), sv(2, 0, { floor: 2, repo: 'b' }))
+    run(sc, m, 100)
+    const a = sc.actors.get(1)!
+    expect(a.floor).toBe(2)
+    expect(settled(a)).toBe(true)
+    expect(a.spot).toBe(o.spot as number)
+  })
+  test('a reader is shown reading, book in hand, with no trip to the shelf', () => {
+    const o: Outcome = { act: 'sofa', floor: 0, spot: seats[0]!, variant: 'book', shelf: shelves[0]! }
+    const { sc, m } = worldWith({ plan: planOf({ 1: o }) }, sv(1, 0))
+    run(sc, m, 100)
+    const a = sc.actors.get(1)!
+    expect(a.book).toBe(true)
+    expect(a.spot).toBe(seats[0]!)
+    expect(settled(a)).toBe(true)
+  })
+  test('both players of a game are at the table, and both of a chat at their cells', () => {
+    const plan = planOf({
+      1: { act: 'game', floor: 0, spot: p0, with: 2, variant: 'pingpong' },
+      2: { act: 'game', floor: 0, spot: p1, with: 1, variant: 'pingpong' },
+      3: { act: 'chat', floor: 0, spot: c0, with: 4 },
+      4: { act: 'chat', floor: 0, spot: c1, with: 3 },
+    })
+    const { sc, m } = worldWith({ plan }, sv(1, 0), sv(2, 1), sv(3, 2), sv(4, 3))
+    run(sc, m, 100)
+    expect(sc.partnerOf(sc.actors.get(1)!)).toBe(sc.actors.get(2)!)
+    expect(sc.partnerOf(sc.actors.get(3)!)).toBe(sc.actors.get(4)!)
+  })
+  test('a sleeper is lying down at once', () => {
+    const id = [1, 2, 3, 4, 5, 6, 7, 8].find((i) => napOf(i, 0, free) !== null)!
+    const { sc, m } = world(sv(id, 0, { status: 'stale' }))
+    run(sc, m, 100)
+    const a = sc.actors.get(id)!
+    expect(a.nap).toBe('sofa')
+    expect(settled(a)).toBe(true)
+    expect(a.pos).toEqual(SPOTS[a.napSpots[0]!]!.at)
+  })
+  test('a session that is not at a place of the idle life is untouched: it sits at its desk', () => {
+    const { sc, m } = world(sv(1, 0))
+    run(sc, m, 100)
+    expect(sc.actors.get(1)!.pos).toEqual(seatSpots(0).stand)
+    expect(sc.actors.get(1)!.place).toBe('desk')
+  })
+  test('what comes after a load walks as usual', () => {
+    const k = first()
+    const { sc, m } = worldWith({ plan: bySlot((slot) => (slot === k + 1 ? { 1: { act: 'sofa', floor: 0, spot: seats[0]!, variant: 'phone' } } : {})) }, sv(1, 0))
+    run(sc, m, 100)
+    until(sc, m, () => sc.actors.get(1)!.act !== null)
+    run(sc, m, 300)
+    expect(sc.actors.get(1)!.path.length).toBeGreaterThan(0)
+  })
+})
+
 describe('the floor of an act', () => {
   const homeAt = (id: number, floor: number, repo: string, over: Partial<SessionView> = {}) => sv(id, 0, { floor, repo, ...over })
   const settleOn = (sc: Scene, m: Map<number, SessionView>) => run(sc, m, 6000)
   test('an act on another floor rides the lift there, and the session keeps its own floor', () => {
-    const { sc, m } = worldWith({ plan: planOf({ 1: visit(2) }) }, homeAt(1, 1, 'a'), homeAt(2, 2, 'b'))
+    const { sc, m } = liveWith({ plan: planOf({ 1: visit(2) }) }, homeAt(1, 1, 'a'), homeAt(2, 2, 'b'))
     sc.setView(1)
     const a = sc.actors.get(1)!
     run(sc, m, 100)
