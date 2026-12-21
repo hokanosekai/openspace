@@ -5,20 +5,34 @@ import { destOf, inMeeting, pickTable } from './meeting'
 import { MEETING_SEATS, SPOTS, STANDING, meetingSpot } from './spots'
 
 const ag = [{ id: 'a', type: 'Explore', desc: '', startedAt: 0 }]
-const s = (over: object = {}) => ({ status: 'working' as const, tool: 'Agent', agents: ag, ...over })
+const s = (over: object = {}) => ({ status: 'idle' as const, tool: undefined as string | undefined, agents: ag, ...over })
 
 describe('inMeeting', () => {
-  test('the main thread runs Agent (or Task) and at least one subagent is live', () => {
+  test('Claude Code: the turn ended and a background subagent still runs', () => {
     expect(inMeeting(s())).toBe(true)
-    expect(inMeeting(s({ tool: 'Task' }))).toBe(true)
   })
-  test('no subagent, another tool, or a stale session: not a meeting (a background subagent never starts one)', () => {
+  test('the main thread waits on Agent or Task with a live subagent', () => {
+    expect(inMeeting(s({ status: 'working', tool: 'Agent' }))).toBe(true)
+    expect(inMeeting(s({ status: 'working', tool: 'Task' }))).toBe(true)
+  })
+  test('Codex: a session in collaborationwait_agent with a live subagent', () => {
+    expect(inMeeting(s({ status: 'working', tool: 'collaborationwait_agent' }))).toBe(true)
+  })
+  test('Antigravity: the root stopped and its child conversation still runs, which looks like Claude Code idle with an agent', () => {
+    expect(inMeeting(s({ status: 'idle', tool: undefined }))).toBe(true)
+  })
+  test('a tool of its own, with subagents running, is no meeting', () => {
+    for (const tool of ['Read', 'Bash', 'Edit', 'SendMessage', 'mcp__x__y']) expect(inMeeting(s({ status: 'working', tool }))).toBe(false)
+  })
+  test('no subagent, or a stale session: not a meeting', () => {
     expect(inMeeting(s({ agents: [] }))).toBe(false)
-    expect(inMeeting(s({ tool: 'Read' }))).toBe(false)
-    expect(inMeeting(s({ tool: undefined }))).toBe(false)
     expect(inMeeting(s({ status: 'stale' }))).toBe(false)
+    expect(inMeeting(s({ status: 'stale', tool: 'Agent' }))).toBe(false)
   })
-  test('a permission asked during the meeting keeps it', () => expect(inMeeting(s({ status: 'waiting_perm' }))).toBe(true))
+  test('a permission asked during the meeting keeps it', () => {
+    expect(inMeeting(s({ status: 'waiting_perm', tool: 'Agent' }))).toBe(true)
+    expect(inMeeting(s({ status: 'waiting_perm' }))).toBe(true)
+  })
 })
 
 describe('pickTable', () => {

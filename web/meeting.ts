@@ -3,11 +3,13 @@ import type { SessionView } from '../shared/wire'
 import { TABLES, tablesOn, type GridPt } from './layout'
 import { MEETING_SEATS, SPOTS, STANDING, meetingSpot } from './spots'
 
-const MEETING_TOOLS = new Set(['Agent', 'Task'])
+// The tools that only wait on subagents: Agent and Task for Claude Code, collaborationwait_agent for Codex.
+const WAIT_TOOLS = new Set(['Agent', 'Task', 'collaborationwait_agent'])
 
-// The main thread waits on Agent (or the older Task) and at least one subagent is live. A background subagent never starts one: the session is not running Agent then.
+// A session is in a meeting when it has a live subagent and does nothing else of its own: no tool of its own is running (it ended its turn and waits),
+// or its only running tool is a wait on subagents. Its own tool, with subagents running, sends it back to its desk with them beside it.
 export const inMeeting = (s: Pick<SessionView, 'status' | 'tool' | 'agents'>): boolean =>
-  s.status !== 'stale' && s.tool !== undefined && MEETING_TOOLS.has(s.tool) && s.agents.length > 0
+  s.status !== 'stale' && s.agents.length > 0 && (s.tool === undefined || WAIT_TOOLS.has(s.tool))
 
 export type Slot = { table: number; seated: boolean; floor: number }
 

@@ -137,7 +137,7 @@ describe('moves by tool', () => {
 describe('subagent walkers', () => {
   const agent = (id: string, tool?: string) => ({ id, type: 'Explore', desc: 'd', startedAt: 0, ...(tool ? { tool } : {}) })
   test('a subagent stands at its home, goes to the window on its own tool, the owner stays', () => {
-    const { sc, m } = world(working(1, 0, undefined, { agents: [agent('a1', 'WebFetch')] }))
+    const { sc, m } = world(working(1, 0, 'Bash', { agents: [agent('a1', 'WebFetch')] }))
     const h = sc.helpers.get('1:a1')!
     expect(h.pos).toEqual(seatSpots(0).agents[0]!)
     run(sc, m, 3000)
@@ -145,12 +145,12 @@ describe('subagent walkers', () => {
     expect(sc.actors.get(1)!.place).toBe('desk')
     run(sc, m, 8000)
     expect(there(h)).toBe(true)
-    m.set(1, working(1, 0, undefined, { agents: [agent('a1')] }))
+    m.set(1, working(1, 0, 'Bash', { agents: [agent('a1')] }))
     run(sc, m, 5500)
     expect(h.place).toBe('desk')
   })
   test('a subagent that ends frees its spot and disappears', () => {
-    const { sc, m } = world(working(1, 0, undefined, { agents: [agent('a1', 'Read')] }))
+    const { sc, m } = world(working(1, 0, 'Bash', { agents: [agent('a1', 'Read')] }))
     run(sc, m, 3000)
     expect(sc.helpers.get('1:a1')!.place).toBe('read')
     m.set(1, working(1, 0))
@@ -163,7 +163,7 @@ describe('subagent walkers', () => {
     expect([2, 3, 4].map((p) => sc.actors.get(p)!.place)).toEqual(['read', 'read', 'read'])
   })
   test('no subagent is drawn while its owner is still walking in', () => {
-    const m = new Map([[1, working(1, 0, undefined, { agents: [agent('a1')] })]])
+    const m = new Map([[1, working(1, 0, 'Bash', { agents: [agent('a1')] })]])
     const sc = new Scene()
     sc.sync(m.values())
     expect(sc.helpers.size).toBe(0)
@@ -171,7 +171,7 @@ describe('subagent walkers', () => {
     expect(sc.helpers.size).toBe(1)
   })
   test('a second subagent takes the second home spot', () => {
-    const { sc } = world(working(1, 0, undefined, { agents: [agent('a1'), agent('a2')] }))
+    const { sc } = world(working(1, 0, 'Bash', { agents: [agent('a1'), agent('a2')] }))
     expect(sc.helpers.get('1:a2')!.home).toEqual(seatSpots(0).agents[1]!)
   })
 })
@@ -280,7 +280,7 @@ describe('review fixes', () => {
     expect(sc.actors.get(1)!.hyst.settled).toBe('desk')
   })
   test('subagents of a leaving owner walk out to the door with it', () => {
-    const { sc, m } = world(working(1, 0, undefined, { agents: [agent('a1')] }))
+    const { sc, m } = world(working(1, 0, 'Bash', { agents: [agent('a1')] }))
     sc.sync([])
     expect(sc.helpers.size).toBe(1)
     const h = sc.helpers.get('1:a1')!
@@ -291,13 +291,16 @@ describe('review fixes', () => {
     expect(sc.helpers.size).toBe(0)
     expect(sc.actors.size).toBe(0)
   })
-  test('a subagent tool counts only while the owner is working', () => {
+  test('a subagent tool counts only while the owner works on its own: an owner that waits for its subagents holds a meeting instead', () => {
     const { sc, m } = world(sv(1, 0, { status: 'idle', agents: [agent('a1', 'Read')] }))
     run(sc, m, 4000)
-    expect(sc.helpers.get('1:a1')!.place).toBe('desk')
+    expect(sc.helpers.get('1:a1')!.place).toBe('meeting')
     m.set(1, sv(1, 0, { status: 'waiting_perm', agents: [agent('a1', 'Read')] }))
     run(sc, m, 4000)
-    expect(sc.helpers.get('1:a1')!.place).toBe('desk')
+    expect(sc.helpers.get('1:a1')!.place).toBe('meeting')
+    m.set(1, sv(1, 0, { status: 'working', tool: 'Bash', agents: [agent('a1', 'Read')] }))
+    run(sc, m, 10_000)
+    expect(sc.helpers.get('1:a1')!.place).toBe('read')
   })
   test('a permission wait resets the hold: the actor must hold the kind again', () => {
     const { sc, m } = world(working(1, 0, 'Read'))
@@ -575,11 +578,12 @@ describe('meetings', () => {
     const m = new Map([[1, mk(1, 0)]])
     sc.sync(m.values(), true)
     settleAll(sc, m)
-    m.set(1, mk(1, 0, { tool: undefined, status: 'idle' }))
+    m.set(1, mk(1, 0, { tool: 'Bash' }))
     settleAll(sc, m, 100_000)
     expect(sc.actors.get(1)!.place).toBe('desk')
     expect(sc.actors.get(1)!.pos).toEqual(seatSpots(0).stand)
     expect(sc.helpers.get('1:a0')!.place).toBe('desk')
+    expect(sc.helpers.get('1:a0')!.pos).toEqual(seatSpots(0).agents[0]!)
   })
   test('a subagent that starts during the meeting walks straight to the table', () => {
     const sc = new Scene()
@@ -852,7 +856,7 @@ describe('meetings, lifecycle', () => {
     sc.sync(m.values(), true)
     run(sc, m, 0, 100)
     expect(sc.actors.get(3)!.spot).toBeNull()
-    m.set(1, mk(1, 0, { arrivedAt: 1, tool: undefined, status: 'idle' }))
+    m.set(1, mk(1, 0, { arrivedAt: 1, tool: 'Bash' }))
     run(sc, m, 10_000, 100)
     expect(sc.actors.get(3)!.spot).toBe(meetingSpot(0, 0))
   })
