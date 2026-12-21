@@ -44,6 +44,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       # No typecheck here: the mod API types (.claude-plugin/types) are laid down by Claude Code when it loads the mod. Run bunx tsc --noEmit -p . locally.
       - name: Unit tests
-        run: bun test daemon shared web
+        run: bun test daemon shared web adapters
       - name: Page build
         run: bun build web/main.ts --outdir dist-ci --target browser --minify
