@@ -24,14 +24,14 @@ Revision 2: rewritten after a review (REQUEST_CHANGES) and the hook spike
 |---|---|---|---|
 | Hook form | mods API (TS) | `hooks/hooks.json` in a plugin, command, JSON on stdin | `hooks.json` at plugin root, command, JSON on stdin, must print `{}` |
 | Session id | pid + `sid` | `session_id` | `conversationId`; `rootConversationId` for the tree |
-| Process | the Claude Code pid | hook's parent is `codex` | hook's parent is `language_server`, one for all conversations |
-| Session start / end | yes / yes | `SessionStart` / `SessionEnd` | `SessionStart` / none |
+| Process | the Claude Code pid | hook's parent is a `codex app-server`, shared by all sessions and possibly outliving them | hook's parent is `language_server`, one for all conversations |
+| Session start / end | yes / yes | `SessionStart` (`source` `startup` or `resume`, same `session_id` on resume) / `SessionEnd` on every exit | `SessionStart` / none |
 | Turn | yes | `UserPromptSubmit` to `Stop` (`turn_id`); a failed model request ends with `PostModelRequest status: "failed"` and no `Stop` | `PreInvocation invocationNum: 0` to `Stop` |
 | Tools | yes | `PreToolUse`/`PostToolUse`, `tool_use_id` on both | `PreToolUse`/`PostToolUse`, `toolCall.id` on both |
-| Permission ask | ask and outcome | `PermissionRequest` (shape not observed) | none |
+| Permission ask | ask and outcome | `PermissionRequest` after `PreToolUse`, with `turn_id` and `tool_name`, no `tool_use_id`; `PostToolUse` once approved | none |
 | Subagents | yes | same session, `SubagentStart`/`SubagentStop` with `agent_id`; subagent tool events carry `agent_id` | child conversation with its own hooks, `rootConversationId` = parent |
 | Model | yes | `model` | `modelName` (real name) |
-| Cwd | yes | `cwd` on every event | `cwd` on every event; a scratch dir under `antigravity/brain/` when no workspace is open; `workspacePaths` |
+| Cwd | yes | `cwd` on every event | `cwd` on every event, equal to `workspacePaths[0]` when a workspace is open, a scratch dir under `antigravity/brain/` otherwise |
 | Latency in the hook | n/a | 0.7 to 7 ms | about 1 ms, 20 ms cold start |
 | Trust | none | trusted once by the user in `/hooks` | none |
 
@@ -41,8 +41,9 @@ Revision 2: rewritten after a review (REQUEST_CHANGES) and the hook spike
   Missing means `claude-code`, so an older mod keeps working. An unknown value rejects the
   event.
 - `pid` stays required for every agent: the real process id the hook can see. Claude
-  Code sends its own; the adapters send `process.ppid` (Codex pid, Antigravity
-  `language_server` pid). The wrapper must `exec` Bun so the parent stays the tool.
+  Code sends its own; the adapters send `process.ppid`, the tool's host process
+  (`codex app-server`, `language_server`), shared by all sessions of that tool. The
+  wrapper must `exec` Bun so the parent stays the host.
 - `sid` carries the tool's session id for Codex (`session_id`) and Antigravity
   (`rootConversationId`). Its existing 64-character limit applies; UUIDs fit.
 - `epoch` and `seq` stay required. The adapters send `0` and `0`; the daemon ignores
@@ -81,8 +82,10 @@ Revision 2: rewritten after a review (REQUEST_CHANGES) and the hook spike
 ### Liveness (`daemon/sweep.ts`)
 
 - Claude Code: unchanged.
-- Every session: a dead pid leaves at once. A dead `language_server` removes every
-  Antigravity session; a dead `codex` removes its session.
+- Every session: a dead pid leaves at once. For Codex and Antigravity the pid is the
+  host, so its death removes every session of that host. Exiting one session leaves the
+  host alive: Codex sessions leave on `SessionEnd` (`bye`), Antigravity ones on the quiet
+  timeouts below.
 - Codex and Antigravity have no heartbeat, so silence means nothing while the agent waits
   for the user. They turn `stale` after `QUIET_STALE_MS = 15 min` without any event and
   leave `QUIET_GONE_MS = 30 min` after that.
@@ -161,7 +164,7 @@ Root means `conversationId == rootConversationId`; `sid` is always `rootConversa
 | `PreInvocation`, `invocationNum == 0` | `turn` start | nothing |
 | `PreToolUse` | `tool` start (`id = toolCall.id`, `tool = toolCall.name`) | same, with `agentId = conversationId` |
 | `PostToolUse` | `tool` end (`ok: false` when `error` is non-empty, value never read) | same, with `agentId` |
-| `Stop` | `turn` end, unless `continuationActive` is non-empty | `agent` end |
+| `Stop` | `turn` end, unless `continuationActive` is `true` | `agent` end |
 
 `PostInvocation` is not registered. The parent's `Stop` can come before its child ends:
 the child stays shown as an agent of the idle session until its own `Stop`.
@@ -214,13 +217,9 @@ The Codex marketplace sits in its own directory so Codex never sees the root
 
 ## 8. Still open
 
-Not seen in the spike; the design does not depend on them:
-
-1. Codex `PermissionRequest` payload: if it carries `tool_use_id`, the perm id uses it
-   instead of `turn_id + ':' + tool_name`.
-2. Codex resume: whether `SessionStart` fires with the old `session_id`. Either way the
-   session body on every call places it.
-3. Antigravity `workspacePaths` with a workspace open.
+Not seen in the spike; the design does not depend on it: whether a denied Codex
+permission fires `PostToolUse`. If not, the ask stays until the turn ends, which clears
+it.
 
 ## 9. Tests
 
@@ -230,7 +229,7 @@ Not seen in the spike; the design does not depend on them:
 - Wire: `agent` parsing, default and rejection of unknown values.
 - Daemon: same `sid` under two agents gives two sessions; Claude Code pid equal to an
   allocated id cannot happen (ids start above `PID_MAX`); no seq dedup for others;
-  quiet stale and gone; dead `language_server` removes all Antigravity sessions; `bye`
+  quiet stale and gone; a dead host pid removes all its sessions, a live one keeps them; `bye`
   for an unknown key creates nothing; turn end clears perms; a session placed from a
   non-start event.
 - Page: id-based identity (selection survives updates), the mark per agent.
