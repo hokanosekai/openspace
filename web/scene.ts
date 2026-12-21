@@ -12,15 +12,16 @@ import { SPOTS, type Place, type Spot } from './spots'
 
 export const SPEED = 2.5 // cells per second
 export const FLIGHT_MS = 1500
+export const RUN = 2 // the walk back to the desk of a session that works again goes this much faster
 export const MEETING_GRACE_MS = 2000 // a meeting ends once its condition has been false this long (a parallel tool call must not break it)
 
 export type Walker = { pos: GridPt; path: GridPt[]; target: GridPt; home: GridPt; place: Place; spot: number | null; hyst: Hysteresis; floor: number; riding: number | null; repo: string }
 // key and family feed the look (see look.ts); they are kept here so an avatar that is walking out after its session is gone keeps its look.
 // The idle life: base is the floor of the session (home), whatever floor the avatar is on; act is what the plan gave it for this slot (null: its desk) and actRepo the repo of the floor of that act (null for the hall),
-// which is how a renumber of that floor is followed; run is the walk back at twice the speed; book a book in hand; nap where a stale avatar sleeps; startle and dwell hold it still until that time (a start on waking, a book being taken).
+// which is how a renumber of that floor is followed; idleAway tells it left its desk for the idle life and is not back yet; run is the walk back at twice the speed; book a book in hand; nap where a stale avatar sleeps; startle and dwell hold it still until that time (a start on waking, a book being taken).
 export type Actor = Walker & {
   id: number; leaving: boolean; key: string; keyPinned: boolean; family: Family
-  base: number; act: Outcome | null; actRepo: string | null; run: boolean; book: boolean; nap: 'desk' | 'sofa' | null; napSpots: number[]; startle: number; dwell: number
+  base: number; act: Outcome | null; actRepo: string | null; idleAway: boolean; run: boolean; book: boolean; nap: 'desk' | 'sofa' | null; napSpots: number[]; startle: number; dwell: number
 }
 export type Helper = Walker & { id: number; agentId: string; type: string; leaving: boolean; family: Family }
 export type PlaneFlight = { from: GridPt; to: GridPt; t0: number; fromFloor: number; toFloor: number }
@@ -106,7 +107,7 @@ export class Scene {
         this.actors.set(s.id, {
           id: s.id, key: lookKey(s), keyPinned: s.sid !== '', family: modelFamily(s.model), pos: inst ? { ...spot } : { ...LIFT_POS }, path: inst ? [] : route(LIFT_POS, spot), target: spot, home: spot,
           place: 'desk', spot: null, hyst: new Hysteresis(), leaving: false, floor: s.floor, riding: null, repo: s.repo,
-          base: s.floor, act: null, actRepo: null, run: false, book: false, nap: null, napSpots: [], startle: 0, dwell: 0,
+          base: s.floor, act: null, actRepo: null, idleAway: false, run: false, book: false, nap: null, napSpots: [], startle: 0, dwell: 0,
         })
       } else if (a.riding !== null) {
         a.home = spot // a rider keeps walking to the lift; arrive uses the new home
@@ -132,6 +133,7 @@ export class Scene {
         a.act = null
         a.book = false
         a.run = false
+        a.idleAway = false
         a.nap = null
         a.target = LIFT_POS
         a.path = route(a.pos, LIFT_POS)
@@ -156,8 +158,15 @@ export class Scene {
       }
       const slot = this.meets.get(a.id)
       if (slot) {
+        a.run = false
         this.meetGo(a, slot, 0)
         continue
+      }
+      if (a.idleAway && a.act === null && !a.book && this.seated(a, s)) a.idleAway = false
+      if (a.run) {
+        // the working poses apply only once it sits at its desk
+        if (!this.seated(a, s)) continue
+        a.run = false
       }
       if (s.status === 'waiting_perm' || (s.status === 'working' && asking(s.tool))) {
         a.hyst = new Hysteresis()
@@ -200,7 +209,7 @@ export class Scene {
   step(dtMs: number): void {
     const d = (SPEED * dtMs) / 1000
     for (const a of [...this.actors.values()]) {
-      this.advance(a, d)
+      this.advance(a, a.run ? d * RUN : d)
       if (a.riding !== null && a.path.length === 0) this.arrive(a, a.riding)
       if (a.leaving && a.path.length === 0) this.actors.delete(a.id)
     }
@@ -408,6 +417,7 @@ export class Scene {
     for (const a of this.actors.values()) {
       const o = plan.get(a.id)
       a.act = o && o.act !== 'desk' ? o : null
+      if (a.act !== null && a.act.act !== 'stretch') a.idleAway = true
       a.actRepo = a.act && a.act.floor !== 0 ? (repos.get(a.act.floor) ?? null) : null
       // a place of the idle life that is not the one of the new slot is let go now, so two avatars that swap places do not wait for each other
       if (a.spot !== null && SPOTS[a.spot]?.idle !== undefined && a.act?.spot !== a.spot) this.release(a)
@@ -415,15 +425,34 @@ export class Scene {
   }
 
   // An act holds while its session is idle and not in a meeting: anything else ends it (a meeting frees the place at once).
+  // A session that works, waits on a permission or asks the user while its avatar is away from its desk calls it back: it runs.
   private settleActs(sessions: ReadonlyMap<number, SessionView>): void {
     for (const a of this.actors.values()) {
-      if (!a.act) continue
       const s = sessions.get(a.id)
-      if (!s || a.leaving || s.status !== 'idle' || this.meets.has(a.id) || inMeeting(s)) {
+      if (a.act && (!s || a.leaving || s.status !== 'idle' || this.meets.has(a.id) || inMeeting(s))) {
         a.act = null
         a.actRepo = null
       }
+      if (s && !a.leaving && a.idleAway && !a.run && (s.status === 'working' || s.status === 'waiting_perm') && !this.meets.has(a.id)) this.hurry(a)
     }
+  }
+
+  // Back to the desk, running: whatever it held, a book or a place, is let go at once. From another floor the lift ride is the floor reconciliation's.
+  private hurry(a: Actor): void {
+    a.run = true
+    a.idleAway = false
+    a.book = false
+    a.dwell = 0
+    a.hyst = new Hysteresis()
+    this.release(a)
+    a.place = 'desk'
+    a.target = a.home
+    a.path = route(a.pos, a.home)
+  }
+
+  // Sitting at its desk, on the floor of its session: not walking, not on the lift.
+  private seated(a: Actor, s: Pick<SessionView, 'floor'>): boolean {
+    return a.floor === s.floor && a.riding === null && a.path.length === 0 && same(a.pos, a.home)
   }
 
   // The floors of the sessions changed: the floor of an act is renumbered with its repo, and an act whose floor is gone is dropped and its avatar sent back to the lift of its own floor.

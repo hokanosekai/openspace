@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Outcome, Plan, PlanIn } from './idle'
 import { LIFT_POS, seatSpots } from './layout'
-import { FLIGHT_MS, route, Scene, type Actor, type Helper } from './scene'
+import { FLIGHT_MS, route, RUN, Scene, SPEED, type Actor, type Helper } from './scene'
 import { SPOTS, meetingSpot, placeGroups } from './spots'
 import type { SessionView } from '../shared/wire'
 
@@ -326,6 +326,95 @@ describe('going to a place and back', () => {
     run(sc, m, 20_000)
     expect(a.floor).toBe(1)
     expect(a.place).toBe('desk')
+  })
+})
+
+describe('running back', () => {
+  const far = (floor = 0): Outcome => ({ act: 'sofa', floor, spot: SOFA(floor), variant: 'magazine' })
+  const awayAt = (over: Partial<SessionView> = {}) => {
+    const w = worldWith({ plan: planOf({ 1: far() }) }, sv(1, 0, over))
+    run(w.sc, w.m, 30_000)
+    expect(there(w.sc.actors.get(1)!)).toBe(true)
+    return w
+  }
+  test('a session that works again calls its avatar back: it runs at twice the speed', () => {
+    const { sc, m } = awayAt()
+    const a = sc.actors.get(1)!
+    expect(a.run).toBe(false)
+    m.set(1, working(1, 0))
+    sc.tick(m, (now += 100), now)
+    expect(a.run).toBe(true)
+    expect(a.place).toBe('desk')
+    const from = { ...a.pos }
+    sc.step(100)
+    expect(Math.hypot(a.pos.gx - from.gx, a.pos.gy - from.gy)).toBeCloseTo((SPEED * RUN * 100) / 1000, 5)
+  })
+  test('a walk that is not a run goes at the normal speed', () => {
+    const k = first()
+    const { sc, m } = worldWith({ plan: bySlot((slot) => (slot === k ? { 1: far() } : {})) }, sv(1, 0))
+    run(sc, m, 30_000)
+    const a = sc.actors.get(1)!
+    while (a.act !== null) run(sc, m, 100) // up to the start of the next slot
+    const from = { ...a.pos }
+    run(sc, m, 100)
+    expect(a.run).toBe(false)
+    expect(Math.hypot(a.pos.gx - from.gx, a.pos.gy - from.gy)).toBeCloseTo((SPEED * 100) / 1000, 5)
+  })
+  test('it keeps running until it sits, and the working poses wait for that: no trip to the shelf on the way', () => {
+    const { sc, m } = awayAt()
+    const a = sc.actors.get(1)!
+    m.set(1, working(1, 0, 'Read'))
+    for (let i = 0; i < 10; i++) {
+      run(sc, m, 100)
+      if (a.run) expect(a.place).toBe('desk')
+    }
+    expect(a.run).toBe(true)
+    while (a.run) run(sc, m, 100)
+    expect(a.pos).toEqual(seatSpots(0).stand)
+    run(sc, m, 5_000)
+    expect(a.place).toBe('read') // seated, the work goes on as usual
+  })
+  test('a permission wait and a question to the user call it back too', () => {
+    for (const over of [{ status: 'waiting_perm' }, { status: 'working', tool: 'AskUserQuestion' }] as const) {
+      const { sc, m } = awayAt()
+      m.set(1, sv(1, 0, over))
+      run(sc, m, 100)
+      expect(sc.actors.get(1)!.run).toBe(true)
+    }
+  })
+  test('from another floor: it runs to the lift, rides, and runs to its desk', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: far(2) }) }, sv(1, 0, { floor: 1, repo: 'a' }), sv(2, 0, { floor: 2, repo: 'b' }))
+    sc.setView(2)
+    run(sc, m, 30_000)
+    const a = sc.actors.get(1)!
+    expect(a.floor).toBe(2)
+    m.set(1, sv(1, 0, { floor: 1, repo: 'a', status: 'working' }))
+    sc.tick(m, (now += 100), now)
+    expect(a.run).toBe(true)
+    expect(a.riding).toBe(1)
+    run(sc, m, 30_000)
+    expect(a.floor).toBe(1)
+    expect(a.run).toBe(false)
+    expect(a.pos).toEqual(seatSpots(0).stand)
+  })
+  test('a session at its desk that starts to work does not run, and neither does one at the shelf for its work', () => {
+    const { sc, m } = world(sv(1, 0), sv(2, 1))
+    run(sc, m, 1000)
+    m.set(1, working(1, 0, 'Bash'))
+    m.set(2, working(2, 1, 'Read'))
+    run(sc, m, 10_000)
+    expect(sc.actors.get(1)!.run).toBe(false)
+    expect(sc.actors.get(2)!.run).toBe(false)
+    expect(sc.actors.get(2)!.place).toBe('read')
+  })
+  test('a meeting that ends while the session works is a normal walk back, not a run', () => {
+    const ag = [{ id: 'a', type: 'Explore', desc: '', startedAt: 0 }]
+    const { sc, m } = world(sv(1, 0, { floor: 1, repo: 'x', status: 'working', tool: 'Agent', agents: ag }))
+    run(sc, m, 10_000)
+    expect(sc.actors.get(1)!.place).toBe('meeting')
+    m.set(1, sv(1, 0, { floor: 1, repo: 'x', status: 'working', tool: 'Bash', agents: ag }))
+    run(sc, m, 4_000)
+    expect(sc.actors.get(1)!.run).toBe(false)
   })
 })
 
