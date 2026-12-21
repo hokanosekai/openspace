@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { mapAntigravity } from './antigravity'
@@ -11,6 +11,13 @@ const json = (p: string): any => JSON.parse(readFileSync(join(root, p), 'utf8'))
 const CODEX_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PostModelRequest', 'Stop', 'PreToolUse', 'PostToolUse', 'PermissionRequest', 'SubagentStart', 'SubagentStop', 'SessionEnd']
 const ANTIGRAVITY_EVENTS = ['SessionStart', 'PreInvocation', 'PreToolUse', 'PostToolUse', 'Stop']
 const ANTIGRAVITY_TOOL_EVENTS = ['PreToolUse', 'PostToolUse']
+
+describe('agents folder', () => {
+  test('no markdown file under agents/, Claude Code would load it as a subagent definition', () => {
+    const files = readdirSync(join(root, 'agents'), { recursive: true }).map(String)
+    expect(files.filter((f) => f.endsWith('.md'))).toEqual([])
+  })
+})
 
 describe('Codex plugin', () => {
   test('the marketplace lists the plugin by a local path that holds its manifest', () => {
