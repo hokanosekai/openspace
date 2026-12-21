@@ -220,6 +220,7 @@ describe('lounge and hall furniture', () => {
   })
   test('every piece keeps a free cell from every other piece, from the room walls, the desks, the wall decor and the spots', () => {
     const games = [HALL.pingpong, HALL.football]
+    const spotCells = new Set(SPOTS.map((s) => `${Math.floor(s.at.gx)},${Math.floor(s.at.gy)}`))
     const pieces = all.map((b) => ({ b, cs: cells(b) }))
     const deskCells = (n: number) => DESKS.slice(0, n).flatMap((d) => [{ x: d.gx, y: d.gy }, { x: d.gx + 1, y: d.gy }])
     const fixed = [
@@ -232,7 +233,8 @@ describe('lounge and hall furniture', () => {
     pieces.forEach((p, i) => {
       if (p.b === HALL.counter) return // the reception counter hugs the left wall between the whiteboard spots and the corner plant, as before
       // the games are hall-only, and the hall has no fourth island: they stand where its desks would be
-      const others = [...fixed, ...deskCells(games.includes(p.b) ? HALL_SEATS : SEATS)]
+      // the arcade cabinet stands against a wall between two working spots: it only keeps clear of the other pieces, the walls and the desks
+      const others = [...(p.b === HALL.arcade ? fixed.filter((f) => !spotCells.has(`${f.x},${f.y}`)) : fixed), ...deskCells(games.includes(p.b) ? HALL_SEATS : SEATS)]
       for (const c of p.cs) {
         pieces.forEach((q, j) => { if (j !== i) for (const o of q.cs) expect(near(c, o)).toBe(false) })
         for (const o of others) expect(near(c, o)).toBe(false)
@@ -245,11 +247,14 @@ describe('lounge and hall furniture', () => {
     for (const a of cs(HALL.football)) for (const b of cs(HALL.pingpong)) gap = Math.min(gap, Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)))
     expect(gap).toBeGreaterThanOrEqual(3)
   })
-  test('the arcade cabinet is one cell of the hall, beside the games corner, with a free cell around it for its player', () => {
+  test('the arcade cabinet is one cell of the hall against the left wall, clear of the bookshelf, the clock, the whiteboard, the window and the lift, with a free cell in front for its player', () => {
     const b = HALL.arcade
     expect([b.w, b.d]).toEqual([1, 1])
-    for (const g of [HALL.pingpong, HALL.football]) expect(Math.abs(b.gx - (g.gx + g.w - 1)) > 1 || Math.abs(b.gy - g.gy) > 1).toBe(true)
-    expect(walkable(b.gx, b.gy + 1)).toBe(true)
+    expect(b.gx).toBe(0) // its back to the wall, its screen on the +x face that shows
+    expect(b.gy).toBeGreaterThanOrEqual(2 + 1) // the bookshelf (rows 0 to 2) keeps a free row
+    expect(b.gy + b.d).toBeLessThanOrEqual(4) // the clock (row 4.5) stays in the open
+    expect(walkable(b.gx + 1, b.gy)).toBe(true)
+    for (const g of [HALL.pingpong, HALL.football]) expect(Math.max(Math.abs(b.gx - (g.gx + g.w - 1)), Math.abs(b.gy - (g.gy + g.d - 1))) > 2).toBe(true)
   })
   test('the hall has no third island: the games take its place, and the hall draws no island 2', () => {
     expect(islandOnFloor(0, 0)).toBe(true)

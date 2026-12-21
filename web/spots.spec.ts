@@ -204,9 +204,12 @@ describe('places of the idle life', () => {
     const [[i]] = placeGroups('arcade', 0) as [[number]]
     const s = SPOTS[i]!
     const b = HALL.arcade
-    expect(Math.floor(s.at.gx)).toBe(b.gx)
-    expect(Math.floor(s.at.gy)).toBe(b.gy + b.d)
-    expect([s.flip, s.back]).toEqual([false, true]) // it looks up-right at the cabinet: its back shows, the screen shows over its shoulder
+    // the cabinet's back is to a wall, its screen into the room: the player is on the side of the screen, a cell from it
+    const onX = b.gx === 0 // against the left wall: the screen is on its +x face
+    expect(onX || b.gy === 0).toBe(true)
+    expect(Math.floor(s.at.gx)).toBe(onX ? b.gx + b.w : b.gx)
+    expect(Math.floor(s.at.gy)).toBe(onX ? b.gy : b.gy + b.d)
+    expect([s.flip, s.back]).toEqual(onX ? [true, true] : [false, true]) // it looks at the cabinet, up-left or up-right: its back shows, the screen shows over its shoulder
     expect(s.hall).toBe(true)
   })
   test('every place of a repo floor is walkable and reachable, the hall places too', () => {

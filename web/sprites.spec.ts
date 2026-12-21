@@ -529,7 +529,7 @@ describe('lounge corner and hall furniture', () => {
     expect(has(at2(0, 0), '#8a3fd0')).toBe(true)
     expect(has(at2(1, 0), '#8a3fd0')).toBe(false)
     const b = HALL.arcade
-    const px = (p: Painter): number[] => { const [x, y] = at(b.gx + 0.5, b.gy + 0.7, 18); const i = (Math.round(y) * CANVAS_W + Math.round(x)) * 4; return [...p.data.slice(i, i + 3)] }
+    const px = (p: Painter): number[] => { const [x, y] = at(b.gx + 0.6, b.gy + 0.18, 18); const i = (Math.round(y) * CANVAS_W + Math.round(x)) * 4; return [...p.data.slice(i, i + 3)] }
     const seen = new Set([0, 130, 260, 390].map((n) => px(at2(0, n)).join()))
     expect(seen.size).toBeGreaterThan(1)
     expect(px(at2(1, 0)).join()).not.toBe(px(at2(0, 0)).join())

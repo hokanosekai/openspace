@@ -414,21 +414,21 @@ function bar(p: Painter, b: Block): void {
   coffee(p, BAR_MACHINE.gx, BAR_MACHINE.gy, null, BAR_TOP, BAR_MACHINE.w)
 }
 
-// The arcade cabinet: a purple body, its screen on the side that shows (the south one, where the player stands), a control deck under it. The screen flickers, a new colour for each stripe every 120 ms.
+// The arcade cabinet, against the left wall: a purple body, its screen on the +x face that shows (where the player stands), a control deck under it. The screen flickers, a new colour for each stripe every 120 ms.
 const SCREEN = ['#3cf0ff', '#ff4fd8', '#ffe14a', '#6bff6b', '#ffffff']
 function arcade(p: Painter, b: Block, now: number): void {
-  p.box(b.gx + 0.1, b.gy + 0.1, 0.8, 0.6, 0, 28, '#8a3fd0', '#6a2fa6', '#552685')
-  p.box(b.gx + 0.1, b.gy + 0.7, 0.8, 0.3, 11, 2, '#2a2a33', '#1d1d24', '#16161c') // the control deck, in front of the screen
-  const y = b.gy + 0.7
+  p.box(b.gx, b.gy + 0.1, 0.6, 0.8, 0, 28, '#8a3fd0', '#6a2fa6', '#552685')
+  p.box(b.gx + 0.6, b.gy + 0.1, 0.3, 0.8, 11, 2, '#2a2a33', '#1d1d24', '#16161c') // the control deck, in front of the screen
+  const x = b.gx + 0.6
   const f = Math.floor(now / 120)
   const n = 6
   for (let i = 0; i < n; i++) {
-    const u = b.gx + 0.18 + (i * 0.64) / (n - 1)
-    p.line(...at(u, y, 15), ...at(u, y, 24), SCREEN[(f + i * 2 + (i % 2)) % SCREEN.length] as string)
+    const v = b.gy + 0.18 + (i * 0.64) / (n - 1)
+    p.line(...at(x, v, 15), ...at(x, v, 24), SCREEN[(f + i * 2 + (i % 2)) % SCREEN.length] as string)
   }
-  for (const [u, c] of [[0.3, '#e64c3c'], [0.55, '#ffe14a'], [0.7, '#3cf0ff']] as const) p.px(...at(b.gx + u, b.gy + 0.85, 13), c)
-  p.line(...at(b.gx + 0.28, b.gy + 0.85, 13), ...at(b.gx + 0.28, b.gy + 0.85, 15), '#c9d6e8') // the stick
-  p.line(...at(b.gx + 0.18, y, 26), ...at(b.gx + 0.82, y, 26), '#ffe14a') // the marquee
+  for (const [v, c] of [[0.3, '#e64c3c'], [0.55, '#ffe14a'], [0.7, '#3cf0ff']] as const) p.px(...at(b.gx + 0.75, b.gy + v, 13), c)
+  p.line(...at(b.gx + 0.75, b.gy + 0.28, 13), ...at(b.gx + 0.75, b.gy + 0.28, 15), '#c9d6e8') // the stick
+  p.line(...at(x, b.gy + 0.18, 26), ...at(x, b.gy + 0.82, 26), '#ffe14a') // the marquee
 }
 
 // A foosball table, long along y: a wooden box a bit higher than the ping-pong table, a green field inside its frame, a goal slot at each end,
