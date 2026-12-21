@@ -23,7 +23,7 @@ export function levelOf(idleFor: number, cfg: Config = DEFAULTS): Level {
   return 'none'
 }
 
-export type Act = 'desk' | 'stretch' | 'coffee' | 'window' | 'sofa' | 'plant' | 'chat' | 'game' | 'bar'
+export type Act = 'desk' | 'stretch' | 'coffee' | 'window' | 'sofa' | 'plant' | 'chat' | 'game' | 'bar' | 'arcade'
 export type Drawn = Act | 'visit' // a visit is drawn first, and becomes the bar or a sofa once its destination is known
 export type Variant = 'magazine' | 'phone' | 'book' | 'pingpong' | 'football'
 // floor is the floor of the place (the session's own, or another one for a visit), spot its index in SPOTS (null at the desk), with the partner of a chat or a game, shelf the spot where a book is fetched.
@@ -32,14 +32,14 @@ export type Outcome = { act: Act; floor: number; spot: number | null; variant?: 
 type Weights = readonly (readonly [Drawn, number])[]
 // Each level adds activities to the previous one; every table sums to 100, so a weight is a percentage.
 const NEAR: Weights = [['desk', 60], ['stretch', 12], ['coffee', 14], ['window', 14]]
-const FLOOR: Weights = [['desk', 35], ['stretch', 5], ['coffee', 10], ['window', 10], ['sofa', 15], ['plant', 8], ['chat', 17]]
-const BUILDING: Weights = [['desk', 25], ['stretch', 3], ['coffee', 8], ['window', 7], ['sofa', 12], ['plant', 6], ['chat', 15], ['game', 14], ['visit', 10]]
-const TABLES: Record<Exclude<Level, 'none'>, Weights> = { near: NEAR, floor: FLOOR, building: BUILDING }
+const FLOOR: Weights = [['desk', 35], ['stretch', 5], ['coffee', 8], ['window', 8], ['sofa', 13], ['plant', 8], ['chat', 17], ['arcade', 6]]
+const BUILDING: Weights = [['desk', 25], ['stretch', 3], ['coffee', 6], ['window', 7], ['sofa', 10], ['plant', 6], ['chat', 15], ['game', 14], ['visit', 8], ['arcade', 6]]
+export const WEIGHTS: Record<Exclude<Level, 'none'>, Weights> = { near: NEAR, floor: FLOOR, building: BUILDING }
 
 // The first draw of a session in a slot, then (attempt above 0) the redraws of a session whose place was full: those are among the solo activities only, and may end at the desk.
 export function drawAct(id: number, slot: number, level: Level, attempt = 0): Drawn {
   if (level === 'none') return 'desk'
-  const all = TABLES[level]
+  const all = WEIGHTS[level]
   const w = attempt === 0 ? all : all.filter(([a]) => a !== 'chat' && a !== 'game')
   const total = w.reduce((n, [, x]) => n + x, 0)
   let r = fnv1a(attempt === 0 ? `${id}:${slot}` : `${id}:${slot}:${attempt}`) % total
@@ -135,7 +135,7 @@ export function place(input: PlanIn, drawn: ReadonlyMap<number, Drawn>): Plan {
   if (oddPlayer !== null) fell.push({ s: byId.get(oddPlayer) as PlanSession })
 
   // the solo activities
-  const firstFree = (floor: number, kind: 'coffee' | 'window' | 'plant' | 'bar'): number | null => {
+  const firstFree = (floor: number, kind: 'coffee' | 'window' | 'plant' | 'bar' | 'arcade'): number | null => {
     for (const g of placeGroups(kind, floor)) if (free(floor, g[0] as number)) return g[0] as number
     return null
   }
@@ -186,6 +186,13 @@ export function place(input: PlanIn, drawn: ReadonlyMap<number, Drawn>): Plan {
         if (spot === null) return null
         take(s.floor, spot)
         return { act, floor: s.floor, spot }
+      }
+      case 'arcade': {
+        // the one cabinet is in the hall: a session of a repo floor rides the lift to play, as for the bar
+        const spot = firstFree(0, 'arcade')
+        if (spot === null) return null
+        take(0, spot)
+        return { act, floor: 0, spot }
       }
       case 'sofa':
         return sofaOutcome(s, s.floor)

@@ -343,6 +343,72 @@ describe('going to a place and back', () => {
   })
 })
 
+describe('the arcade', () => {
+  const [[A]] = placeGroups('arcade', 0) as [[number]]
+  const play: Outcome = { act: 'arcade', floor: 0, spot: A }
+  test('a hall session walks to the cabinet, plays there, and walks back when the slot ends', () => {
+    const k = first()
+    const { sc, m } = liveWith({ plan: bySlot((slot) => (slot === k ? { 1: play } : {})) }, sv(1, 0))
+    const a = sc.actors.get(1)!
+    run(sc, m, 300)
+    expect(a.place).toBe('arcade')
+    expect(a.path.length).toBeGreaterThan(0)
+    run(sc, m, 20_000)
+    expect(a.spot).toBe(A)
+    expect(there(a)).toBe(true)
+    run(sc, m, 80_000)
+    expect(a.act).toBeNull()
+    run(sc, m, 20_000)
+    expect(a.place).toBe('desk')
+    expect(a.pos).toEqual(seatSpots(0).stand)
+  })
+  test('a session of a repo floor rides the lift to the hall to play, and back', () => {
+    const k = first()
+    const { sc, m } = worldWith({ plan: bySlot((slot) => (slot === k ? { 1: play } : {})) }, sv(1, 0, { floor: 1, repo: 'a' }), sv(2, 0, { floor: 2, repo: 'b' }))
+    sc.setView(0)
+    const a = sc.actors.get(1)!
+    run(sc, m, 30_000)
+    expect(a.floor).toBe(0)
+    expect(a.spot).toBe(A)
+    expect(there(a)).toBe(true)
+    run(sc, m, 80_000)
+    run(sc, m, 30_000)
+    expect(a.floor).toBe(1)
+    expect(a.place).toBe('desk')
+  })
+  test('on a load the player is at the cabinet at once', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: play }) }, sv(1, 0))
+    run(sc, m, 100)
+    const a = sc.actors.get(1)!
+    expect(a.spot).toBe(A)
+    expect(a.place).toBe('arcade')
+    expect(a.path.length).toBe(0)
+    expect(a.pos).toEqual(SPOTS[A]!.at)
+  })
+  test('a session that works again runs back to its desk, and the cabinet is free for the next slot', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: play }) }, sv(1, 0))
+    run(sc, m, 20_000)
+    const a = sc.actors.get(1)!
+    expect(there(a)).toBe(true)
+    m.set(1, working(1, 0, 'Bash'))
+    sc.tick(m, (now += 100), now)
+    expect(a.run).toBe(true)
+    expect(a.place).toBe('desk')
+    run(sc, m, 20_000)
+    expect(a.pos).toEqual(seatSpots(0).stand)
+  })
+  test('a meeting frees the cabinet at once', () => {
+    const ag = [{ id: 'a', type: 'Explore', desc: '', startedAt: 0 }]
+    const { sc, m } = worldWith({ plan: planOf({ 1: play }) }, sv(1, 0), sv(2, 1))
+    run(sc, m, 20_000)
+    expect(there(sc.actors.get(1)!)).toBe(true)
+    m.set(1, sv(1, 0, { agents: ag }))
+    run(sc, m, 3_000)
+    expect(sc.actors.get(1)!.place).toBe('meeting')
+    expect(sc.actors.get(1)!.act).toBeNull()
+  })
+})
+
 describe('running back', () => {
   const far = (floor = 0): Outcome => ({ act: 'sofa', floor, spot: SOFA(floor), variant: 'magazine' })
   const awayAt = (over: Partial<SessionView> = {}) => {

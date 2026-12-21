@@ -55,17 +55,18 @@ The spec names the behaviour and leaves the numbers. Everything below is a choic
 
 - **Slot, levels and weights** (`web/idle.ts`). Slot 90 s. Levels at 2, 10 and 30 minutes of idle time, counted at the slot start. Every table sums to 100:
   - near: desk 60, stretch 12, coffee 14, window 14;
-  - floor: desk 35, stretch 5, coffee 10, window 10, sofa 15, plant 8, chat 17;
-  - building: desk 25, stretch 3, coffee 8, window 7, sofa 12, plant 6, chat 15, game 14, visit 10.
+  - floor: desk 35, stretch 5, coffee 8, window 8, sofa 13, plant 8, chat 17, arcade 6;
+  - building: desk 25, stretch 3, coffee 6, window 7, sofa 10, plant 6, chat 15, game 14, visit 8, arcade 6.
+  (The arcade cabinet came after: it took 6 from the sofa, coffee and window at the floor level, from the sofa, coffee and visit at the building level.)
   The draw is `fnv1a(id:slot)` over the table. A session whose chosen place is full is redrawn (`fnv1a(id:slot:attempt)`, solo activities only) up to 3 times, then stays at its desk. Own sessions are placed before visitors.
 - **Places** (`web/spots.ts`, cells measured in grid units, all guesses checked against the walkable map by the geometry spec):
   - windows: (2.5, 0.7) and (5.5, 0.7), seen from the back;
   - the sofa: three seats at (10.5, 9.3), (11.5, 9.3), (12.5, 9.3), seen from the front;
   - plants: (8.5, 10.5) and (14.5, 10.5);
   - chat: two cells per pair, (9.5, 11.5) with (10.5, 11.5) and (12.5, 11.5) with (13.5, 11.5), facing each other;
-  - hall only: the bar at (14.5, 8.5) and (14.5, 9.5), ping-pong at (4.5, 7.5) and (4.5, 9.5), table football at (4.5, 10.5) and (4.5, 12.5).
+  - hall only: the bar at (14.5, 8.5) and (14.5, 9.5), ping-pong at (2.5, 11.5) and (7.5, 11.5), table football at (3.5, 9.5) and (6.5, 9.5), the arcade at (8.5, 8.5).
   The shelf spots (read) and the first two coffee spots are marked as idle places too, so a book is fetched from the shelf group with the same index as the sofa seat.
-- **The game ends sit on the long sides.** The spec says one cell at each end of the table. The ends of both tables are desk cells or blocked cells, so the two players stand on the two long sides, face to face, one on each side of the net. Everything else about the pair is as written.
+- **The game players stand at the ends.** One cell at each end of the table, the two face each other along its length. The first layout put them on the long sides because the table ends were desk cells; the tables were then moved (ping-pong over the four desk cells of a row of the missing third island, table football on two free cells of the row between its desk rows) so a walkable cell lies past each end.
 - **A visit** goes to the bar in the hall (for a session that is not on floor 0) or to the sofa of another repo floor. The start of the candidate list is rotated by the seed, so two visitors do not all pick the same place.
 - **Naps** (`napOf`). The seed (`fnv1a` of `nap:<id>`, its parity) decides desk or sofa. A lying nap takes two seats side by side, seats [0, 1] or [1, 2] (the order tried comes from the seed). If neither pair is free at that moment the nap is at the desk, for the whole nap. The choice lives in page memory (`Actor.nap`, `Actor.napSpots`): a reload recomputes it from the same inputs.
 - **Running back.** `RUN = 2`: twice the walking speed, and the run animation is four frames of 90 ms. The avatar keeps its `run` flag until it sits at its desk, and the working poses wait for that, so it never stops at the shelf on the way.

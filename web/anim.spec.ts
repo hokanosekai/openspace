@@ -66,6 +66,11 @@ describe('poseOf', () => {
     expect(pose({ place: 'pingpong' })).toBe('ready')
     expect(pose({ place: 'football' })).toBe('ready')
   })
+  test('the arcade is played alone: its own pose, with or without a partner', () => {
+    expect(pose({ place: 'arcade' })).toBe('arcade')
+    expect(pose({ place: 'arcade', partner: true })).toBe('arcade')
+    expect(pose({ place: 'arcade', walking: true })).toBe('walk')
+  })
   test('a stretch at the desk is its own pose; work comes first', () => {
     expect(pose({ stretching: true })).toBe('stretch')
     expect(pose({ stretching: true, status: 'working', tool: 'Bash' })).toBe('type')

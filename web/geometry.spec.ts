@@ -226,7 +226,7 @@ describe('lounge and hall furniture', () => {
       ...ROOM_WALLS.flat().map((c) => ({ x: c.x, y: c.y })),
       ...[{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 14, y: 0 }, { x: 15, y: 0 }, { x: 12, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 12 }],
       // the places of the lounge and the hall stand beside the piece they serve (spots.spec checks that), so they are left out here
-      ...SPOTS.filter((s) => !['sofa', 'plant', 'chat', 'bar', 'pingpong', 'football'].includes(s.kind)).map((s) => ({ x: Math.floor(s.at.gx), y: Math.floor(s.at.gy) })),
+      ...SPOTS.filter((s) => !['sofa', 'plant', 'chat', 'bar', 'pingpong', 'football', 'arcade'].includes(s.kind)).map((s) => ({ x: Math.floor(s.at.gx), y: Math.floor(s.at.gy) })),
     ]
     const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1
     pieces.forEach((p, i) => {
@@ -238,6 +238,12 @@ describe('lounge and hall furniture', () => {
         for (const o of others) expect(near(c, o)).toBe(false)
       }
     })
+  })
+  test('the arcade cabinet is one cell of the hall, beside the games corner, with a free cell around it for its player', () => {
+    const b = HALL.arcade
+    expect([b.w, b.d]).toEqual([1, 1])
+    for (const g of [HALL.pingpong, HALL.football]) expect(Math.abs(b.gx - (g.gx + g.w - 1)) > 1 || Math.abs(b.gy - g.gy) > 1).toBe(true)
+    expect(walkable(b.gx, b.gy + 1)).toBe(true)
   })
   test('the hall has no third island: the games take its place, and the hall draws no island 2', () => {
     expect(islandOnFloor(0, 0)).toBe(true)

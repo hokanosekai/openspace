@@ -104,16 +104,16 @@ describe('meeting spots', () => {
 })
 
 describe('places of the idle life', () => {
-  const sizes = (floor: number) => (['coffee', 'window', 'sofa', 'plant', 'chat', 'shelf', 'bar', 'pingpong', 'football'] as PlaceKind[]).map((k) => placeGroups(k, floor).map((g) => g.length))
+  const sizes = (floor: number) => (['coffee', 'window', 'sofa', 'plant', 'chat', 'shelf', 'bar', 'pingpong', 'football', 'arcade'] as PlaceKind[]).map((k) => placeGroups(k, floor).map((g) => g.length))
   test('a repo floor has two coffee places, two window places, three sofa seats, two plants, two chat pairs and three shelf places', () => {
-    expect(sizes(1)).toEqual([[1, 1], [1, 1], [1, 1, 1], [1, 1], [2, 2], [1, 1, 1], [], [], []])
+    expect(sizes(1)).toEqual([[1, 1], [1, 1], [1, 1, 1], [1, 1], [2, 2], [1, 1, 1], [], [], [], []])
   })
-  test('the hall adds the two cells of the coffee bar and the two cells of each game table', () => {
-    expect(sizes(0)).toEqual([[1, 1], [1, 1], [1, 1, 1], [1, 1], [2, 2], [1, 1, 1], [1, 1], [2], [2]])
+  test('the hall adds the two cells of the coffee bar, the two cells of each game table and the one of the arcade cabinet', () => {
+    expect(sizes(0)).toEqual([[1, 1], [1, 1], [1, 1, 1], [1, 1], [2, 2], [1, 1, 1], [1, 1], [2], [2], [1]])
   })
   test('every place spot is a spot of the list, the same index in no two groups', () => {
     const seen = new Set<number>()
-    for (const k of ['coffee', 'window', 'sofa', 'plant', 'chat', 'shelf', 'bar', 'pingpong', 'football'] as PlaceKind[]) {
+    for (const k of ['coffee', 'window', 'sofa', 'plant', 'chat', 'shelf', 'bar', 'pingpong', 'football', 'arcade'] as PlaceKind[]) {
       for (const g of placeGroups(k, 0)) for (const i of g) {
         expect(SPOTS[i]).toBeDefined()
         expect(seen.has(i)).toBe(false)
@@ -183,9 +183,18 @@ describe('places of the idle life', () => {
       expect([e.flip, e.back]).toEqual([true, true]) // the east one looks up-left: its back shows
     }
   })
+  test('the arcade place is the cell in front of the cabinet, on the side the screen shows, the player turned to it', () => {
+    const [[i]] = placeGroups('arcade', 0) as [[number]]
+    const s = SPOTS[i]!
+    const b = HALL.arcade
+    expect(Math.floor(s.at.gx)).toBe(b.gx)
+    expect(Math.floor(s.at.gy)).toBe(b.gy + b.d)
+    expect([s.flip, s.back]).toEqual([false, true]) // it looks up-right at the cabinet: its back shows, the screen shows over its shoulder
+    expect(s.hall).toBe(true)
+  })
   test('every place of a repo floor is walkable and reachable, the hall places too', () => {
     for (const floor of [0, 1]) {
-      for (const k of ['coffee', 'window', 'sofa', 'plant', 'chat', 'shelf', 'bar', 'pingpong', 'football'] as PlaceKind[]) {
+      for (const k of ['coffee', 'window', 'sofa', 'plant', 'chat', 'shelf', 'bar', 'pingpong', 'football', 'arcade'] as PlaceKind[]) {
         for (const g of placeGroups(k, floor)) for (const i of g) {
           const c = cell(SPOTS[i as number]!.at).split(',').map(Number) as [number, number]
           expect(walkable(c[0], c[1])).toBe(true)

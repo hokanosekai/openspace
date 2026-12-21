@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SEATS, islandOf, type SessionView } from '../shared/wire'
-import { CANVAS_H, CANVAS_W, rugColor, TABLES } from './layout'
+import { CANVAS_H, CANVAS_W, HALL, rugColor, TABLES } from './layout'
 import { Scene } from './scene'
 import { phaseOf, type Pose } from './anim'
 import { lightAt } from './daycycle'
@@ -190,7 +190,7 @@ describe('look by model', () => {
     const sc = new Scene()
     const m = new Map([[1, sv(1, 0, { model, status: 'idle' })]])
     sc.sync(m.values(), true)
-    sc.actors.get(1)!.pos = { gx: 8, gy: 6.5 } // in the aisle, away from any desk
+    sc.actors.get(1)!.pos = { gx: 8, gy: 4.5 } // in the aisle, away from any desk and from the arcade cabinet
     const box = drawFrame(p, sc, m, 0).find((h) => h.kind === 'session')!.box
     const i = ((box.y + 13) * p.w + box.x + 6) * 4
     return [p.data[i], p.data[i + 1], p.data[i + 2]]
@@ -309,7 +309,7 @@ describe('light and shadow', () => {
       const i = ((Math.round(y) + 1) * p.w + Math.round(x)) * 4
       return [p.data[i] as number, empty.data[i] as number]
     }
-    const [withActor, without] = at2(8, 6.5)
+    const [withActor, without] = at2(8, 4.5)
     expect(withActor).toBeLessThan(without)
     const [elsewhere, elsewhereEmpty] = at2(11.5, 6.5)
     expect(elsewhere).toBeLessThan(elsewhereEmpty)
@@ -511,6 +511,21 @@ describe('lounge corner and hall furniture', () => {
     expect(has(frame(0), '#c4675f')).toBe(true)
     expect(has(frame(1), '#c4675f')).toBe(true)
   })
+  test('the arcade cabinet is in the hall only, and its screen flickers', () => {
+    const at2 = (floor: number, now: number): Painter => {
+      const p = new Painter(CANVAS_W, CANVAS_H)
+      drawRoom(p)
+      drawFrame(p, new Scene(), new Map(), now, new Map(), { floor })
+      return p
+    }
+    expect(has(at2(0, 0), '#8a3fd0')).toBe(true)
+    expect(has(at2(1, 0), '#8a3fd0')).toBe(false)
+    const b = HALL.arcade
+    const px = (p: Painter): number[] => { const [x, y] = at(b.gx + 0.5, b.gy + 0.7, 18); const i = (Math.round(y) * CANVAS_W + Math.round(x)) * 4; return [...p.data.slice(i, i + 3)] }
+    const seen = new Set([0, 130, 260, 390].map((n) => px(at2(0, n)).join()))
+    expect(seen.size).toBeGreaterThan(1)
+    expect(px(at2(1, 0)).join()).not.toBe(px(at2(0, 0)).join())
+  })
   test('the ping-pong table, the football table and the counter are the hall only', () => {
     for (const c of ['#2c5fa8', '#2f8a3e', '#e9e3d3']) expect(has(frame(0), c)).toBe(true)
     expect(has(frame(1), '#2c5fa8')).toBe(false)
@@ -686,6 +701,13 @@ describe('the poses of the idle life', () => {
     expect(blank(paint('football', 0))).toBe(false)
     expect(sig(paint('football', 0))).not.toBe(sig(paint('football', 200)))
     expect(blank(paintBack('football', 0))).toBe(false)
+  })
+  test('the arcade: hands on the controls that move, seen from behind, and not the pose of any other place', () => {
+    expect(blank(paintBack('arcade', 0))).toBe(false)
+    expect(blank(paint('arcade', 0))).toBe(false)
+    expect(sig(paintBack('arcade', 0))).not.toBe(sig(paintBack('arcade', 140)))
+    expect(sig(paintBack('arcade', 0))).not.toBe(sig(paintBack('ready', 0)))
+    expect(sig(paint('arcade', 0))).not.toBe(sig(paint('idle', 0)))
   })
   test('a nap at the desk: the arms folded, seen from behind', () => {
     expect(blank(paintBack('nap', 0))).toBe(false)

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { DEFAULTS, drawAct, freeze, LEVELS, levelOf, napOf, pairUp, place, Planner, planSlot, scaled, SLOT_MS, slotOf, slotStart, type Drawn, type Held, type PlanIn, type PlanSession } from './idle'
+import { DEFAULTS, WEIGHTS, drawAct, freeze, LEVELS, levelOf, napOf, pairUp, place, Planner, planSlot, scaled, SLOT_MS, slotOf, slotStart, type Drawn, type Held, type PlanIn, type PlanSession } from './idle'
 import { placeGroups, SPOTS } from './spots'
 
 const MIN = 60_000
@@ -50,8 +50,8 @@ describe('the draw', () => {
   test('each level widens the activities of the one before', () => {
     const acts = (l: 'near' | 'floor' | 'building') => new Set(share(l).n.keys())
     expect([...acts('near')].sort()).toEqual(['coffee', 'desk', 'stretch', 'window'])
-    expect([...acts('floor')].sort()).toEqual(['chat', 'coffee', 'desk', 'plant', 'sofa', 'stretch', 'window'])
-    expect([...acts('building')].sort()).toEqual(['chat', 'coffee', 'desk', 'game', 'plant', 'sofa', 'stretch', 'visit', 'window'])
+    expect([...acts('floor')].sort()).toEqual(['arcade', 'chat', 'coffee', 'desk', 'plant', 'sofa', 'stretch', 'window'])
+    expect([...acts('building')].sort()).toEqual(['arcade', 'chat', 'coffee', 'desk', 'game', 'plant', 'sofa', 'stretch', 'visit', 'window'])
   })
   test('the desk share is about 60, 35 and 25 percent', () => {
     expect(share('near').of('desk')).toBeGreaterThan(0.56)
@@ -68,6 +68,41 @@ describe('the draw', () => {
   })
   test('a redraw is among the solo activities only', () => {
     for (let id = 1; id < 400; id++) for (const a of [1, 2, 3]) expect(['chat', 'game']).not.toContain(drawAct(id, 5, 'building', a))
+  })
+})
+
+describe('the arcade', () => {
+  const weight = (level: 'near' | 'floor' | 'building', act: string) => WEIGHTS[level].find(([a]) => a === act)?.[1] ?? 0
+  const count = (p: ReturnType<typeof place>, act: string) => [...p.values()].filter((o) => o.act === act)
+  test('every table still sums to 100, the desk share stays, the arcade is 6 from the floor level on and absent from the near one', () => {
+    for (const l of ['near', 'floor', 'building'] as const) expect(WEIGHTS[l].reduce((n, [, x]) => n + x, 0)).toBe(100)
+    expect([weight('near', 'desk'), weight('floor', 'desk'), weight('building', 'desk')]).toEqual([60, 35, 25])
+    expect([weight('near', 'arcade'), weight('floor', 'arcade'), weight('building', 'arcade')]).toEqual([0, 6, 6])
+  })
+  test('the draw reaches the arcade at the floor level and above, about 6 percent of the time, never under it', () => {
+    for (let id = 1; id < 300; id++) expect(drawAct(id, 4, 'near')).not.toBe('arcade')
+    for (const l of ['floor', 'building'] as const) {
+      let n = 0
+      for (let id = 1; id <= 6000; id++) if (drawAct(id, 11, l) === 'arcade') n++
+      expect(n / 6000).toBeGreaterThan(0.045)
+      expect(n / 6000).toBeLessThan(0.075)
+    }
+  })
+  test('one place, in the hall: the first one gets it, the others fall back, whatever floor they are on', () => {
+    const [[spot]] = placeGroups('arcade', 0) as [[number]]
+    const p = place(input([ps(1, 1), ps(2, 2), ps(3, 0)]), forced('arcade', [1, 2, 3]))
+    expect(p.get(1)).toEqual({ act: 'arcade', floor: 0, spot })
+    expect(count(p, 'arcade').length).toBe(1)
+    for (const i of [2, 3]) expect(p.get(i)!.act).not.toBe('arcade')
+  })
+  test('a session of a repo floor plays in the hall, a hall session too', () => {
+    for (const floor of [0, 1, 2]) expect(place(input([ps(1, floor)]), forced('arcade', [1])).get(1)).toMatchObject({ act: 'arcade', floor: 0 })
+  })
+  test('a session that falls back from the arcade redraws among the solo activities and may end at its desk', () => {
+    const ids = [1, 2, 3, 4, 5, 6]
+    const p = place(input(ids.map((i) => ps(i, 1, 12 * MIN))), forced('arcade', ids))
+    expect(count(p, 'arcade').length).toBe(1)
+    for (const o of p.values()) expect(['desk', 'stretch', 'coffee', 'window', 'sofa', 'plant', 'arcade']).toContain(o.act)
   })
 })
 

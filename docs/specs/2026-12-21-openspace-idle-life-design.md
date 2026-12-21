@@ -34,7 +34,7 @@ For each planned session, a seed made of the session id and the slot number draw
 |---|---|---|---|
 | under 2 min | none | none | 100 % |
 | 2 to 10 min | near | stretch (at the desk), coffee machine, window | about 60 % |
-| 10 to 30 min | floor | the above, plus sofa (magazine, phone or book), water a plant, chat | about 35 % |
+| 10 to 30 min | floor | the above, plus sofa (magazine, phone or book), water a plant, chat, arcade (in the hall) | about 35 % |
 | over 30 min | building | the above, plus game (ping-pong or table football, in the hall), visit | about 25 % |
 
 This plan replaces today's coffee-break rule (`COFFEE_MS`, `onBreak`). Stretching reuses the existing stretch frame of the idle animation instead of adding a second one.
@@ -60,12 +60,14 @@ Every activity happens at a place. A place is a set of walkable cells next to th
 | Chat | two facing cells in the lounge, per pair | 2 pairs per floor |
 | Bookshelf | the existing read spots, to fetch a book | 3 |
 | Hall coffee bar | cells in front of the bar | 2 |
-| Ping-pong, table football | one cell at each end of the table, hall only | 1 pair each |
+| Ping-pong, table football | one cell at each end of the table, hall only: the two players face each other along its length | 1 pair each |
+| Arcade cabinet | the cell in front of the cabinet (its screen side), hall only, back to the viewer | 1 |
 
 Working sessions keep their own spots (read, web, plan, coffee): an idle activity never takes a spot a working session uses at that time, and gives it up if a working session needs it.
 
 ### Activity details
 
+- **Arcade**: solo, one player in front of the one cabinet of the hall, hands moving on the controls while the screen flickers. Drawn from the floor level up, 6 % in the floor and building tables (taken from the sofa, coffee machine and window at the floor level, from the sofa, coffee machine and visit at the building level, so every table still sums to 100 and the desk share stays). The cabinet is in the hall only, so a session of a repo floor rides the lift to play, as for the bar. When the cabinet is taken, the session redraws among the solo activities like any solo place.
 - **Sofa**: one of three variants, drawn from the seed: magazine, phone or book.
 - **Book**: the avatar first walks to a bookshelf place, takes a book, then sits on the sofa and reads.
 - **Visit**: the destination is drawn among the floors that exist at the start of the slot, other than the session's own: the hall coffee bar, or the lounge sofa of another repo floor. A hall session (no repo) visits the lounge of a repo floor, or stays home if there is none.

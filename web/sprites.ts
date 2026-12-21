@@ -2,7 +2,7 @@
 import { fnv1a } from '../shared/hash'
 import type { AgentKind, AgentView, SessionView, Status } from '../shared/wire'
 import { drawMark } from './agents'
-import { blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, ballAt, drops, mouth, rod, runGait, swing, talkOf, thumb, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
+import { arcadeFrame, blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, ballAt, drops, mouth, rod, runGait, swing, talkOf, thumb, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
 import { avatarRows, miniRows } from './art'
 import { handAngles } from './clock'
 import { DAY_LIGHT, lit, mixHex, moonT, sunT, type Light } from './daycycle'
@@ -414,6 +414,23 @@ function bar(p: Painter, b: Block): void {
   coffee(p, BAR_MACHINE.gx, BAR_MACHINE.gy, null, BAR_TOP, BAR_MACHINE.w)
 }
 
+// The arcade cabinet: a purple body, its screen on the side that shows (the south one, where the player stands), a control deck under it. The screen flickers, a new colour for each stripe every 120 ms.
+const SCREEN = ['#3cf0ff', '#ff4fd8', '#ffe14a', '#6bff6b', '#ffffff']
+function arcade(p: Painter, b: Block, now: number): void {
+  p.box(b.gx + 0.1, b.gy + 0.1, 0.8, 0.6, 0, 28, '#8a3fd0', '#6a2fa6', '#552685')
+  p.box(b.gx + 0.1, b.gy + 0.7, 0.8, 0.3, 11, 2, '#2a2a33', '#1d1d24', '#16161c') // the control deck, in front of the screen
+  const y = b.gy + 0.7
+  const f = Math.floor(now / 120)
+  const n = 6
+  for (let i = 0; i < n; i++) {
+    const u = b.gx + 0.18 + (i * 0.64) / (n - 1)
+    p.line(...at(u, y, 15), ...at(u, y, 24), SCREEN[(f + i * 2 + (i % 2)) % SCREEN.length] as string)
+  }
+  for (const [u, c] of [[0.3, '#e64c3c'], [0.55, '#ffe14a'], [0.7, '#3cf0ff']] as const) p.px(...at(b.gx + u, b.gy + 0.85, 13), c)
+  p.line(...at(b.gx + 0.28, b.gy + 0.85, 13), ...at(b.gx + 0.28, b.gy + 0.85, 15), '#c9d6e8') // the stick
+  p.line(...at(b.gx + 0.18, y, 26), ...at(b.gx + 0.82, y, 26), '#ffe14a') // the marquee
+}
+
 function gameTable(p: Painter, b: Block, top: string, left: string, right: string): void {
   for (const [lx, ly] of [[0.1, 0.1], [b.w - 0.25, 0.1], [0.1, b.d - 0.25], [b.w - 0.25, b.d - 0.25]]) p.box(b.gx + lx, b.gy + ly, 0.15, 0.15, 0, 8, C.leg, C.leg, C.leg)
   p.box(b.gx, b.gy, b.w, b.d, 8, 3, top, left, right)
@@ -507,8 +524,8 @@ const DECOR: ((p: Painter, steamFrame: number | null) => Item)[] = [
   (p) => ({ depth: 13.5, draw: () => plant(p, 0.25, 12.2, true) }),
 ]
 
-// The lounge corner on every floor; the hall adds its counter, its coffee bar and the places of the football and ping-pong tables.
-function loungeItems(p: Painter, floor: number, items: Item[]): void {
+// The lounge corner on every floor; the hall adds its counter, its coffee bar, the football and ping-pong tables and the arcade cabinet.
+function loungeItems(p: Painter, floor: number, items: Item[], now: number): void {
   const mid = (b: Block): number => b.gx + b.w / 2 + b.gy + b.d / 2
   items.push({ depth: mid(LOUNGE.sofa), draw: () => sofa(p, LOUNGE.sofa) })
   items.push({ depth: mid(LOUNGE.table), draw: () => lowTable(p, LOUNGE.table) })
@@ -518,6 +535,7 @@ function loungeItems(p: Painter, floor: number, items: Item[]): void {
   items.push({ depth: mid(HALL.bar), draw: () => bar(p, HALL.bar) })
   items.push({ depth: mid(HALL.football), draw: () => gameTable(p, HALL.football, '#2f8a3e', '#256b30', '#1d5526') })
   items.push({ depth: mid(HALL.pingpong), draw: () => gameTable(p, HALL.pingpong, '#2c5fa8', '#234c86', '#1b3b69') })
+  items.push({ depth: mid(HALL.arcade), draw: () => arcade(p, HALL.arcade, now) })
 }
 
 // ---------- characters ----------
@@ -662,7 +680,7 @@ function armUp(q: (dx: number, dy: number, c: string) => void, cx: number, skin:
 }
 
 // The poses that show from behind: what the hands do at the side, the arms on the desk, the streaks of a run.
-const BACK_POSES: ReadonlySet<Pose> = new Set<Pose>(['nap', 'water', 'ready', 'pingpong', 'football', 'run'])
+const BACK_POSES: ReadonlySet<Pose> = new Set<Pose>(['nap', 'water', 'ready', 'pingpong', 'football', 'arcade', 'run'])
 // A napping avatar sinks this many pixels: the head goes down to the arms on the desk.
 export const NAP_DROP = 3
 const GREY = '#8d96a8'
@@ -749,6 +767,17 @@ export function overlay(p: Painter, pose: Pose, t: number, x0: number, y0: numbe
       const y = low ? 17 : 13
       for (const [x, yy] of [[12, y + 2], [12, y + 3]] as const) q(x, yy, '#8a5a36')
       for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 4; dx++) q(11 + dx, y - 1 + dy, dx === 0 || dx === 3 || dy === 0 || dy === 2 ? INK : RACKET)
+      break
+    }
+    case 'arcade': {
+      // both hands out in front on the controls: the left one pushes the stick about, the right one hits the buttons
+      const f = arcadeFrame(t)
+      const l = [15, 14, 15, 16][f] as number
+      const r = [15, 16, 15, 14][f] as number
+      for (const [bx, y] of [[1, l], [11, r]] as const) {
+        for (let dx = 0; dx < 2; dx++) { q(bx + dx, y, skin); q(bx + dx, y + 1, skin); q(bx + dx, y + 2, INK) }
+        q(bx - 1, y, INK); q(bx + 2, y, INK)
+      }
       break
     }
     case 'football': {
@@ -923,7 +952,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     }
   })
   for (const make of DECOR) items.push(make(p, sipper ? steam(now) : null))
-  loungeItems(p, floor, items)
+  loungeItems(p, floor, items, now)
   rooms.forEach((lv, r) => {
     if (lv <= 0) return
     roomWalls(p, r, lv, items, shut.has(r))

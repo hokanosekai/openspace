@@ -5,7 +5,7 @@ import type { Place } from './spots'
 
 export type Pose =
   | 'still' | 'walk' | 'wave' | 'type' | 'think' | 'read' | 'web' | 'sip' | 'idle'
-  | 'run' | 'stretch' | 'window' | 'magazine' | 'phone' | 'book' | 'water' | 'talk' | 'ready' | 'pingpong' | 'football' | 'nap' | 'lie'
+  | 'run' | 'stretch' | 'window' | 'magazine' | 'phone' | 'book' | 'water' | 'talk' | 'ready' | 'pingpong' | 'football' | 'arcade' | 'nap' | 'lie'
 // The idle life adds: run (the walk back to a working desk), nap ('desk' head on the arms, 'sofa' lying), variant (what is done on the sofa),
 // partner (the other one of a chat or a game is there too: the pair talks, the game is on), stretching (the plan gave a stretch at the desk).
 export type PoseIn = {
@@ -35,6 +35,7 @@ export function poseOf(i: PoseIn): Pose {
   if (i.place === 'sofa') return i.partner ? 'talk' : i.variant === 'magazine' || i.variant === 'phone' || i.variant === 'book' ? i.variant : 'idle'
   if (i.place === 'chat') return i.partner ? 'talk' : 'idle' // alone, a chatter stands and looks around
   if (i.place === 'pingpong' || i.place === 'football') return i.partner ? i.place : 'ready'
+  if (i.place === 'arcade') return 'arcade'
   if (i.place === 'read') return 'read'
   if (i.place === 'web') return 'web'
   if (i.place === 'plan') return 'type' // writing on the board: the same hand motion, without monitor or keys
@@ -83,6 +84,8 @@ export const ballAt = (t: number, period: number): number => {
   const c = (t % period) / period // 0..1
   return c < 0.5 ? c * 2 : 2 - c * 2 // 0 to 1 and back
 }
+// The hands on the cabinet: the left one pushes the stick (a step every 140 ms), the right one the buttons.
+export const arcadeFrame = (t: number): number => Math.floor(t / 140) % 4
 export const drops = (t: number): number => Math.floor(t / 220) % 4
 
 // Who talks, when. Sitters of a sofa, or the two of a chat, take the word in turn: a turn is 2.4 s of the wall clock, the speaker and the symbol come from the ids, so a reload shows the same bubbles.

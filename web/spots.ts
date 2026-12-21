@@ -1,13 +1,13 @@
 // Where an actor goes for a kind of work: cells near furniture, each facing it. A spot is never a desk cell.
 import { TABLES, type GridPt } from './layout'
 
-export type SpotKind = 'read' | 'web' | 'plan' | 'coffee' | 'meeting' | 'look' | 'sofa' | 'plant' | 'chat' | 'bar' | 'pingpong' | 'football'
+export type SpotKind = 'read' | 'web' | 'plan' | 'coffee' | 'meeting' | 'look' | 'sofa' | 'plant' | 'chat' | 'bar' | 'pingpong' | 'football' | 'arcade'
 export type Place = 'desk' | SpotKind
 // The places of the idle life: where an idle avatar goes. A place is one spot or a group of them that go together (the two cells of a chat, the two ends of a table).
-export type PlaceKind = 'coffee' | 'window' | 'sofa' | 'plant' | 'chat' | 'shelf' | 'bar' | 'pingpong' | 'football'
+export type PlaceKind = 'coffee' | 'window' | 'sofa' | 'plant' | 'chat' | 'shelf' | 'bar' | 'pingpong' | 'football' | 'arcade'
 export type Idle = { place: PlaceKind; group: number }
 // back overrides the default (the back to the room at the back walls, the front at the coffee machine); table and seat only on meeting seats.
-// idle marks a spot an idle activity may use; hall marks a spot of the hall only (the bar and the two game tables).
+// idle marks a spot an idle activity may use; hall marks a spot of the hall only (the bar, the two game tables and the arcade).
 export type Spot = { kind: SpotKind; at: GridPt; flip: boolean; back?: boolean; table?: number; seat?: number; idle?: Idle; hall?: true }
 
 export const SPOTS: Spot[] = [
@@ -53,6 +53,8 @@ export const SPOTS: Spot[] = [
   { kind: 'pingpong', at: { gx: 7.5, gy: 11.5 }, flip: true, back: true, idle: { place: 'pingpong', group: 0 }, hall: true },
   { kind: 'football', at: { gx: 3.5, gy: 9.5 }, flip: false, back: false, idle: { place: 'football', group: 0 }, hall: true },
   { kind: 'football', at: { gx: 6.5, gy: 9.5 }, flip: true, back: true, idle: { place: 'football', group: 0 }, hall: true },
+  // one player in front of the arcade cabinet, back to the viewer: the screen shows over the shoulder
+  { kind: 'arcade', at: { gx: 8.5, gy: 8.5 }, flip: false, back: true, idle: { place: 'arcade', group: 0 }, hall: true },
 ]
 
 // Six seats around each table, seat 0 at the head (west end), two on each long side, one at the east end. All face the table.
