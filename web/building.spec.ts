@@ -31,6 +31,19 @@ beforeAll(() => {
 const S = (n: number, repo: string | null, count: number, asleep = false): Slab => ({ n, repo, count, asleep, current: false, alert: false })
 
 describe('renderBuilding', () => {
+  test('a slab in alert carries a pixel "!", a stem over a dot, and no hand', () => {
+    const root = new El('div')
+    renderBuilding(root as never, [{ ...S(1, 'mono', 2), alert: true }, S(0, null, 1)], () => {})
+    const [alert, calm] = root.children.map((b) => b.children[0]!.children.filter((e) => e.tag === 'rect'))
+    expect(calm).toEqual([])
+    expect(alert!.map((r) => r.attrs.class)).toEqual(['bang', 'bang'])
+    const [stem, dot] = alert!.map((r) => ({ x: +r.attrs.x!, y: +r.attrs.y!, w: +r.attrs.width!, h: +r.attrs.height! }))
+    expect(stem!.x).toBe(dot!.x)
+    expect(stem!.w).toBe(dot!.w)
+    expect(stem!.h).toBeGreaterThan(dot!.h) // a stem taller than the dot, and a gap between them
+    expect(stem!.y + stem!.h).toBeLessThan(dot!.y)
+    expect(stem!.w).toBeGreaterThanOrEqual(3)
+  })
   test('a slab carries its label for the hover tip: repo, count, asleep', () => {
     const root = new El('div')
     renderBuilding(root as never, [S(1, 'mono', 2, true), S(0, null, 1)], () => {})

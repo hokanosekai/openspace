@@ -1,4 +1,4 @@
-// The mini building on the right edge: one isometric slab per floor (the hall at the bottom), dark while its floor sleeps, a raised hand on a slab in alert. Text only through attributes: data-tip feeds the CSS hover label (no native title, it is slow).
+// The mini building on the right edge: one isometric slab per floor (the hall at the bottom), dark while its floor sleeps, a pixel "!" on a slab in alert. Text only through attributes: data-tip feeds the CSS hover label (no native title, it is slow).
 import { slabTitle, type Slab } from './floors'
 
 const NS = 'http://www.w3.org/2000/svg'
@@ -29,11 +29,10 @@ export function renderBuilding(root: HTMLElement, slabs: readonly Slab[], pick: 
       node('polygon', { class: 'top', points: '22,6 42,14 22,22 2,14' }),
     )
     if (s.alert) {
+      // a pixel "!" over the slab: a session there asks something
       svg.append(
-        node('rect', { class: 'hand', x: '28', y: '2', width: '5', height: '3' }),
-        node('rect', { class: 'hand', x: '28', y: '0', width: '1', height: '2' }),
-        node('rect', { class: 'hand', x: '30', y: '-1', width: '1', height: '3' }),
-        node('rect', { class: 'hand', x: '32', y: '0', width: '1', height: '2' }),
+        node('rect', { class: 'bang', x: '30', y: '-6', width: '3', height: '7' }),
+        node('rect', { class: 'bang', x: '30', y: '3', width: '3', height: '3' }),
       )
     }
     b.append(svg)
