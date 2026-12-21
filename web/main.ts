@@ -13,6 +13,7 @@ import { labelVisible, pickHit } from './labels'
 import { fitScale } from './iso'
 import { CANVAS_H, CANVAS_W, LIFT_POS, seatSpots, type GridPt } from './layout'
 import { PANEL_KEY, clampPanel, endSave, onHeadEl, resetPos, startPos, type Pos } from './drag'
+import { scaled } from './idle'
 import { renderPanel } from './panel'
 import { Scene } from './scene'
 import { placeBubbles, type Rect } from './place'
@@ -24,9 +25,9 @@ import { chipOf, drawRain, Lightning, usageParam, weatherOf, type WeatherKind } 
 const sessions = new Map<number, SessionView>()
 const pseudos = new Pseudos()
 let names = new Map<number, string>()
-// ?coffee=<seconds>, 1 to 600, replaces the 10 minute coffee delay and scales the jitter, the 3 minute break and the 45 minute period by the same ratio, so a whole cycle can be checked by eye. Page only: the daemon never sees it.
-const coffeeSec = Number(new URLSearchParams(location.search).get('coffee'))
-const scene = new Scene(coffeeSec >= 1 && coffeeSec <= 600 ? { coffeeMs: coffeeSec * 1000 } : {})
+// ?idle=<seconds>, 1 to 600, is the idle time at which the idle life starts (120 by default): the slot and the other levels shrink by the same ratio, so a whole day can be checked by eye. Page only: the daemon never sees it.
+const idleSec = Number(new URLSearchParams(location.search).get('idle'))
+const scene = new Scene(idleSec >= 1 && idleSec <= 600 ? { idle: scaled(idleSec) } : {})
 let selected: number | null = null
 let scale = 3
 let hits: Hit[] = []

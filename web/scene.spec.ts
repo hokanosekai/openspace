@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
+import type { Outcome, Plan } from './idle'
 import { LIFT_POS, seatSpots } from './layout'
-import { BREAK_MS, breakStart, COFFEE_MS, FLIGHT_MS, onBreak, PERIOD_MS, route, Scene, type Actor, type Helper } from './scene'
-import { SPOTS, meetingSpot } from './spots'
+import { FLIGHT_MS, route, Scene, type Actor, type Helper } from './scene'
+import { SPOTS, meetingSpot, placeGroups } from './spots'
 import type { SessionView } from '../shared/wire'
 
 import { sv } from './fixtures'
@@ -68,7 +69,7 @@ const run = (sc: Scene, m: Map<number, SessionView>, ms: number) => {
   }
 }
 const world = (...list: SessionView[]) => worldWith({}, ...list)
-const worldWith = (opts: { coffeeMs?: number }, ...list: SessionView[]) => {
+const worldWith = (opts: ConstructorParameters<typeof Scene>[0], ...list: SessionView[]) => {
   const m = new Map(list.map((s) => [s.id, s]))
   const sc = new Scene(opts)
   sc.sync(m.values(), true)
@@ -184,96 +185,159 @@ describe('subagent walkers', () => {
   })
 })
 
-describe('coffee', () => {
-  // idleSince that puts the session `into` ms after the start of its first break
-  const idleIn = (id: number, into: number, scale = 1) => now - (breakStart(id, scale) + into)
-  test('an idle session breaks after its jitter, for 3 minutes, then walks back to its desk', () => {
-    const { sc, m } = world(sv(1, 0, { idleSince: idleIn(1, -90_000) }))
-    const a = sc.actors.get(1)!
-    run(sc, m, 30_000)
-    expect(a.place).toBe('desk')
-    run(sc, m, 90_000)
-    expect(a.place).toBe('coffee')
-    expect(there(a)).toBe(true)
-    run(sc, m, BREAK_MS)
-    expect(a.place).toBe('desk')
-    run(sc, m, 20_000)
-    expect(a.pos).toEqual(seatSpots(0).stand)
-    expect(a.spot).toBeNull()
+// The plan of a slot, given by the spec: id -> what it does.
+const planOf = (m: Record<number, Outcome>) => (): Plan => new Map(Object.entries(m).map(([k, v]) => [Number(k), v]))
+const SOFA = (floor: number) => placeGroups('sofa', floor)[0]![0]!
+const visit = (floor: number): Outcome => ({ act: 'sofa', floor, spot: SOFA(floor), variant: 'magazine' })
+
+describe('the plan in the scene', () => {
+  test('the plan is asked once per slot, from the sessions frozen at its start, and the avatars take it', () => {
+    const asked: { slot: number; ids: number[]; idleFor: number[]; floors: number[] }[] = []
+    const sc = new Scene({ plan: (i) => { asked.push({ slot: i.slot, ids: i.sessions.map((x) => x.id), idleFor: i.sessions.map((x) => x.idleFor), floors: [...i.floors] }); return new Map([[1, { act: 'window', floor: 0, spot: placeGroups('window', 0)[0]![0]! }]]) } })
+    const m = new Map([[1, sv(1, 0, { idleSince: 90_000 - 5 * MIN })], [2, sv(2, 1, { idleSince: 100_000 })], [3, sv(3, 2, { floor: 2, idleSince: null })]])
+    sc.sync(m.values(), true)
+    sc.tick(m, 100_000, 100_000)
+    sc.tick(m, 170_000, 170_000)
+    expect(asked).toEqual([{ slot: 1, ids: [1], idleFor: [5 * MIN], floors: [0, 2] }])
+    expect(sc.actors.get(1)!.act).toMatchObject({ act: 'window' })
+    expect(sc.actors.get(2)!.act).toBeNull()
+    sc.tick(m, 180_000, 180_000)
+    expect(asked.map((x) => x.slot)).toEqual([1, 2])
   })
-  test('the second break starts one period after the first', () => {
-    const { sc, m } = world(sv(1, 0, { idleSince: idleIn(1, BREAK_MS + 60_000) }))
-    const a = sc.actors.get(1)!
-    run(sc, m, 20_000)
-    expect(a.place).toBe('desk')
-    // 45 min after the first start, minus what already elapsed (BREAK_MS + 60 s + 20 s)
-    expect(onBreak(breakStart(1) + PERIOD_MS - 1, 1)).toBe(false)
-    expect(onBreak(breakStart(1) + PERIOD_MS, 1)).toBe(true)
-    expect(onBreak(breakStart(1) + PERIOD_MS + BREAK_MS - 1, 1)).toBe(true)
-    expect(onBreak(breakStart(1) + PERIOD_MS + BREAK_MS, 1)).toBe(false)
-    const b = world(sv(1, 0, { idleSince: idleIn(1, PERIOD_MS - 5_000) }))
-    run(b.sc, b.m, 20_000)
-    expect(b.sc.actors.get(1)!.place).toBe('coffee')
-  })
-  test('the jitter is within 0 to 5 minutes, differs across ids and is stable per id', () => {
-    const starts = [1, 2, 3, 4, 5, 6, 7, 8].map((p) => breakStart(p))
-    for (const s of starts) {
-      expect(s).toBeGreaterThanOrEqual(COFFEE_MS)
-      expect(s).toBeLessThan(COFFEE_MS + 5 * MIN)
-    }
-    expect(new Set(starts).size).toBeGreaterThan(1)
-    expect(breakStart(3)).toBe(breakStart(3))
-  })
-  test('five share the machine, the sixth stays at its desk until a place is free', () => {
-    const { sc, m } = world(...[0, 1, 2, 3, 4, 5].map((i) => sv(i + 1, i, { idleSince: idleIn(i + 1, 5_000) })))
-    run(sc, m, 60_000)
-    const at = [1, 2, 3, 4, 5, 6].map((p) => sc.actors.get(p)!)
-    expect(at.filter((a) => a.place === 'coffee').length).toBe(5)
-    expect(new Set(at.filter((a) => a.place === 'coffee').map((a) => a.spot)).size).toBe(5)
-    expect(at.filter((a) => a.place === 'desk').length).toBe(1)
-  })
-  test('?coffee scaling: the Scene option scales jitter, break and period by coffeeMs / COFFEE_MS', () => {
-    const scale = 20_000 / COFFEE_MS
-    expect(breakStart(1, scale)).toBe(Math.round(breakStart(1) * scale))
-    expect(breakStart(1, scale)).toBeGreaterThanOrEqual(20_000)
-    expect(breakStart(1, scale)).toBeLessThan(30_000)
-    const t = breakStart(1, scale)
-    expect(onBreak(t + BREAK_MS * scale - 1, 1, scale)).toBe(true)
-    expect(onBreak(t + BREAK_MS * scale, 1, scale)).toBe(false)
-    expect(onBreak(t + PERIOD_MS * scale, 1, scale)).toBe(true)
-    const { sc, m } = worldWith({ coffeeMs: 20_000 }, sv(1, 0, { idleSince: idleIn(1, 1_000, scale) }))
+  test('a desk outcome and a session with no outcome leave the act empty', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: { act: 'desk', floor: 0, spot: null } }) }, sv(1, 0), sv(2, 1))
     run(sc, m, 300)
-    expect(sc.actors.get(1)!.place).toBe('coffee')
-    const late = worldWith({ coffeeMs: 20_000 }, sv(1, 0, { idleSince: now - 5_000 }))
-    run(late.sc, late.m, 300)
-    expect(late.sc.actors.get(1)!.place).toBe('desk')
+    expect(sc.actors.get(1)!.act).toBeNull()
+    expect(sc.actors.get(2)!.act).toBeNull()
   })
-  test('a session that works again leaves the machine at once', () => {
-    const { sc, m } = world(sv(1, 0, { idleSince: idleIn(1, 5_000) }))
-    run(sc, m, 30_000)
-    expect(sc.actors.get(1)!.place).toBe('coffee')
-    m.set(1, working(1, 0))
-    run(sc, m, 10_000)
-    expect(sc.actors.get(1)!.place).toBe('desk')
-    expect(sc.actors.get(1)!.pos).toEqual(seatSpots(0).stand)
+  test('an act holds while the session is idle, and ends when it works, waits or asks', () => {
+    for (const over of [{ status: 'working' }, { status: 'waiting_perm' }, { status: 'stale' }] as const) {
+      const { sc, m } = worldWith({ plan: planOf({ 1: { act: 'stretch', floor: 0, spot: null } }) }, sv(1, 0))
+      run(sc, m, 300)
+      expect(sc.actors.get(1)!.act).not.toBeNull()
+      m.set(1, sv(1, 0, over))
+      run(sc, m, 300)
+      expect(sc.actors.get(1)!.act).toBeNull()
+    }
   })
-  test('never for a working session, a waiting one, one with no idle time, or a stale one', () => {
-    const { sc, m } = world(working(1, 0, undefined, { idleSince: idleIn(1, 5_000) }), sv(2, 1, { status: 'waiting_perm', idleSince: idleIn(2, 5_000) }), sv(3, 2, { idleSince: null }))
-    run(sc, m, 5000)
-    expect([1, 2, 3].map((p) => sc.actors.get(p)!.place)).toEqual(['desk', 'desk', 'desk'])
-    const g = world(sv(1, 0, { idleSince: idleIn(1, 5_000) }))
-    run(g.sc, g.m, 60_000)
-    g.m.set(1, sv(1, 0, { status: 'stale', idleSince: null }))
-    run(g.sc, g.m, 20_000)
-    expect(g.sc.actors.get(1)!.place).toBe('coffee')
+  test('a meeting wins over an act, and frees its place at once', () => {
+    const ag = [{ id: 'a', type: 'Explore', desc: '', startedAt: 0 }]
+    const { sc, m } = worldWith({ plan: planOf({ 1: { act: 'stretch', floor: 0, spot: null } }) }, sv(1, 0, { agents: ag }))
+    run(sc, m, 300)
+    expect(sc.actors.get(1)!.act).toBeNull()
+    expect(sc.actors.get(1)!.place).toBe('meeting')
   })
-  test('a session that leaves frees its place at the machine', () => {
-    const { sc, m } = world(...[0, 1, 2, 3, 4, 5].map((i) => sv(i + 1, i, { idleSince: idleIn(i + 1, 5_000) })))
-    run(sc, m, 60_000)
-    m.delete(1)
+})
+
+describe('the floor of an act', () => {
+  const homeAt = (id: number, floor: number, repo: string, over: Partial<SessionView> = {}) => sv(id, 0, { floor, repo, ...over })
+  const settleOn = (sc: Scene, m: Map<number, SessionView>) => run(sc, m, 6000)
+  test('an act on another floor rides the lift there, and the session keeps its own floor', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: visit(2) }) }, homeAt(1, 1, 'a'), homeAt(2, 2, 'b'))
+    sc.setView(1)
+    const a = sc.actors.get(1)!
+    run(sc, m, 100)
+    expect(a.riding).toBe(2)
+    expect(a.base).toBe(1)
+    settleOn(sc, m)
+    expect(a.floor).toBe(2)
+    expect(a.riding).toBeNull()
+    expect(m.get(1)!.floor).toBe(1)
+  })
+  test('the act ends: the avatar rides back to the floor of its session', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: visit(2) }) }, homeAt(1, 1, 'a'), homeAt(2, 2, 'b'))
+    sc.setView(1)
+    settleOn(sc, m)
+    const a = sc.actors.get(1)!
+    expect(a.floor).toBe(2)
+    m.set(1, homeAt(1, 1, 'a', { status: 'working' }))
+    run(sc, m, 100)
+    expect(a.act).toBeNull()
+    expect(a.floor).toBe(1) // the visited floor is not on screen: it arrives at once
+  })
+  test('a subagent that starts while the avatar is away appears at the desk, not on the visited floor', () => {
+    const ag = [{ id: 'a', type: 'Explore', desc: '', startedAt: 0 }]
+    const { sc, m } = worldWith({ plan: planOf({ 1: visit(2) }) }, homeAt(1, 1, 'a'), homeAt(2, 2, 'b'))
+    sc.setView(1)
+    settleOn(sc, m)
+    expect(sc.actors.get(1)!.floor).toBe(2)
+    m.set(1, homeAt(1, 1, 'a', { status: 'working', tool: 'Bash', agents: ag }))
     sc.sync(m.values())
-    run(sc, m, 30_000)
-    expect([2, 3, 4, 5, 6].map((p) => sc.actors.get(p)!.place)).toEqual(['coffee', 'coffee', 'coffee', 'coffee', 'coffee'])
+    run(sc, m, 100)
+    expect(sc.helpers.get('1:a')!.floor).toBe(1)
+    expect(sc.actors.get(1)!.act).toBeNull()
+  })
+  describe('renumbers and dissolutions during a visit', () => {
+    // floors 1 (a), 2 (b), 3 (c); the avatar of c, home on floor 3, visits floor 2
+    const three = () => new Map<number, SessionView>([[1, homeAt(1, 3, 'c')], [2, homeAt(2, 2, 'b')], [3, homeAt(3, 1, 'a')]])
+    const start = () => {
+      const m = three()
+      const sc = new Scene({ plan: planOf({ 1: visit(2) }) })
+      sc.sync(m.values(), true)
+      sc.setView(2)
+      run(sc, m, 6000)
+      expect(sc.actors.get(1)!.floor).toBe(2)
+      return { sc, m }
+    }
+    test('the visited floor is renumbered: the avatar follows it, nobody walks', () => {
+      const { sc, m } = start()
+      const a = sc.actors.get(1)!
+      const pos = { ...a.pos }
+      m.delete(3) // floor 1 dissolves: b is 1, c is 2
+      m.set(2, homeAt(2, 1, 'b'))
+      m.set(1, homeAt(1, 2, 'c'))
+      sc.sync(m.values())
+      expect(a.floor).toBe(1)
+      expect(a.act!.floor).toBe(1)
+      expect(a.base).toBe(2)
+      expect(a.riding).toBeNull()
+      expect(a.pos).toEqual(pos)
+    })
+    test('the home floor is renumbered during the visit: it comes back to the new number', () => {
+      const { sc, m } = start()
+      m.delete(3)
+      m.set(2, homeAt(2, 1, 'b'))
+      m.set(1, homeAt(1, 2, 'c', { status: 'working' }))
+      sc.sync(m.values())
+      sc.setView(1, false)
+      run(sc, m, 100)
+      const a = sc.actors.get(1)!
+      expect(a.act).toBeNull()
+      expect(a.riding ?? a.floor).toBe(2)
+    })
+    test('the visited floor dissolves: the activity is dropped, the avatar is back at the lift of its own floor', () => {
+      const { sc, m } = start()
+      m.delete(2)
+      sc.sync(m.values())
+      const a = sc.actors.get(1)!
+      expect(a.act).toBeNull()
+      expect(a.floor).toBe(3)
+      expect(a.riding).toBeNull()
+      expect(a.place).toBe('desk')
+    })
+    test('its home floor dissolves (its repo is gone): it leaves as today', () => {
+      const { sc, m } = start()
+      m.delete(1)
+      sc.sync(m.values())
+      const a = sc.actors.get(1)!
+      expect(a.leaving).toBe(true)
+      expect(a.act).toBeNull()
+      expect(a.target).toEqual(LIFT_POS)
+    })
+    test('an act in the hall does not care about the repo floors moving', () => {
+      const m = three()
+      const sc = new Scene({ plan: planOf({ 1: { act: 'bar', floor: 0, spot: placeGroups('bar', 0)[0]![0]! } }) })
+      sc.sync(m.values(), true)
+      sc.setView(0)
+      run(sc, m, 6000)
+      m.delete(3)
+      m.set(2, homeAt(2, 1, 'b'))
+      m.set(1, homeAt(1, 2, 'c'))
+      sc.sync(m.values())
+      const a = sc.actors.get(1)!
+      expect(a.floor).toBe(0)
+      expect(a.act!.floor).toBe(0)
+    })
   })
 })
 
