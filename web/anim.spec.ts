@@ -57,7 +57,7 @@ describe('frame timing', () => {
     expect([0, 380, 760, 1140].map(dots)).toEqual([1, 2, 3, 1])
     expect([0, 1100].map(lean)).toEqual([0, 1])
   })
-  test('the phase is stable per id, inside one cycle, and differs between pids', () => {
+  test('the phase is stable per id, inside one cycle, and differs between ids', () => {
     expect(phaseOf(42)).toBe(phaseOf(42))
     const phases = Array.from({ length: 20 }, (_, i) => phaseOf(1000 + i))
     for (const f of phases) {

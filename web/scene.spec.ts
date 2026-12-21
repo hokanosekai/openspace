@@ -207,7 +207,7 @@ describe('coffee', () => {
     run(b.sc, b.m, 20_000)
     expect(b.sc.actors.get(1)!.place).toBe('coffee')
   })
-  test('the jitter is within 0 to 5 minutes, differs across pids and is stable per id', () => {
+  test('the jitter is within 0 to 5 minutes, differs across ids and is stable per id', () => {
     const starts = [1, 2, 3, 4, 5, 6, 7, 8].map((p) => breakStart(p))
     for (const s of starts) {
       expect(s).toBeGreaterThanOrEqual(COFFEE_MS)
