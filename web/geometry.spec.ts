@@ -241,12 +241,11 @@ describe('lounge and hall furniture', () => {
       }
     })
   })
-  test('the two game tables are apart: a row of walkable cells between them', () => {
+  test('the two game tables are apart: free cells between them', () => {
     const cs = (b: { gx: number; gy: number; w: number; d: number }) => cells(b)
     let gap = Infinity
     for (const a of cs(HALL.football)) for (const b of cs(HALL.pingpong)) gap = Math.min(gap, Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)))
-    expect(gap).toBeGreaterThanOrEqual(2)
-    for (let x = Math.min(HALL.football.gx, HALL.pingpong.gx); x < Math.max(HALL.football.gx + HALL.football.w, HALL.pingpong.gx + HALL.pingpong.w); x++) expect(walkable(x, HALL.pingpong.gy + 1)).toBe(true)
+    expect(gap).toBeGreaterThanOrEqual(3) // a free cell between them at least, and the players at the ends do not touch the other table
   })
   test('the arcade cabinet is one cell of the hall against the left wall, clear of the bookshelf, the clock, the whiteboard, the window and the lift, with a free cell in front for its player', () => {
     const b = HALL.arcade
@@ -263,9 +262,13 @@ describe('lounge and hall furniture', () => {
     expect(islandOnFloor(0, 2)).toBe(false)
     expect(islandOnFloor(1, 2)).toBe(true)
     const r = ISLAND_RECTS[2]!
-    for (const g of [HALL.pingpong, HALL.football]) {
-      expect(g.gx >= r.x0 && g.gx + g.w <= r.x1 && g.gy >= r.y0 && g.gy + g.d <= r.y1).toBe(true)
-    }
+    const a0 = HALL.pingpong
+    expect(a0.gx >= r.x0 && a0.gx + a0.w <= r.x1 && a0.gy >= r.y0 && a0.gy + a0.d <= r.y1).toBe(true)
+    // the table football stands on the open floor beside the corner, below the first two islands and their rugs and clear of the lounge
+    const f = HALL.football
+    expect(f.gy).toBeGreaterThanOrEqual(ISLAND_RECTS[0]!.y1)
+    expect(f.gx).toBeGreaterThanOrEqual(r.x1 - 1)
+    expect(f.gx + f.w).toBeLessThanOrEqual(LOUNGE.sofa.gx - 1)
     // the ping-pong table is 3 cells long with a free walkable cell at each end
     const a = HALL.pingpong
     expect([a.w, a.d]).toEqual([3, 1])

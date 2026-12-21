@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { HALL_SEATS, SEATS } from '../shared/wire'
 import { facingOf } from './facing'
-import { DESKS, HALL, LIFT_CELL, LOUNGE, RD, RW, seatSpots, TABLES, walkable, type GridPt } from './layout'
+import { DESKS, HALL, LIFT_CELL, LOUNGE, RD, ROOM_ROW, RW, seatSpots, TABLES, walkable, type GridPt } from './layout'
 import { bfs } from './path'
 import { MEETING_SEATS, SPOTS, meetingSpot, placeGroups, type PlaceKind, type SpotKind } from './spots'
 
@@ -187,17 +187,19 @@ describe('places of the idle life', () => {
     {
       // table football is played at the handles of its rods, on the two long sides, one player per side, face to face
       const t = HALL.football
-      expect(t.w).toBeGreaterThan(t.d) // long along x: its long sides are the north and south ones
+      expect(t.d).toBeGreaterThan(t.w) // long along y: its long sides are the west and east ones
       const [a, b] = placeGroups('football', 0)[0] as [number, number]
-      const n = SPOTS[a]!, s = SPOTS[b]!
-      expect(Math.floor(n.at.gy)).toBe(t.gy - 1)
-      expect(Math.floor(s.at.gy)).toBe(t.gy + t.d)
-      for (const p of [n, s]) {
-        expect(Math.floor(p.at.gx)).toBeGreaterThanOrEqual(t.gx)
-        expect(Math.floor(p.at.gx)).toBeLessThan(t.gx + t.w)
+      const w = SPOTS[a]!, e = SPOTS[b]!
+      expect(Math.floor(w.at.gx)).toBe(t.gx - 1)
+      expect(Math.floor(e.at.gx)).toBe(t.gx + t.w)
+      for (const p of [w, e]) {
+        expect(Math.floor(p.at.gy)).toBeGreaterThanOrEqual(t.gy)
+        expect(Math.floor(p.at.gy)).toBeLessThan(t.gy + t.d)
       }
-      expect(Math.floor(n.at.gx)).toBe(Math.floor(s.at.gx))
-      expect([n.flip, n.back, s.flip, s.back]).toEqual([true, false, false, true])
+      expect(Math.floor(w.at.gy)).toBe(Math.floor(e.at.gy))
+      expect([w.flip, w.back, e.flip, e.back]).toEqual([false, false, true, true])
+      // nobody plays behind the glass of a meeting room: the rooms start at ROOM_ROW, their glass hides what stands just north of it
+      for (const p of [w, e]) expect(p.at.gy).toBeLessThan(ROOM_ROW - 2)
     }
   })
   test('the arcade place is the cell in front of the cabinet, on the side the screen shows, the player turned to it', () => {

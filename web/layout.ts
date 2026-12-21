@@ -68,12 +68,12 @@ export const LOUNGE = {
   plants: [{ gx: 9, gy: 10 }, { gx: 13, gy: 10 }] as GridPt[],
 }
 // The hall adds a reception counter on the left wall, a coffee bar on the right edge the football and ping-pong tables, in the place of its missing third island, and an arcade cabinet against the left wall.
-// Both tables stand in the area of that island, on rows its desk rows leave free. The ping-pong table is 3 cells long along x, a free cell at each end: its players face each other along the length.
-// The table football is 2 cells long on the desk row below, with a row of free cells between the two tables: its players stand at the handles, one on each long side, facing each other.
+// The ping-pong table stands in the area of that island, on the row its desk rows leave free: 3 cells long along x, a free cell at each end, its players face each other along the length.
+// The table football stands on the open floor beside it, below the rug of the first islands and left of the sofa: 2 cells long along y, its players at the handles, one on each long side, facing each other.
 export const HALL = {
   counter: { gx: 0, gy: 9, w: 1, d: 3 } as Block,
   bar: { gx: 15, gy: 6, w: 1, d: 4 } as Block,
-  football: { gx: 3, gy: 11, w: 2, d: 1 } as Block,
+  football: { gx: 8, gy: 7, w: 1, d: 2 } as Block,
   pingpong: { gx: 3, gy: 9, w: 3, d: 1 } as Block,
   arcade: { gx: 0, gy: 3, w: 1, d: 1 } as Block, // one cabinet against the left wall, between the bookshelf and the whiteboard; its screen faces +x, where the player stands
 }
