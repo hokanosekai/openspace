@@ -22,6 +22,13 @@ describe('Scene', () => {
     sc.sync([sv(1, 3)], true)
     expect(sc.actors.get(1)!.pos).toEqual(seatSpots(3).stand)
   })
+  test('an instant sync drops a session that is gone, no walk to the lift', () => {
+    const sc = new Scene()
+    sc.sync([sv(1, 0), sv(2, 1)], true)
+    sc.sync([sv(2, 1)], true)
+    expect(sc.actors.has(1)).toBe(false)
+    expect(sc.actors.has(2)).toBe(true)
+  })
   test('a session that leaves walks into the lift and disappears', () => {
     const sc = new Scene()
     sc.sync([sv(1, 0)], true)

@@ -109,6 +109,10 @@ export class Scene {
     for (const a of this.actors.values()) {
       if (!seen.has(a.id) && !a.leaving) {
         this.release(a)
+        if (instant) {
+          this.actors.delete(a.id) // gone while the page was away: no walk to the lift
+          continue
+        }
         a.riding = null
         a.leaving = true
         a.target = LIFT_POS
