@@ -241,11 +241,12 @@ describe('lounge and hall furniture', () => {
       }
     })
   })
-  test('the two game tables are apart: two walkable cells between them, so the players do not crowd', () => {
+  test('the two game tables are apart: a row of walkable cells between them', () => {
     const cs = (b: { gx: number; gy: number; w: number; d: number }) => cells(b)
     let gap = Infinity
     for (const a of cs(HALL.football)) for (const b of cs(HALL.pingpong)) gap = Math.min(gap, Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)))
-    expect(gap).toBeGreaterThanOrEqual(3)
+    expect(gap).toBeGreaterThanOrEqual(2)
+    for (let x = Math.min(HALL.football.gx, HALL.pingpong.gx); x < Math.max(HALL.football.gx + HALL.football.w, HALL.pingpong.gx + HALL.pingpong.w); x++) expect(walkable(x, HALL.pingpong.gy + 1)).toBe(true)
   })
   test('the arcade cabinet is one cell of the hall against the left wall, clear of the bookshelf, the clock, the whiteboard, the window and the lift, with a free cell in front for its player', () => {
     const b = HALL.arcade
@@ -262,13 +263,14 @@ describe('lounge and hall furniture', () => {
     expect(islandOnFloor(0, 2)).toBe(false)
     expect(islandOnFloor(1, 2)).toBe(true)
     const r = ISLAND_RECTS[2]!
-    const g = HALL.football
-    // the area of the island, and the row of its stand cells above it (the table football stands there, its players beside it)
-    expect(g.gx >= r.x0 && g.gx + g.w <= r.x1 && g.gy >= r.y0 - 1 && g.gy + g.d <= r.y1).toBe(true)
-    // the ping-pong table, 3 cells long with a free cell at each end, stands in the aisle between the first two islands
+    for (const g of [HALL.pingpong, HALL.football]) {
+      expect(g.gx >= r.x0 && g.gx + g.w <= r.x1 && g.gy >= r.y0 && g.gy + g.d <= r.y1).toBe(true)
+    }
+    // the ping-pong table is 3 cells long with a free walkable cell at each end
     const a = HALL.pingpong
-    expect(Math.max(a.w, a.d)).toBe(3)
-    expect(a.gx >= ISLAND_RECTS[0]!.x1 && a.gx + a.w <= ISLAND_RECTS[1]!.x0).toBe(true)
+    expect([a.w, a.d]).toEqual([3, 1])
+    expect(walkable(a.gx - 1, a.gy)).toBe(true)
+    expect(walkable(a.gx + a.w, a.gy)).toBe(true)
   })
   test('the coffee machine stands on top of the bar, inside its footprint, not cut into it', () => {
     const b = HALL.bar
