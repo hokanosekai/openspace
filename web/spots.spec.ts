@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SEATS } from '../shared/wire'
-import { DESKS, LIFT_CELL, RD, RW, seatSpots, TABLES, walkable, type GridPt } from './layout'
+import { facingOf } from './facing'
+import { DESKS, HALL, LIFT_CELL, LOUNGE, RD, RW, seatSpots, TABLES, walkable, type GridPt } from './layout'
 import { bfs } from './path'
-import { MEETING_SEATS, SPOTS, meetingSpot, type SpotKind } from './spots'
+import { MEETING_SEATS, SPOTS, meetingSpot, placeGroups, type PlaceKind, type SpotKind } from './spots'
 
 const cell = (p: GridPt) => `${Math.floor(p.gx)},${Math.floor(p.gy)}`
 const ofKind = (k: SpotKind) => SPOTS.filter((s) => s.kind === k)
@@ -97,5 +98,100 @@ describe('meeting spots', () => {
     const south = SPOTS[meetingSpot(0, 3)] as (typeof SPOTS)[number]
     expect(south.at.gy).toBeGreaterThan(t.gy + 1)
     expect(south.back).toBe(true)
+  })
+})
+
+describe('places of the idle life', () => {
+  const sizes = (floor: number) => (['coffee', 'window', 'sofa', 'plant', 'chat', 'shelf', 'bar', 'pingpong', 'football'] as PlaceKind[]).map((k) => placeGroups(k, floor).map((g) => g.length))
+  test('a repo floor has two coffee places, two window places, three sofa seats, two plants, two chat pairs and three shelf places', () => {
+    expect(sizes(1)).toEqual([[1, 1], [1, 1], [1, 1, 1], [1, 1], [2, 2], [1, 1, 1], [], [], []])
+  })
+  test('the hall adds the two cells of the coffee bar and the two cells of each game table', () => {
+    expect(sizes(0)).toEqual([[1, 1], [1, 1], [1, 1, 1], [1, 1], [2, 2], [1, 1, 1], [1, 1], [2], [2]])
+  })
+  test('every place spot is a spot of the list, the same index in no two groups', () => {
+    const seen = new Set<number>()
+    for (const k of ['coffee', 'window', 'sofa', 'plant', 'chat', 'shelf', 'bar', 'pingpong', 'football'] as PlaceKind[]) {
+      for (const g of placeGroups(k, 0)) for (const i of g) {
+        expect(SPOTS[i]).toBeDefined()
+        expect(seen.has(i)).toBe(false)
+        seen.add(i)
+      }
+    }
+  })
+  test('the coffee and shelf places are the existing coffee and read spots', () => {
+    for (const g of placeGroups('coffee', 1)) expect(SPOTS[g[0] as number]!.kind).toBe('coffee')
+    for (const g of placeGroups('shelf', 1)) expect(SPOTS[g[0] as number]!.kind).toBe('read')
+  })
+  test('the window places are on the row against the back wall, in front of a window, and show their back', () => {
+    const web = new Set(ofKind('web').map(cell))
+    for (const g of placeGroups('window', 1)) {
+      const s = SPOTS[g[0] as number]!
+      expect(s.at.gy).toBeLessThan(1)
+      expect(web.has(cell(s.at))).toBe(false)
+      expect(facingOf({ pos: s.at, path: [], spot: g[0] as number }).back).toBe(true)
+    }
+    expect(SPOTS[placeGroups('window', 1)[0]![0] as number]!.at.gx).toBeGreaterThan(1.4)
+    expect(SPOTS[placeGroups('window', 1)[0]![0] as number]!.at.gx).toBeLessThan(3.2)
+    expect(SPOTS[placeGroups('window', 1)[1]![0] as number]!.at.gx).toBeGreaterThan(4.6)
+    expect(SPOTS[placeGroups('window', 1)[1]![0] as number]!.at.gx).toBeLessThan(6.4)
+  })
+  test('the sofa seats are the cells in front of the sofa, facing the room', () => {
+    const b = LOUNGE.sofa
+    placeGroups('sofa', 1).forEach(([i], k) => {
+      const s = SPOTS[i as number]!
+      expect(Math.floor(s.at.gx)).toBe(b.gx + k)
+      expect(Math.floor(s.at.gy)).toBe(b.gy + b.d)
+      expect(facingOf({ pos: s.at, path: [], spot: i as number }).back).toBe(false)
+    })
+  })
+  test('a plant place is the cell beside its plant, turned to it', () => {
+    placeGroups('plant', 1).forEach(([i], k) => {
+      const s = SPOTS[i as number]!
+      const pl = LOUNGE.plants[k] as GridPt
+      expect(Math.floor(s.at.gy)).toBe(pl.gy)
+      expect(Math.abs(Math.floor(s.at.gx) - pl.gx)).toBe(1)
+      expect(s.flip).toBe(Math.floor(s.at.gx) > pl.gx)
+    })
+  })
+  test('the two cells of a chat are side by side and look at each other', () => {
+    for (const [a, b] of placeGroups('chat', 1) as [number, number][]) {
+      const l = SPOTS[a]!, r = SPOTS[b]!
+      expect(Math.floor(l.at.gy)).toBe(Math.floor(r.at.gy))
+      expect(Math.floor(r.at.gx) - Math.floor(l.at.gx)).toBe(1)
+      expect([l.flip, r.flip]).toEqual([false, true])
+      expect([l.back, r.back]).toEqual([false, false])
+    }
+  })
+  test('the bar cells are beside the bar, the game players on the two long sides of their table', () => {
+    for (const [i] of placeGroups('bar', 0)) {
+      const s = SPOTS[i as number]!
+      expect(Math.floor(s.at.gx)).toBe(HALL.bar.gx - 1)
+      expect(s.at.gy).toBeGreaterThanOrEqual(HALL.bar.gy)
+      expect(s.at.gy).toBeLessThan(HALL.bar.gy + HALL.bar.d)
+    }
+    for (const [k, t] of [['pingpong', HALL.pingpong], ['football', HALL.football]] as const) {
+      const [a, b] = placeGroups(k, 0)[0] as [number, number]
+      const n = SPOTS[a]!, s = SPOTS[b]!
+      expect(Math.floor(n.at.gy)).toBe(t.gy - 1)
+      expect(Math.floor(s.at.gy)).toBe(t.gy + t.d)
+      for (const p of [n, s]) {
+        expect(p.at.gx).toBeGreaterThanOrEqual(t.gx)
+        expect(p.at.gx).toBeLessThan(t.gx + t.w)
+      }
+      expect([n.flip, n.back]).toEqual([true, false]) // the player on the back side faces the viewer
+      expect([s.flip, s.back]).toEqual([false, true]) // the one on the front side shows its back
+    }
+  })
+  test('every place of a repo floor is walkable and reachable, the hall places too', () => {
+    for (const floor of [0, 1]) {
+      for (const k of ['coffee', 'window', 'sofa', 'plant', 'chat', 'shelf', 'bar', 'pingpong', 'football'] as PlaceKind[]) {
+        for (const g of placeGroups(k, floor)) for (const i of g) {
+          const c = cell(SPOTS[i as number]!.at).split(',').map(Number) as [number, number]
+          expect(walkable(c[0], c[1])).toBe(true)
+          expect(bfs(walkable, LIFT_CELL, { x: c[0], y: c[1] })).not.toBeNull()
+        }
+      }
+    }
   })
 })

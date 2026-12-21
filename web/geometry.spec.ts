@@ -225,7 +225,8 @@ describe('lounge and hall furniture', () => {
     const fixed = [
       ...ROOM_WALLS.flat().map((c) => ({ x: c.x, y: c.y })),
       ...[{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 14, y: 0 }, { x: 15, y: 0 }, { x: 12, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 12 }],
-      ...SPOTS.map((s) => ({ x: Math.floor(s.at.gx), y: Math.floor(s.at.gy) })),
+      // the places of the lounge and the hall stand beside the piece they serve (spots.spec checks that), so they are left out here
+      ...SPOTS.filter((s) => !['sofa', 'plant', 'chat', 'bar', 'pingpong', 'football'].includes(s.kind)).map((s) => ({ x: Math.floor(s.at.gx), y: Math.floor(s.at.gy) })),
     ]
     const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1
     pieces.forEach((p, i) => {
