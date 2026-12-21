@@ -34,6 +34,8 @@ jobs:
       - run: npm i -g @anthropic-ai/claude-code
       - name: Validate marketplace and plugin
         run: claude plugin validate .
+      - name: Plugin tests
+        run: claude plugin test .
 
   test:
     runs-on: ubuntu-latest
