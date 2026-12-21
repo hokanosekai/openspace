@@ -810,7 +810,7 @@ describe('meetings, lifecycle', () => {
   const agents = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, type: 'Explore', desc: '', startedAt: i }))
   const mk = (id: number, seat: number, over: object = {}) => sv(id, seat, { status: 'working', tool: 'Agent', agents: agents(2), ...over })
   const run = (sc: Scene, m: Map<number, SessionView>, from: number, ticks: number) => { for (let i = 0; i < ticks; i++) { sc.tick(m, from + i * 100, from + i * 100); sc.step(100) } }
-  test('a session gone stale mid-meeting keeps its table: the next meeting never sits on its seat', () => {
+  test('a session gone stale mid-meeting frees its room: the next meeting takes it', () => {
     const sc = new Scene()
     const m = new Map([[1, mk(1, 0, { arrivedAt: 1 })]])
     sc.sync(m.values(), true)
@@ -820,10 +820,10 @@ describe('meetings, lifecycle', () => {
     m.set(2, mk(2, 4, { arrivedAt: 2 }))
     sc.sync(m.values(), true)
     run(sc, m, 20_000, 100)
-    expect(sc.actors.get(1)!.spot).toBe(meetingSpot(0, 0))
-    expect(sc.actors.get(2)!.spot).toBe(meetingSpot(1, 0))
+    expect(sc.actors.get(1)!.place).toBe('desk')
+    expect(sc.actors.get(2)!.spot).toBe(meetingSpot(0, 0))
   })
-  test('on a repo floor the next meeting takes the second room while a stale avatar holds the first', () => {
+  test('on a repo floor the next meeting takes the first room once a stale avatar freed it', () => {
     const sc = new Scene()
     sc.setView(1)
     const m = new Map([[1, mk(1, 0, { floor: 1, arrivedAt: 1 })]])
@@ -834,7 +834,7 @@ describe('meetings, lifecycle', () => {
     m.set(2, mk(2, 4, { floor: 1, arrivedAt: 2 }))
     sc.sync(m.values(), true)
     run(sc, m, 20_000, 100)
-    expect(sc.actors.get(2)!.spot).toBe(meetingSpot(1, 0))
+    expect(sc.actors.get(2)!.spot).toBe(meetingSpot(0, 0))
     expect(sc.actors.get(2)!.place).toBe('meeting')
   })
   test('a walker leaving a meeting with no free spot of its next kind walks to its desk', () => {
@@ -1022,6 +1022,126 @@ describe('meetings, the hall', () => {
     run(sc, m, 20_000, 300)
     expect(sc.actors.get(3)!.floor).toBe(2)
     expect([...sc.roomsInUse(0)]).toEqual([])
+  })
+})
+
+describe('meetings, renumbers, stale sessions and ordering', () => {
+  const agents = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, type: 'Explore', desc: '', startedAt: i }))
+  const mk = (id: number, seat: number, over: object = {}) => sv(id, seat, { status: 'working', tool: 'Agent', floor: 1, repo: 'mono', agents: agents(2), ...over })
+  const run = (sc: Scene, m: Map<number, SessionView>, from: number, ticks: number) => { for (let i = 0; i < ticks; i++) { sc.tick(m, from + i * 100, from + i * 100); sc.step(100) } }
+  const slots = (sc: Scene) => (sc as unknown as { meets: Map<number, { table: number; floor: number; home: number }> }).meets
+  const three = (floor: number, over: object = {}) => new Map([[1, mk(1, 0, { floor, arrivedAt: 1, ...over })], [2, mk(2, 4, { floor, arrivedAt: 2, ...over })], [3, mk(3, 8, { floor, arrivedAt: 3, ...over })]])
+  test('a floor renumbered during a hall trip does not end the meeting, the group returns to the new floor', () => {
+    const sc = new Scene()
+    sc.setView(0)
+    let m = three(2)
+    sc.sync(m.values(), true)
+    run(sc, m, 0, 200)
+    expect(sc.actors.get(3)!.floor).toBe(0)
+    m = three(1)
+    sc.sync(m.values())
+    run(sc, m, 1_000, 100)
+    expect(sc.actors.get(3)!.place).toBe('meeting')
+    expect(sc.actors.get(3)!.floor).toBe(0)
+    expect(sc.actors.get(3)!.spot).toBe(meetingSpot(0, 0)) // the same room, not another one
+    expect(slots(sc).get(3)).toEqual({ table: 0, floor: 0, home: 1 })
+    m.set(3, mk(3, 8, { floor: 1, arrivedAt: 3, tool: 'Bash' }))
+    run(sc, m, 20_000, 300)
+    expect(sc.actors.get(3)!.floor).toBe(1)
+    expect(sc.actors.get(3)!.place).toBe('desk')
+    expect([...sc.roomsInUse(0)]).toEqual([])
+  })
+  test('a group riding to the hall while its floor is renumbered still holds its meeting there', () => {
+    const sc = new Scene()
+    sc.setView(2)
+    let m = three(2)
+    sc.sync(m.values(), true)
+    sc.tick(m, 0, 0)
+    expect(sc.actors.get(3)!.riding).toBe(0)
+    m = three(1)
+    sc.sync(m.values())
+    run(sc, m, 100, 1)
+    expect(sc.actors.get(3)!.riding).toBe(0)
+    expect(slots(sc).get(3)).toEqual({ table: 0, floor: 0, home: 1 })
+    run(sc, m, 200, 300)
+    const a = sc.actors.get(3)!
+    expect(a.floor).toBe(0)
+    expect(a.riding).toBeNull()
+    expect(a.place).toBe('meeting')
+    expect(a.spot).toBe(meetingSpot(0, 0))
+  })
+  test('a session that loses its seat ends its meeting and frees its room', () => {
+    const sc = new Scene()
+    sc.setView(1)
+    let m = three(1)
+    sc.sync(m.values(), true)
+    run(sc, m, 0, 200)
+    m = new Map([[1, m.get(1)!], [2, m.get(2)!], [3, { ...m.get(3)!, seat: null }]])
+    sc.sync(m.values())
+    run(sc, m, 1_000, 10)
+    expect([...sc.roomsInUse(0)]).toEqual([])
+    expect((sc as unknown as { meets: Map<number, unknown> }).meets.has(3)).toBe(false)
+  })
+  test('a stale session leaves its meeting room at once and goes back to its desk', () => {
+    const sc = new Scene()
+    const m = new Map([[1, mk(1, 0, { floor: 0, arrivedAt: 1 })]])
+    sc.sync(m.values(), true)
+    run(sc, m, 0, 100)
+    expect(sc.actors.get(1)!.spot).toBe(meetingSpot(0, 0))
+    m.set(1, mk(1, 0, { floor: 0, arrivedAt: 1, status: 'stale' }))
+    run(sc, m, 10_000, 100)
+    expect(sc.actors.get(1)!.place).toBe('desk')
+    expect(sc.helpers.get('1:a0')!.place).toBe('desk')
+    expect([...sc.roomsInUse(0)]).toEqual([])
+    m.set(2, mk(2, 4, { floor: 0, arrivedAt: 2 }))
+    sc.sync(m.values(), true)
+    run(sc, m, 20_000, 100)
+    expect(sc.actors.get(2)!.spot).toBe(meetingSpot(0, 0))
+  })
+  test('the same sessions in another map order get the same rooms', () => {
+    const rooms = (order: number[]) => {
+      const sc = new Scene()
+      const all = new Map([[1, mk(1, 0, { floor: 0, arrivedAt: 1 })], [2, mk(2, 4, { floor: 0, arrivedAt: 2 })], [3, mk(3, 8, { floor: 0, arrivedAt: 3 })]])
+      const m = new Map(order.map((id) => [id, all.get(id)!] as const))
+      sc.sync(m.values(), true)
+      run(sc, m, 0, 100)
+      return [1, 2, 3].map((id) => sc.actors.get(id)!.spot)
+    }
+    expect(rooms([3, 2, 1])).toEqual(rooms([1, 2, 3]))
+    expect(rooms([2, 3, 1])).toEqual([meetingSpot(0, 0), meetingSpot(1, 0), null])
+  })
+  test('the longest waiting takes the room, whatever the ids: arrival decides, then the id breaks a tie', () => {
+    const first = (a: number, b: number) => {
+      const sc = new Scene()
+      const m = new Map([
+        [1, mk(1, 0, { floor: 0, arrivedAt: 1 })], [2, mk(2, 4, { floor: 0, arrivedAt: 2 })],
+        [9, mk(9, 8, { floor: 0, arrivedAt: a })], [5, mk(5, 9, { floor: 0, arrivedAt: b })],
+      ])
+      sc.sync(m.values(), true)
+      run(sc, m, 0, 100)
+      m.set(1, mk(1, 0, { floor: 0, arrivedAt: 1, tool: 'Bash' }))
+      run(sc, m, 10_000, 100)
+      return [sc.actors.get(9)!.place, sc.actors.get(5)!.place]
+    }
+    expect(first(3, 4)).toEqual(['meeting', 'desk']) // id 9 arrived first although its id is higher
+    expect(first(4, 3)).toEqual(['desk', 'meeting'])
+    expect(first(3, 3)).toEqual(['desk', 'meeting']) // a tie: the lower id
+  })
+  test('roomsInUse follows the meetings: two rooms, then one once a meeting ended, and a hall with both', () => {
+    const sc = new Scene()
+    sc.setView(1)
+    const m = new Map([[1, mk(1, 0, { arrivedAt: 1 })], [2, mk(2, 4, { arrivedAt: 2 })]])
+    sc.sync(m.values(), true)
+    run(sc, m, 0, 100)
+    expect([...sc.roomsInUse(1)]).toEqual([0, 1])
+    m.set(2, mk(2, 4, { arrivedAt: 2, tool: 'Bash' }))
+    run(sc, m, 10_000, 100)
+    expect([...sc.roomsInUse(1)]).toEqual([0])
+    const hall = new Scene()
+    const h = new Map([[1, mk(1, 0, { floor: 0, arrivedAt: 1 })], [2, mk(2, 4, { floor: 0, arrivedAt: 2 })]])
+    hall.sync(h.values(), true)
+    run(hall, h, 0, 100)
+    expect([...hall.roomsInUse(0)].sort()).toEqual([0, 1])
   })
 })
 

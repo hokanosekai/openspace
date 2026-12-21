@@ -56,6 +56,7 @@ export class Scene {
   private view = 0 // floor on screen: only there walks are played
   private meets = new Map<number, Slot>() // id -> the room its meeting holds
   private metOff = new Map<number, number>() // id -> since when its meeting condition is false
+  private metRepo = new Map<number, string>() // id -> the repo of the session when its meeting got a room: a floor change within it is a renumber
   private coffeeMs: number
 
   constructor(opts: { coffeeMs?: number } = {}) {
@@ -122,7 +123,11 @@ export class Scene {
     this.reconcileFloors(sessions)
     for (const a of this.actors.values()) {
       const s = sessions.get(a.id)
-      if (a.leaving || a.riding !== null || !s || s.status === 'stale') continue
+      if (a.leaving || a.riding !== null || !s) continue
+      if (s.status === 'stale') {
+        if (a.place === 'meeting') this.go(a, 'desk') // a stale session never meets: it frees its seat and goes back to its desk
+        continue
+      }
       const slot = this.meets.get(a.id)
       if (slot) {
         this.meetGo(a, slot, 0)
@@ -141,7 +146,11 @@ export class Scene {
     for (const h of this.helpers.values()) {
       const s = sessions.get(h.id)
       const ag = s?.agents.find((x) => x.id === h.agentId)
-      if (h.leaving || h.riding !== null || !s || !ag || s.status === 'stale') continue
+      if (h.leaving || h.riding !== null || !s || !ag) continue
+      if (s.status === 'stale') {
+        if (h.place === 'meeting') this.go(h, 'desk')
+        continue
+      }
       const slot = this.meets.get(h.id)
       if (slot) {
         this.meetGo(h, slot, 1 + s.agents.findIndex((x) => x.id === h.agentId))
@@ -340,7 +349,7 @@ export class Scene {
     }
   }
 
-  // The rooms nobody may take: the ones a meeting holds, and the ones somebody still sits in (a meeting that just ended frees its room once everybody has left).
+  // The rooms nobody may take: the ones a meeting holds, and the ones somebody still sits in (a meeting that just ended frees its room as soon as each avatar starts walking back to its desk).
   private takenRooms(): Set<string> {
     const used = new Set<string>()
     for (const slot of this.meets.values()) used.add(roomKey(slot.floor, slot.table))
@@ -366,7 +375,13 @@ export class Scene {
   private syncMeetings(sessions: ReadonlyMap<number, SessionView>, mono: number): void {
     for (const [id, slot] of [...this.meets]) {
       const s = sessions.get(id)
-      let over = !s || s.floor !== slot.home
+      const a = this.actors.get(id)
+      let over = !s || s.seat === null || s.status === 'stale' || a === undefined || a.leaving
+      if (s && !over && s.floor !== slot.home) {
+        // A renumber (a lower floor dissolved, same repo) moves the home of the meeting, whatever the walkers are doing; any other floor change ends it.
+        if (slot.home !== 0 && s.floor !== 0 && this.metRepo.get(id) === s.repo) this.meets.set(id, { ...slot, floor: slot.floor === slot.home ? s.floor : slot.floor, home: s.floor })
+        else over = true
+      }
       if (s && !over) {
         if (inMeeting(s)) this.metOff.delete(id)
         else {
@@ -378,6 +393,7 @@ export class Scene {
       if (over) {
         this.meets.delete(id)
         this.metOff.delete(id)
+        this.metRepo.delete(id)
       }
     }
     const waiting = [...sessions.values()]
@@ -386,7 +402,10 @@ export class Scene {
         return inMeeting(s) && !this.meets.has(s.id) && a !== undefined && !a.leaving && a.riding === null
       })
       .map((s) => ({ id: s.id, floor: s.floor, arrivedAt: s.arrivedAt }))
-    for (const [id, slot] of assignRooms(waiting, this.takenRooms())) this.meets.set(id, slot)
+    for (const [id, slot] of assignRooms(waiting, this.takenRooms())) {
+      this.meets.set(id, slot)
+      this.metRepo.set(id, sessions.get(id)?.repo ?? '')
+    }
   }
 
   // Participant k (0 is the session) of a meeting goes to its seat.
