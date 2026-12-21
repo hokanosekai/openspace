@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { HALL_SEATS, SEATS } from '../shared/wire'
 import { facingOf } from './facing'
-import { DESKS, HALL, LIFT_CELL, LOUNGE, RD, ROOM_ROW, RW, seatSpots, TABLES, walkable, type GridPt } from './layout'
+import { DESKS, HALL, LIFT_CELL, LOUNGE, RD, ROOM_ROW, RW, seatSpots, TABLES, walkable, walkableOn, type GridPt } from './layout'
 import { bfs } from './path'
 import { MEETING_SEATS, SPOTS, meetingSpot, placeGroups, type PlaceKind, type SpotKind } from './spots'
 
@@ -30,12 +30,13 @@ describe('spots', () => {
       expect(s.at.gy).toBeGreaterThan(0)
       expect(s.at.gy).toBeLessThan(RD)
       const c = { x: Math.floor(s.at.gx), y: Math.floor(s.at.gy) }
-      expect(walkable(c.x, c.y)).toBe(true)
-      expect(bfs(walkable, LIFT_CELL, c)).not.toBeNull()
+      const walk = (x: number, y: number) => walkableOn(s.hall ? 0 : 1, x, y) // a hall spot is walked to on the hall map
+      expect(walk(c.x, c.y)).toBe(true)
+      expect(bfs(walk, LIFT_CELL, c)).not.toBeNull()
     }
   })
   test('a spot is never a desk cell, nor the cell of a seat stand or of a subagent spot, nor another spot', () => {
-    const desks = new Set(DESKS.flatMap((d) => [`${d.gx},${d.gy}`, `${d.gx + 1},${d.gy}`]))
+    const desksOf = (n: number) => new Set(DESKS.slice(0, n).flatMap((d) => [`${d.gx},${d.gy}`, `${d.gx + 1},${d.gy}`]))
     const stands = (n: number) => new Set(Array.from({ length: n }, (_, i) => cell(seatSpots(i).stand)))
     const agents = (n: number) => new Set(Array.from({ length: n }, (_, i) => seatSpots(i).agents.map(cell)).flat())
     const seen = new Set<string>()
@@ -43,7 +44,7 @@ describe('spots', () => {
       const c = cell(s.at)
       // a spot of the hall only has to keep clear of the seats the hall has (no third island there)
       const n = s.hall ? HALL_SEATS : SEATS
-      expect(desks.has(c)).toBe(false)
+      expect(desksOf(n).has(c)).toBe(false)
       expect(stands(n).has(c)).toBe(false)
       expect(agents(n).has(c)).toBe(false)
       expect(seen.has(c)).toBe(false)
@@ -225,8 +226,9 @@ describe('places of the idle life', () => {
       for (const k of ['coffee', 'window', 'sofa', 'plant', 'chat', 'shelf', 'bar', 'pingpong', 'football', 'arcade'] as PlaceKind[]) {
         for (const g of placeGroups(k, floor)) for (const i of g) {
           const c = cell(SPOTS[i as number]!.at).split(',').map(Number) as [number, number]
-          expect(walkable(c[0], c[1])).toBe(true)
-          expect(bfs(walkable, LIFT_CELL, { x: c[0], y: c[1] })).not.toBeNull()
+          const walk = (x: number, y: number) => walkableOn(floor, x, y)
+          expect(walk(c[0], c[1])).toBe(true)
+          expect(bfs(walk, LIFT_CELL, { x: c[0], y: c[1] })).not.toBeNull()
         }
       }
     }

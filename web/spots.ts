@@ -46,13 +46,13 @@ export const SPOTS: Spot[] = [
   { kind: 'chat', at: { gx: 10.5, gy: 11.5 }, flip: true, back: false, idle: { place: 'chat', group: 0 } },
   { kind: 'chat', at: { gx: 12.5, gy: 11.5 }, flip: false, back: false, idle: { place: 'chat', group: 1 } },
   { kind: 'chat', at: { gx: 13.5, gy: 11.5 }, flip: true, back: false, idle: { place: 'chat', group: 1 } },
-  // the hall: two cells at the coffee bar, a player at each end of the ping-pong table, facing each other along its length, and one on each long side of the table football, at the handles (the hall has no third island: its stand and subagent cells are free there)
+  // the hall: two cells at the coffee bar, a player at each end of the ping-pong table, facing each other along its length, and one on each long side of the table football, at the handles (the hall has no third island: its stand, subagent and desk cells are free there)
   { kind: 'bar', at: { gx: 14.5, gy: 8.5 }, flip: false, back: false, idle: { place: 'bar', group: 0 }, hall: true },
   { kind: 'bar', at: { gx: 14.5, gy: 9.5 }, flip: false, back: false, idle: { place: 'bar', group: 1 }, hall: true },
-  { kind: 'pingpong', at: { gx: 2.5, gy: 9.5 }, flip: false, back: false, idle: { place: 'pingpong', group: 0 }, hall: true },
-  { kind: 'pingpong', at: { gx: 6.5, gy: 9.5 }, flip: true, back: true, idle: { place: 'pingpong', group: 0 }, hall: true },
-  { kind: 'football', at: { gx: 7.5, gy: 7.5 }, flip: false, back: false, idle: { place: 'football', group: 0 }, hall: true },
-  { kind: 'football', at: { gx: 9.5, gy: 7.5 }, flip: true, back: true, idle: { place: 'football', group: 0 }, hall: true },
+  { kind: 'pingpong', at: { gx: 2.5, gy: 11.5 }, flip: false, back: false, idle: { place: 'pingpong', group: 0 }, hall: true },
+  { kind: 'pingpong', at: { gx: 6.5, gy: 11.5 }, flip: true, back: true, idle: { place: 'pingpong', group: 0 }, hall: true },
+  { kind: 'football', at: { gx: 3.5, gy: 8.5 }, flip: false, back: false, idle: { place: 'football', group: 0 }, hall: true },
+  { kind: 'football', at: { gx: 5.5, gy: 8.5 }, flip: true, back: true, idle: { place: 'football', group: 0 }, hall: true },
   // one player in front of the arcade cabinet on the left wall, back to the viewer: the screen shows over the shoulder
   { kind: 'arcade', at: { gx: 1.35, gy: 3.2 }, flip: true, back: true, idle: { place: 'arcade', group: 0 }, hall: true },
 ]

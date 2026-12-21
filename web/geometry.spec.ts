@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { fitScale, toGrid, toScreen } from './iso'
-import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, RUGS, rugColor, rugRepos, seatSpots, walkable, RD, RW, LIFT_CELL, LIFT_POS, TABLES, LOUNGE, HALL, islandOnFloor, BAR_MACHINE } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, RUGS, rugColor, rugRepos, seatSpots, walkable, walkableOn, RD, RW, LIFT_CELL, LIFT_POS, TABLES, LOUNGE, HALL, islandOnFloor, BAR_MACHINE } from './layout'
 import { bfs } from './path'
 import { MEETING_SEATS, SPOTS, meetingSpot } from './spots'
 import { HALL_SEATS, ISLAND_SIZE, SEATS, islandOf } from '../shared/wire'
@@ -245,7 +245,22 @@ describe('lounge and hall furniture', () => {
     const cs = (b: { gx: number; gy: number; w: number; d: number }) => cells(b)
     let gap = Infinity
     for (const a of cs(HALL.football)) for (const b of cs(HALL.pingpong)) gap = Math.min(gap, Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)))
-    expect(gap).toBeGreaterThanOrEqual(3) // a free cell between them at least, and the players at the ends do not touch the other table
+    expect(gap).toBeGreaterThanOrEqual(2) // one free row between them
+    for (let x = HALL.football.gx - 1; x <= HALL.football.gx + HALL.football.w; x++) expect(walkableOn(0, x, 10)).toBe(true)
+  })
+  test('the hall walks over the island it has no desks for: its desk cells are free there, still blocked on a repo floor, the pieces and the other desks stay blocked', () => {
+    const freed = new Set(DESKS.slice(HALL_SEATS).flatMap((d) => [`${d.gx},${d.gy}`, `${d.gx + 1},${d.gy}`]))
+    const piece = new Set(all.flatMap(cells).map((c) => `${c.x},${c.y}`))
+    for (let x = -1; x <= RW; x++) for (let y = -1; y <= RD; y++) {
+      const k = `${x},${y}`
+      expect(walkableOn(1, x, y)).toBe(walkable(x, y)) // a repo floor is the map as it was
+      expect(walkableOn(2, x, y)).toBe(walkable(x, y))
+      expect(walkableOn(0, x, y)).toBe(freed.has(k) ? !piece.has(k) : walkable(x, y))
+    }
+    for (const k of freed) { const [x, y] = k.split(',').map(Number) as [number, number]; expect(walkable(x, y)).toBe(false) }
+    expect(walkableOn(0, 6, 11)).toBe(true)
+    expect(walkableOn(1, 6, 11)).toBe(false)
+    for (const d of DESKS.slice(0, HALL_SEATS)) expect(walkableOn(0, d.gx, d.gy)).toBe(false) // the desks the hall has stay desks
   })
   test('the arcade cabinet is one cell of the hall against the left wall, clear of the bookshelf, the clock, the whiteboard, the window and the lift, with a free cell in front for its player', () => {
     const b = HALL.arcade
@@ -262,18 +277,17 @@ describe('lounge and hall furniture', () => {
     expect(islandOnFloor(0, 2)).toBe(false)
     expect(islandOnFloor(1, 2)).toBe(true)
     const r = ISLAND_RECTS[2]!
-    const a0 = HALL.pingpong
-    expect(a0.gx >= r.x0 && a0.gx + a0.w <= r.x1 && a0.gy >= r.y0 && a0.gy + a0.d <= r.y1).toBe(true)
-    // the table football stands on the open floor beside the corner, below the first two islands and their rugs and clear of the lounge
-    const f = HALL.football
-    expect(f.gy).toBeGreaterThanOrEqual(ISLAND_RECTS[0]!.y1)
-    expect(f.gx).toBeGreaterThanOrEqual(r.x1 - 1)
-    expect(f.gx + f.w).toBeLessThanOrEqual(LOUNGE.sofa.gx - 1)
-    // the ping-pong table is 3 cells long with a free walkable cell at each end
+    for (const g of [HALL.pingpong, HALL.football]) expect(g.gx >= r.x0 && g.gx + g.w <= r.x1 && g.gy >= r.y0 && g.gy + g.d <= r.y1).toBe(true)
+    // the ping-pong table is 3 cells long along x, on the front desk row of that island, by the glass room, with a free walkable cell at each end in the hall
     const a = HALL.pingpong
     expect([a.w, a.d]).toEqual([3, 1])
-    expect(walkable(a.gx - 1, a.gy)).toBe(true)
-    expect(walkable(a.gx + a.w, a.gy)).toBe(true)
+    expect(a.gy).toBe(11)
+    expect(walkableOn(0, a.gx - 1, a.gy)).toBe(true)
+    expect(walkableOn(0, a.gx + a.w, a.gy)).toBe(true)
+    // the table football stands where the ping-pong table was: the first desk row of that island, long along y
+    const f = HALL.football
+    expect([f.w, f.d]).toEqual([1, 2])
+    expect(f.gy).toBe(8)
   })
   test('the coffee machine stands on top of the bar, inside its footprint, not cut into it', () => {
     const b = HALL.bar

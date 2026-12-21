@@ -2,7 +2,7 @@
 import { toolKind } from '../shared/tools'
 import type { SessionView } from '../shared/wire'
 import { asking } from './anim'
-import { LIFT_POS, seatSpots, walkable, type GridPt } from './layout'
+import { LIFT_POS, seatSpots, walkableOn, type GridPt } from './layout'
 import { lookKey, modelFamily, type Family } from './look'
 import { assignRooms, destOf, inMeeting, roomKey, type Slot } from './meeting'
 import { DEFAULTS, freeze, napOf, Planner, slotOf, type Config, type Held, type Outcome, type Plan, type PlanIn } from './idle'
@@ -46,8 +46,9 @@ const cellOf = (p: GridPt) => ({ x: Math.floor(p.gx), y: Math.floor(p.gy) })
 const same = (a: GridPt, b: GridPt) => a.gx === b.gx && a.gy === b.gy
 const spotKey = (floor: number, i: number): string => `${floor}:${i}`
 
-export function route(from: GridPt, to: GridPt): GridPt[] {
-  const cells = bfs(walkable, cellOf(from), cellOf(to))
+// The way between two points on a floor: the hall walks over the cells of the desks it has no seats for.
+export function route(from: GridPt, to: GridPt, floor: number): GridPt[] {
+  const cells = bfs((x, y) => walkableOn(floor, x, y), cellOf(from), cellOf(to))
   if (!cells) return [{ ...to }]
   const pts = cells.slice(1).map((c) => ({ gx: c.x + 0.5, gy: c.y + 0.5 }))
   pts.pop()
@@ -107,7 +108,7 @@ export class Scene {
       }
       if (!a) {
         this.actors.set(s.id, {
-          id: s.id, key: lookKey(s), keyPinned: s.sid !== '', family: modelFamily(s.model), pos: inst ? { ...spot } : { ...LIFT_POS }, path: inst ? [] : route(LIFT_POS, spot), target: spot, home: spot,
+          id: s.id, key: lookKey(s), keyPinned: s.sid !== '', family: modelFamily(s.model), pos: inst ? { ...spot } : { ...LIFT_POS }, path: inst ? [] : route(LIFT_POS, spot, s.floor), target: spot, home: spot,
           place: 'desk', spot: null, hyst: new Hysteresis(), leaving: false, floor: s.floor, riding: null, repo: s.repo,
           base: s.floor, act: null, actRepo: null, idleAway: false, run: false, book: false, nap: null, napSpots: [], startle: 0, dwell: 0,
         })
@@ -120,7 +121,7 @@ export class Scene {
         a.home = spot
         a.place = 'desk'
         a.target = spot
-        a.path = route(a.pos, spot)
+        a.path = route(a.pos, spot, a.floor)
       }
     }
     for (const a of this.actors.values()) {
@@ -139,7 +140,7 @@ export class Scene {
         a.idleAway = false
         this.unnap(a)
         a.target = LIFT_POS
-        a.path = route(a.pos, LIFT_POS)
+        a.path = route(a.pos, LIFT_POS, a.floor)
       }
     }
     this.syncHelpers(list, instant)
@@ -326,13 +327,13 @@ export class Scene {
       // it came back before the lift took it
       w.riding = null
       w.target = home
-      w.path = route(w.pos, home)
+      w.path = route(w.pos, home, w.floor)
       return
     }
     if (w.floor === this.view) {
       if (w.riding === null) {
         w.target = LIFT_POS
-        w.path = route(w.pos, LIFT_POS)
+        w.path = route(w.pos, LIFT_POS, w.floor)
       }
       w.riding = to
       return
@@ -346,7 +347,7 @@ export class Scene {
     w.target = w.home
     if (to === this.view) {
       w.pos = { ...LIFT_POS }
-      w.path = route(LIFT_POS, w.home)
+      w.path = route(LIFT_POS, w.home, to)
     } else {
       w.pos = { ...w.home }
       w.path = []
@@ -394,7 +395,7 @@ export class Scene {
       this.release(w)
       w.place = 'desk'
       w.target = w.home
-      w.path = route(w.pos, w.home)
+      w.path = route(w.pos, w.home, w.floor)
       return
     }
     if (w.place === want && w.spot !== null) return
@@ -408,7 +409,7 @@ export class Scene {
     w.spot = i
     w.place = want
     w.target = (SPOTS[i] as (typeof SPOTS)[number]).at
-    w.path = route(w.pos, w.target)
+    w.path = route(w.pos, w.target, w.floor)
   }
 
   // The place of an act. A book is fetched first: the avatar walks to the shelf place of the plan, takes a book (a short while there), and carries it to the sofa.
@@ -460,7 +461,7 @@ export class Scene {
     w.spot = idx
     w.place = sp.kind
     w.target = { ...sp.at }
-    w.path = route(w.pos, w.target)
+    w.path = route(w.pos, w.target, w.floor)
   }
 
   // The floor a session's subagents are meant to be on: their own, or the hall while the meeting of the session holds a hall room.
@@ -581,7 +582,7 @@ export class Scene {
     this.release(a)
     a.place = 'desk'
     a.target = a.home
-    a.path = route(a.pos, a.home)
+    a.path = route(a.pos, a.home, a.floor)
   }
 
   // Sitting at its desk, on the floor of its session: not walking, not on the lift.
@@ -742,7 +743,7 @@ export class Scene {
     w.place = 'meeting'
     w.spot = d.spot
     w.target = d.at
-    w.path = route(w.pos, d.at)
+    w.path = route(w.pos, d.at, w.floor)
   }
 
   private syncHelpers(sessions: Iterable<SessionView>, instant = false): void {
@@ -761,7 +762,7 @@ export class Scene {
         h.leaving = true
         h.place = 'desk'
         h.target = LIFT_POS
-        h.path = route(h.pos, LIFT_POS)
+        h.path = route(h.pos, LIFT_POS, h.floor)
       } else this.helpers.delete(key)
     }
     for (const [key, w] of want) {
@@ -783,12 +784,12 @@ export class Scene {
         h.hyst = new Hysteresis()
         h.home = w.home
         h.target = w.home
-        h.path = route(h.pos, w.home)
+        h.path = route(h.pos, w.home, h.floor)
       } else if (!same(h.home, w.home)) {
         h.home = w.home
         if (h.place === 'desk') {
           h.target = w.home
-          h.path = route(h.pos, w.home)
+          h.path = route(h.pos, w.home, h.floor)
         }
       }
     }

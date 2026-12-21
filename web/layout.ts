@@ -68,13 +68,13 @@ export const LOUNGE = {
   plants: [{ gx: 9, gy: 10 }, { gx: 13, gy: 10 }] as GridPt[],
 }
 // The hall adds a reception counter on the left wall, a coffee bar on the right edge the football and ping-pong tables, in the place of its missing third island, and an arcade cabinet against the left wall.
-// The ping-pong table stands in the area of that island, on the row its desk rows leave free: 3 cells long along x, a free cell at each end, its players face each other along the length.
-// The table football stands on the open floor beside it, below the rug of the first islands and left of the sofa: 2 cells long along y, its players at the handles, one on each long side, facing each other.
+// Both tables stand in the area of that island. The ping-pong table is on its front desk row, by the glass room: 3 cells long along x, a free cell at each end (in the hall the desk cells of the island are walkable, see walkableOn), its players face each other along the length.
+// The table football is on its back desk row, 2 cells long along y: its players at the handles, one on each long side, facing each other. A free row lies between the two tables.
 export const HALL = {
   counter: { gx: 0, gy: 9, w: 1, d: 3 } as Block,
   bar: { gx: 15, gy: 6, w: 1, d: 4 } as Block,
-  football: { gx: 8, gy: 7, w: 1, d: 2 } as Block,
-  pingpong: { gx: 3, gy: 9, w: 3, d: 1 } as Block,
+  football: { gx: 4, gy: 8, w: 1, d: 2 } as Block,
+  pingpong: { gx: 3, gy: 11, w: 3, d: 1 } as Block,
   arcade: { gx: 0, gy: 3, w: 1, d: 1 } as Block, // one cabinet against the left wall, between the bookshelf and the whiteboard; its screen faces +x, where the player stands, centred on it
 }
 // The coffee machine of the bar stands on its top, at its far end: its footprint lies inside the bar's.
@@ -97,11 +97,22 @@ for (const t of TABLES) {
 }
 for (const room of ROOM_WALLS) for (const c of room) BLOCKED.add(`${c.x},${c.y}`)
 // The lounge and the hall furniture are blocked on every floor, drawn or not, so the walkable map is the same everywhere.
-for (const b of [LOUNGE.sofa, LOUNGE.table, ...Object.values(HALL)]) for (const k of blockCells(b)) BLOCKED.add(k)
-for (const pl of LOUNGE.plants) BLOCKED.add(`${pl.gx},${pl.gy}`)
+const PIECES = new Set<string>()
+for (const b of [LOUNGE.sofa, LOUNGE.table, ...Object.values(HALL)]) for (const k of blockCells(b)) PIECES.add(k)
+for (const pl of LOUNGE.plants) PIECES.add(`${pl.gx},${pl.gy}`)
+for (const k of PIECES) BLOCKED.add(k)
+// The hall has no third island: the cells of its desks are free floor there, and the games stand on them. A repo floor keeps its island.
+const HALL_FREE = new Set<string>()
+DESKS.slice(HALL_SEATS).forEach((d) => { HALL_FREE.add(`${d.gx},${d.gy}`); HALL_FREE.add(`${d.gx + 1},${d.gy}`) })
 
 export function walkable(x: number, y: number): boolean {
   return x >= 0 && y >= 0 && x < RW && y < RD && !BLOCKED.has(`${x},${y}`)
+}
+
+// The walkable map of a floor: the hall (0) walks over the cells of the desks it does not have, a repo floor is the map above. Pieces stay blocked on both.
+export function walkableOn(floor: number, x: number, y: number): boolean {
+  if (walkable(x, y)) return true
+  return floor === 0 && HALL_FREE.has(`${x},${y}`) && !PIECES.has(`${x},${y}`)
 }
 
 // The floor patch under each island, a little wider than its desks and the subagent spots.

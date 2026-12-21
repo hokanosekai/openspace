@@ -56,7 +56,7 @@ describe('Scene', () => {
     expect(sc.flights.length).toBe(0)
   })
   test('route ends exactly on the target', () => {
-    const r = route(LIFT_POS, seatSpots(5).stand)
+    const r = route(LIFT_POS, seatSpots(5).stand, 1)
     expect(r.at(-1)).toEqual(seatSpots(5).stand)
   })
 })
@@ -513,16 +513,17 @@ describe('partners and sitters', () => {
     expect(sc.partnerOf(b)).toBe(a)
   })
   test('a game starts only when both players are at the table', () => {
-    // 1 is a hall session whose desk is near the table, 2 comes from floor 1 and steps out of the lift at the other end of the room
-    const { sc, m } = liveWith({ plan: planOf({ 1: game(p0, 2), 2: game(p1, 1) }) }, sv(1, 2), sv(2, 0, { floor: 1, repo: 'a' }))
+    // 1 is a hall session, 2 comes from floor 1 and steps out of the lift: they reach the table at different times
+    const { sc, m } = liveWith({ plan: planOf({ 1: game(p0, 2), 2: game(p1, 1) }) }, sv(1, 7), sv(2, 0, { floor: 1, repo: 'a' }))
     sc.setView(0)
     const [a, b] = [sc.actors.get(1)!, sc.actors.get(2)!]
     let early = false
     for (let t = 0; t < 40_000; t += 100) {
       run(sc, m, 100)
-      if (there(a) && !there(b)) {
+      if (there(a) !== there(b)) {
         early = true
         expect(sc.partnerOf(a)).toBeNull() // the first one waits at its end
+        expect(sc.partnerOf(b)).toBeNull()
       }
     }
     expect(early).toBe(true)
