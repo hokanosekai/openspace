@@ -1,6 +1,7 @@
 // Page glue: state from the daemon, the render loop, labels, selection and the HUD.
 import { Pseudos } from '../shared/pseudo'
 import type { FloorInfo, Patch, SessionView, Weather } from '../shared/wire'
+import { labelText } from './agents'
 import { renderBuilding } from './building'
 import { FLOOR_KEY, FloorMemory, flightFloors, repoChoice, repoOfFloor, resolveView, slabsOf, SLIDE_MS, slideFrames, stepFloor, viewKey } from './floors'
 import { minutesOf, parseTimeParam } from './clock'
@@ -364,7 +365,7 @@ function renderLabels(): void {
   const bubbles: { el: HTMLSpanElement; top: number }[] = []
   for (const h of hits) {
     if (!labelVisible({ key: h.key, kind: h.kind, id: h.id, status: h.status }, { selected, hover, alt })) continue
-    fixed.push(tag(h.key, h.name, `tag ${h.kind}${h.kind === 'session' && h.id === selected ? ' picked' : ''}${h.status === 'stale' ? ' stale' : ''}`, h.label.x * scale, h.label.y * scale))
+    fixed.push(tag(h.key, labelText(h.name, h.kind, h.agent), `tag ${h.kind}${h.kind === 'session' && h.id === selected ? ' picked' : ''}${h.status === 'stale' ? ' stale' : ''}`, h.label.x * scale, h.label.y * scale))
     if (h.kind === 'agent' && h.task) {
       const top = h.label.y * scale - 26
       bubbles.push({ el: tag(`${h.key}:task`, clip(h.task, 24), 'tag task', (h.box.x + h.box.w / 2) * scale, top), top })

@@ -1,5 +1,5 @@
 // The floating detail panel. Text only through textContent.
-import type { SessionView } from '../shared/wire'
+import { AGENT_NAMES, type SessionView } from '../shared/wire'
 
 const STATUS: Record<SessionView['status'], string> = { working: 'working', waiting_perm: 'waiting for permission', idle: 'idle', stale: 'no signal' }
 
@@ -19,6 +19,14 @@ export function headingOf(s: Pick<SessionView, 'cwdName' | 'displayName'>, pseud
   return s.cwdName ? s.displayName : pseudo
 }
 
+// The rows of the first block of the panel: who, where, what, how much.
+export function detailsOf(s: SessionView, pseudo: string): [string, string][] {
+  return [
+    ['Agent', AGENT_NAMES[s.agent]], ['Pseudo', pseudo || '—'], ['Folder', s.cwdName || '—'], ['Repo', s.repo || '—'], ['Model', s.model || '—'],
+    ['Status', s.tool && s.status === 'working' ? `${STATUS[s.status]} · ${s.tool}` : STATUS[s.status]], ['Cost', `$${s.cost.toFixed(2)}`],
+  ]
+}
+
 export function renderPanel(root: HTMLElement, s: SessionView | null, pseudo: string, onClose: () => void): void {
   root.replaceChildren()
   root.hidden = s === null
@@ -32,7 +40,7 @@ export function renderPanel(root: HTMLElement, s: SessionView | null, pseudo: st
 
   const body = el('div', 'panel-body')
   const dl = el('dl')
-  for (const [k, v] of [['Pseudo', pseudo || '—'], ['Folder', s.cwdName || '—'], ['Repo', s.repo || '—'], ['Model', s.model || '—'], ['Status', s.tool && s.status === 'working' ? `${STATUS[s.status]} · ${s.tool}` : STATUS[s.status]], ['Cost', `$${s.cost.toFixed(2)}`]] as const) {
+  for (const [k, v] of detailsOf(s, pseudo)) {
     dl.append(el('dt', '', k), el('dd', '', v))
   }
   body.append(dl)

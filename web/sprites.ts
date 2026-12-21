@@ -1,6 +1,7 @@
 // All pixel art, drawn by code into an RGBA buffer: room, furniture, avatars, bubbles, planes. Original sprites.
 import { fnv1a } from '../shared/hash'
-import type { AgentView, SessionView, Status } from '../shared/wire'
+import type { AgentKind, AgentView, SessionView, Status } from '../shared/wire'
+import { drawMark } from './agents'
 import { blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, scroll, sipping, steam, typingHand, waveHand, type Pose } from './anim'
 import { avatarRows, miniRows } from './art'
 import { handAngles } from './clock'
@@ -595,7 +596,7 @@ function plane(p: Painter, x: number, y: number, left: boolean): void {
 // ---------- one frame ----------
 const deskDepth = (d: { gx: number; gy: number }): number => d.gx + 1 + d.gy + 0.5
 
-export type Hit = { key: string; id: number; box: Box; label: { x: number; y: number }; name: string; kind: 'session' | 'agent'; status: Status; task?: string }
+export type Hit = { key: string; id: number; box: Box; label: { x: number; y: number }; name: string; kind: 'session' | 'agent'; status: Status; task?: string; agent?: AgentKind }
 
 const masks = new Map<number, Mask>() // the furniture's shadows, baked on first use, one per number of tables shown
 export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number }
@@ -677,7 +678,9 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
       overlay(p, pose, t, box.x, box.y, look, flip, back)
       p.alpha = 1
       p.grey = false
-      hits.push({ key: `session:${a.id}`, id: a.id, box, label: { x: fx + 5, y: box.y - 1 }, name: names.get(a.id) ?? s?.displayName ?? '', kind: 'session', status })
+      hits.push({ key: `session:${a.id}`, id: a.id, box, label: { x: fx + 5, y: box.y - 1 }, name: names.get(a.id) ?? s?.displayName ?? '', kind: 'session', status, agent: s?.agent ?? 'claude-code' })
+      // An overlay, so the desk cannot cover it; on the left of the head, the tool bubble and the effects are on the right and above.
+      if (s && s.agent !== 'claude-code') overlays.push(() => { if (status === 'stale') { p.alpha = 0.55; p.grey = true } drawMark(p, s.agent, box.x - 7, box.y + 2); p.alpha = 1; p.grey = false })
       const eff = opts.effects?.of(a.id, now)
       if (eff && s) {
         if (eff.kind !== 'smoke') overlays.push(() => drawEffect(p, eff.kind, eff.age, box.x + 7, box.y))

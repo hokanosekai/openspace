@@ -1,10 +1,23 @@
 import { describe, expect, test } from 'bun:test'
 
-import { headingOf } from './panel'
+import { sv } from './fixtures'
+import { detailsOf, headingOf } from './panel'
 
 describe('headingOf', () => {
   test('the session name when it has a folder or a label, else the pseudo', () => {
     expect(headingOf({ cwdName: 'infra', displayName: 'lead' }, 'amber otter')).toBe('lead')
     expect(headingOf({ cwdName: '', displayName: 'pid 42' }, 'amber otter')).toBe('amber otter')
+  })
+})
+
+describe('detailsOf', () => {
+  test('the first row names the agent', () => {
+    expect(detailsOf(sv(1, 0), 'amber otter')[0]).toEqual(['Agent', 'Claude Code'])
+    expect(detailsOf(sv(1, 0, { agent: 'codex' }), 'amber otter')[0]).toEqual(['Agent', 'Codex'])
+    expect(detailsOf(sv(1, 0, { agent: 'antigravity' }), 'amber otter')[0]).toEqual(['Agent', 'Antigravity'])
+  })
+  test('the other rows keep their order and their text', () => {
+    const rows = detailsOf(sv(1, 0, { cwdName: 'app', repo: 'mono', model: 'm', cost: 1.5, status: 'working', tool: 'Bash' }), 'amber otter')
+    expect(rows.slice(1)).toEqual([['Pseudo', 'amber otter'], ['Folder', 'app'], ['Repo', 'mono'], ['Model', 'm'], ['Status', 'working · Bash'], ['Cost', '$1.50']])
   })
 })

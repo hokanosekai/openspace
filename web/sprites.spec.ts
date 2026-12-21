@@ -468,3 +468,31 @@ describe('floor filter, flights and helpers', () => {
     expect(drawFrame(p, sc, sessions, 0, new Map(), { floor: 1 }).some((h) => h.kind === 'agent')).toBe(true)
   })
 })
+
+describe('agent marks in a frame', () => {
+  const drawn = (agent: SessionView['agent']) => {
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    const sc = new Scene()
+    const m = new Map([[1, sv(1, 0, { agent })]])
+    sc.sync(m.values(), true)
+    const hits = drawFrame(p, sc, m, 0)
+    return { data: p.data, hits }
+  }
+  test('a Codex avatar differs from the Claude Code one by its mark only', () => {
+    const a = drawn('claude-code').data
+    const b = drawn('codex').data
+    let diff = 0
+    for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) diff++
+    expect(diff).toBeGreaterThan(10)
+    expect(diff).toBeLessThanOrEqual(30)
+  })
+  test('the session hit carries the agent, a subagent hit does not', () => {
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    const sc = new Scene()
+    const m = new Map([[1, sv(1, 0, { agent: 'antigravity', agents: [{ id: 'a', type: 'subagent', desc: '', startedAt: 0 }] })]])
+    sc.sync(m.values(), true)
+    const hits = drawFrame(p, sc, m, 0)
+    expect(hits.find((h) => h.kind === 'session')!.agent).toBe('antigravity')
+    expect(hits.find((h) => h.kind === 'agent')!.agent).toBeUndefined()
+  })
+})
