@@ -2,6 +2,7 @@
 import { fnv1a } from '../shared/hash'
 import { toolKind } from '../shared/tools'
 import type { SessionView } from '../shared/wire'
+import { asking } from './anim'
 import { LIFT_POS, seatSpots, walkable, type GridPt } from './layout'
 import { lookKey, modelFamily, type Family } from './look'
 import { assignRooms, destOf, inMeeting, roomKey, type Slot } from './meeting'
@@ -139,7 +140,7 @@ export class Scene {
         this.meetGo(a, slot, 0)
         continue
       }
-      if (s.status === 'waiting_perm') {
+      if (s.status === 'waiting_perm' || (s.status === 'working' && asking(s.tool))) {
         a.hyst = new Hysteresis()
         this.go(a, 'desk')
         continue

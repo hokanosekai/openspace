@@ -6,10 +6,13 @@ import type { Place } from './spots'
 export type Pose = 'still' | 'walk' | 'wave' | 'type' | 'think' | 'read' | 'web' | 'sip' | 'idle'
 export type PoseIn = { status: Status; tool?: string; place: Place; walking: boolean }
 
+// A tool that waits on the user's answer: the hand goes up as for a permission ask.
+export const asking = (tool: string | undefined): boolean => tool === 'AskUserQuestion' || tool === 'ExitPlanMode'
+
 export function poseOf(i: PoseIn): Pose {
   if (i.status === 'stale') return 'still'
   if (i.walking) return 'walk'
-  if (i.status === 'waiting_perm') return 'wave'
+  if (i.status === 'waiting_perm' || (i.status === 'working' && asking(i.tool))) return 'wave'
   if (i.place === 'meeting') return 'think' // at the table: no monitor, no keys
   if (i.place === 'coffee') return 'sip'
   if (i.place === 'read') return 'read'

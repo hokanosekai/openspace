@@ -19,6 +19,13 @@ describe('poseOf', () => {
     expect(pose({ status: 'working', tool: 'TodoWrite', place: 'plan' })).toBe('type')
     expect(pose({ place: 'coffee' })).toBe('sip')
   })
+  test('a question to the user raises the hand like a permission ask, a normal tool does not', () => {
+    for (const tool of ['AskUserQuestion', 'ExitPlanMode']) {
+      expect(pose({ status: 'working', tool })).toBe(pose({ status: 'waiting_perm' }))
+      expect(pose({ status: 'working', tool, place: 'read' })).toBe('wave')
+    }
+    expect(pose({ status: 'working', tool: 'Bash' })).not.toBe('wave')
+  })
   test('a permission wait waves, wherever the actor stands', () => {
     expect(pose({ status: 'waiting_perm' })).toBe('wave')
     expect(pose({ status: 'waiting_perm', place: 'read' })).toBe('wave')
