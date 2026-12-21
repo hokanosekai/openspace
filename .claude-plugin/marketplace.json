@@ -1,0 +1,14 @@
+{
+  "name": "openspace",
+  "owner": {
+    "name": "Hokanosekai"
+  },
+  "plugins": [
+    {
+      "name": "openspace",
+      "source": "./",
+      "description": "Live isometric office of your local Claude Code sessions and subagents.",
+      "category": "development"
+    }
+  ]
+}

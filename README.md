@@ -6,16 +6,22 @@ Two parts: a small mod in each session that sends metadata to a local daemon (`o
 
 ## Install
 
+Requires Claude Code 2.1.339 or later. The mods API can change between releases.
+
 ```
-/plugin marketplace add hokanosekai/claude-code-mods
-/plugin install openspace@hokanosekai-mods
+/plugin marketplace add hokanosekai/openspace
+/plugin install openspace@openspace
 ```
+
+The shell equivalents are `claude plugin marketplace add hokanosekai/openspace` and `claude plugin install openspace@openspace`.
 
 Then install the daemon. It needs Bun (found through `mise which bun`, then `PATH`) and systemd `--user`:
 
 ```
-bash ~/.claude/plugins/cache/hokanosekai-mods/openspace/<version>/install.sh
+bash ~/.claude/plugins/cache/openspace/openspace/<version>/install.sh
 ```
+
+On a machine without Claude Code, clone the repo and run `./install.sh` from it.
 
 The script copies the daemon, builds the page into `~/.local/share/openspace`, writes `~/.local/bin/openspaced` and a user unit, starts it, and prints a pairing link. Open that link once in your browser. Run the script again after a mod update or a Bun upgrade.
 
@@ -84,7 +90,7 @@ rm -rf ~/.local/share/openspace ~/.local/bin/openspaced ~/.config/systemd/user/o
 systemctl --user daemon-reload
 ```
 
-Then `/plugin uninstall openspace`. The paths above are the defaults: `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `CLAUDE_CONFIG_DIR` move them.
+Then `/plugin uninstall openspace@openspace`. The paths above are the defaults: `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `CLAUDE_CONFIG_DIR` move them.
 
 ## Limits
 
