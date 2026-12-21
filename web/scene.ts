@@ -496,6 +496,27 @@ export class Scene {
     }
   }
 
+  // The partner of a chat or a game, once both avatars are at their places on the floor of the act: the pair talks, the game starts.
+  // Null while one of them is still walking, and for the one left behind when the other goes (its act is gone): it goes on alone until the end of the slot.
+  partnerOf(a: Actor): Actor | null {
+    const o = a.act
+    if (!o || o.with === undefined || !this.atPlace(a, o)) return null
+    const p = this.actors.get(o.with)
+    if (!p || p.act === null || p.act.with !== a.id || !this.atPlace(p, p.act)) return null
+    return p
+  }
+
+  private atPlace(a: Actor, o: Outcome): boolean {
+    return !a.leaving && a.riding === null && a.floor === o.floor && a.spot === o.spot && a.path.length === 0
+  }
+
+  // The awake avatars sitting on the sofa of a floor, by id: those who talk to each other.
+  sitters(floor: number): number[] {
+    const out: number[] = []
+    for (const a of this.actors.values()) if (a.place === 'sofa' && a.floor === floor && a.riding === null && !a.leaving && a.path.length === 0 && a.nap === null) out.push(a.id)
+    return out.sort((x, y) => x - y)
+  }
+
   // The rooms nobody may take: the ones a meeting holds, and the ones somebody still sits in (a meeting that just ended frees its room as soon as each avatar starts walking back to its desk).
   private takenRooms(): Set<string> {
     const used = new Set<string>()

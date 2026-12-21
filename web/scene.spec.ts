@@ -418,6 +418,70 @@ describe('running back', () => {
   })
 })
 
+describe('partners and sitters', () => {
+  const [c0, c1] = placeGroups('chat', 0)[0] as [number, number]
+  const [p0, p1] = placeGroups('pingpong', 0)[0] as [number, number]
+  const chat = (spot: number, partner: number): Outcome => ({ act: 'chat', floor: 0, spot, with: partner })
+  const game = (spot: number, partner: number, floor = 0): Outcome => ({ act: 'game', floor, spot, with: partner, variant: 'pingpong' })
+  test('a chat pair is a pair once both are at their cells', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: chat(c0, 2), 2: chat(c1, 1) }) }, sv(1, 0), sv(2, 1))
+    const [a, b] = [sc.actors.get(1)!, sc.actors.get(2)!]
+    run(sc, m, 300)
+    expect(sc.partnerOf(a)).toBeNull()
+    run(sc, m, 30_000)
+    expect(sc.partnerOf(a)).toBe(b)
+    expect(sc.partnerOf(b)).toBe(a)
+  })
+  test('a game starts only when both players are at the table', () => {
+    // 1 is a hall session whose desk is near the table, 2 comes from floor 1 and steps out of the lift at the other end of the room
+    const { sc, m } = worldWith({ plan: planOf({ 1: game(p0, 2), 2: game(p1, 1) }) }, sv(1, 2), sv(2, 0, { floor: 1, repo: 'a' }))
+    sc.setView(0)
+    const [a, b] = [sc.actors.get(1)!, sc.actors.get(2)!]
+    let early = false
+    for (let t = 0; t < 40_000; t += 100) {
+      run(sc, m, 100)
+      if (there(a) && !there(b)) {
+        early = true
+        expect(sc.partnerOf(a)).toBeNull() // the first one waits at its end
+      }
+    }
+    expect(early).toBe(true)
+    expect(sc.partnerOf(a)).toBe(b)
+  })
+  test('a partner whose session works again leaves: the other goes on alone at its place', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: chat(c0, 2), 2: chat(c1, 1) }) }, sv(1, 0), sv(2, 1))
+    run(sc, m, 30_000)
+    m.set(2, working(2, 1))
+    run(sc, m, 300)
+    const a = sc.actors.get(1)!
+    expect(sc.partnerOf(a)).toBeNull()
+    expect(a.place).toBe('chat')
+    expect(a.spot).toBe(c0)
+    run(sc, m, 20_000)
+    expect(there(a)).toBe(true)
+  })
+  test('a partner whose session is gone leaves the same way', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: game(p0, 2), 2: game(p1, 1) }) }, sv(1, 0), sv(2, 1))
+    run(sc, m, 30_000)
+    expect(sc.partnerOf(sc.actors.get(1)!)).not.toBeNull()
+    m.delete(2)
+    sc.sync(m.values())
+    run(sc, m, 300)
+    expect(sc.partnerOf(sc.actors.get(1)!)).toBeNull()
+    expect(sc.actors.get(1)!.spot).toBe(p0)
+  })
+  test('the sitters of a sofa are the awake avatars seated there, by id', () => {
+    const seats = placeGroups('sofa', 0).map((g) => g[0]!)
+    const s = (spot: number): Outcome => ({ act: 'sofa', floor: 0, spot, variant: 'phone' })
+    const { sc, m } = worldWith({ plan: planOf({ 3: s(seats[0]!), 1: s(seats[1]!), 2: s(seats[2]!) }) }, sv(1, 0), sv(2, 1), sv(3, 2), sv(4, 3))
+    run(sc, m, 300)
+    expect(sc.sitters(0)).toEqual([])
+    run(sc, m, 40_000)
+    expect(sc.sitters(0)).toEqual([1, 2, 3])
+    expect(sc.sitters(1)).toEqual([])
+  })
+})
+
 describe('the floor of an act', () => {
   const homeAt = (id: number, floor: number, repo: string, over: Partial<SessionView> = {}) => sv(id, 0, { floor, repo, ...over })
   const settleOn = (sc: Scene, m: Map<number, SessionView>) => run(sc, m, 6000)
