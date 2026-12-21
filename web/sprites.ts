@@ -11,7 +11,7 @@ import { islandOf } from '../shared/wire'
 import { deskItem, deskItems, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
 import { drawEffect, type Effects } from './effects'
 import { glow, tint } from './light'
-import { CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, islandOnFloor, LOUNGE, ORIGIN, RD, RW, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, rugColor, rugRepos, seatSpots, TABLES, WALL, type Block, type GridPt } from './layout'
+import { BAR_MACHINE, BAR_TOP, CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, islandOnFloor, LOUNGE, ORIGIN, RD, RW, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, rugColor, rugRepos, seatSpots, TABLES, WALL, type Block, type GridPt } from './layout'
 import { meetingSpot, MEETING_SEATS, SPOTS } from './spots'
 import { facingOf } from './facing'
 import { lookOf, type Look } from './look'
@@ -394,7 +394,7 @@ function bar(p: Painter, b: Block): void {
   p.box(b.gx + 0.1, b.gy, b.w - 0.2, b.d, 0, 10, '#8a5a36', '#a86f43', '#7a4b2b')
   p.box(b.gx + 0.2, b.gy + 0.3, 0.4, 0.4, 10, 3, '#ffffff', '#f2f2f2', '#d8d8d8') // cups
   p.box(b.gx + 0.2, b.gy + 1.6, 0.4, 0.4, 10, 3, '#ffffff', '#f2f2f2', '#d8d8d8')
-  coffee(p, b.gx - 0.1, b.gy + 2.8, null)
+  coffee(p, BAR_MACHINE.gx, BAR_MACHINE.gy, null, BAR_TOP, BAR_MACHINE.w)
 }
 
 function gameTable(p: Painter, b: Block, top: string, left: string, right: string): void {
@@ -449,15 +449,17 @@ function plant(p: Painter, gx: number, gy: number, big: boolean): void {
   for (const [bx, by, r, c] of blobs) for (let y = -r + 1; y < r; y++) for (let x = -r + 1; x < r; x++) if (x * x + y * y < (r - 1) * (r - 1)) p.px(cx + bx + x, cy + by + y, c)
 }
 
-function coffee(p: Painter, gx: number, gy: number, steamFrame: number | null = null): void {
-  p.box(gx, gy, 1.2, 0.7, 0, 12, '#e9e3d3', '#bfb59d', '#a39a82')
-  p.box(gx + 0.15, gy + 0.1, 0.6, 0.5, 12, 14, '#3a3d4a', '#c0392b', '#9c2c21')
-  const [x, y] = at(gx + 0.45, gy + 0.6, 18)
+// `lift` is the height of what it stands on (the wall one stands on the floor), `w` its width.
+function coffee(p: Painter, gx: number, gy: number, steamFrame: number | null = null, lift = 0, w = 1.2): void {
+  const k = (w - 0.6) / 4
+  p.box(gx, gy, w, 0.7, lift, 12 - lift, '#e9e3d3', '#bfb59d', '#a39a82')
+  p.box(gx + k, gy + 0.1, 0.6, 0.5, 12, 14, '#3a3d4a', '#c0392b', '#9c2c21')
+  const [x, y] = at(gx + k + 0.3, gy + 0.6, 18)
   p.px(x, y, '#f9d56e')
   p.px(x + 1, y, '#f9d56e')
-  p.box(gx + 0.85, gy + 0.25, 0.2, 0.2, 12, 3, '#ffffff', '#f2f2f2', '#d8d8d8')
+  p.box(gx + w - 0.35, gy + 0.25, 0.2, 0.2, 12, 3, '#ffffff', '#f2f2f2', '#d8d8d8')
   if (steamFrame === null) return
-  const [sx, sy] = at(gx + 0.95, gy + 0.35, 17 + steamFrame * 2)
+  const [sx, sy] = at(gx + w - 0.25, gy + 0.35, 17 + steamFrame * 2)
   p.alpha = 0.8
   p.px(sx, sy, '#ffffff')
   p.px(sx + 1, sy - 2, '#ffffff')

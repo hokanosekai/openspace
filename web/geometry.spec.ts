@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { fitScale, toGrid, toScreen } from './iso'
-import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, RUGS, rugColor, rugRepos, seatSpots, walkable, RD, RW, LIFT_CELL, LIFT_POS, TABLES, LOUNGE, HALL, islandOnFloor } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, RUGS, rugColor, rugRepos, seatSpots, walkable, RD, RW, LIFT_CELL, LIFT_POS, TABLES, LOUNGE, HALL, islandOnFloor, BAR_MACHINE } from './layout'
 import { bfs } from './path'
 import { MEETING_SEATS, SPOTS, meetingSpot } from './spots'
 import { HALL_SEATS, ISLAND_SIZE, SEATS, islandOf } from '../shared/wire'
@@ -247,6 +247,14 @@ describe('lounge and hall furniture', () => {
     for (const g of [HALL.pingpong, HALL.football]) {
       expect(g.gx >= r.x0 && g.gx + g.w <= r.x1 && g.gy >= r.y0 && g.gy + g.d <= r.y1).toBe(true)
     }
+  })
+  test('the coffee machine stands on top of the bar, inside its footprint, not cut into it', () => {
+    const b = HALL.bar
+    expect(BAR_MACHINE.gx).toBeGreaterThanOrEqual(b.gx)
+    expect(BAR_MACHINE.gy).toBeGreaterThanOrEqual(b.gy)
+    expect(BAR_MACHINE.gx + BAR_MACHINE.w).toBeLessThanOrEqual(b.gx + b.w)
+    expect(BAR_MACHINE.gy + BAR_MACHINE.d).toBeLessThanOrEqual(b.gy + b.d)
+    expect(BAR_MACHINE.gx + BAR_MACHINE.w).toBeLessThanOrEqual(RW)
   })
   test('the lift reaches every free cell around the furniture: no cell that was reachable is cut off', () => {
     for (const b of all) for (const c of cells(b)) {

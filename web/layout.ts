@@ -74,6 +74,9 @@ export const HALL = {
   football: { gx: 3, gy: 11, w: 2, d: 1 } as Block,
   pingpong: { gx: 3, gy: 8, w: 3, d: 1 } as Block,
 }
+// The coffee machine of the bar stands on its top, at its far end: its footprint lies inside the bar's.
+export const BAR_TOP = 10
+export const BAR_MACHINE = { gx: HALL.bar.gx + 0.1, gy: HALL.bar.gy + HALL.bar.d - 1, w: 0.8, d: 0.7 }
 const blockCells = (b: Block): string[] => {
   const out: string[] = []
   for (let x = b.gx; x < b.gx + b.w; x++) for (let y = b.gy; y < b.gy + b.d; y++) out.push(`${x},${y}`)
