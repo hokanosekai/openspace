@@ -574,6 +574,21 @@ describe('meetings', () => {
     expect(sc.helpers.get('1:a0')!.spot).toBe(meetingSpot(0, 1))
     expect(sc.helpers.get('1:a1')!.spot).toBe(meetingSpot(0, 2))
   })
+  test('after an instant sync the first tick seats a running meeting directly, nobody walks', () => {
+    const sc = new Scene()
+    const m = new Map([[1, mk(1, 0)]])
+    sc.sync(m.values(), true)
+    sc.tick(m, 0, 0)
+    for (const w of [sc.actors.get(1)!, sc.helpers.get('1:a0')!, sc.helpers.get('1:a1')!]) {
+      expect(w.place).toBe('meeting')
+      expect(w.path.length).toBe(0)
+      expect(w.pos).toEqual(w.target)
+    }
+    sc.tick(m, 100, 100)
+    sc.sync(m.values())
+    sc.tick(m, 200, 200)
+    expect(sc.actors.get(1)!.path.length).toBe(0)
+  })
   test('when the meeting ends everyone walks back to their desk', () => {
     const sc = new Scene()
     const m = new Map([[1, mk(1, 0)]])

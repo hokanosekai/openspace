@@ -58,12 +58,14 @@ export class Scene {
   private metOff = new Map<number, number>() // id -> since when its meeting condition is false
   private metRepo = new Map<number, string>() // id -> the repo of the session when its meeting got a room: a floor change within it is a renumber
   private coffeeMs: number
+  private snap = false // an instant sync is pending its first tick: the meetings it finds running are joined directly
 
   constructor(opts: { coffeeMs?: number } = {}) {
     this.coffeeMs = opts.coffeeMs ?? COFFEE_MS
   }
 
   sync(sessions: Iterable<SessionView>, instant = false): void {
+    if (instant) this.snap = true
     const list = [...sessions]
     const seen = new Set<number>()
     for (const s of list) {
@@ -157,6 +159,14 @@ export class Scene {
         continue
       }
       this.go(h, h.hyst.observe(s.status === 'working' && ag.tool ? toolKind(ag.tool) : null, mono))
+    }
+    if (this.snap) {
+      this.snap = false
+      for (const w of [...this.actors.values(), ...this.helpers.values()]) {
+        if (w.place !== 'meeting' || w.leaving || w.riding !== null) continue
+        w.pos = { ...w.target }
+        w.path = []
+      }
     }
   }
 

@@ -298,7 +298,7 @@ async function load(): Promise<boolean> {
     scene.setView(viewFloor, !kept)
     effects.prune(performance.now(), new Set(sessions.keys())) // nothing held for a session that left while the page was away
     rename()
-    scene.sync(sessions.values(), scene.actors.size === 0)
+    scene.sync(sessions.values(), true) // a snapshot (page load or reconnect) never animates
     if (selected !== null && !sessions.has(selected)) select(null)
     for (const p of buffered) apply(p)
     return true
