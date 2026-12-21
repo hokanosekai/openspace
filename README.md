@@ -1,6 +1,6 @@
 # openspace
 
-Every Claude Code, Codex and Antigravity session on this machine, and its subagents, drawn live in a pixel-art isometric office in your browser. One desk per session, subagents walk in when they start and leave when they finish, messages between agents fly across the room as paper planes. Sessions get a stable pseudo, sit in islands by git repo on a rug, walk to the bookshelf, the windows or a whiteboard by the tool they use, and take short coffee breaks when idle. Repos with several live sessions get their own floor, a session waiting on its subagents holds a meeting at a table, and the sky shows how much of your usage quota is left.
+Every Claude Code, Codex and Antigravity session on this machine, and its subagents, drawn live in a pixel-art isometric office in your browser. One desk per session, subagents walk in when they start and leave when they finish, messages between agents fly across the room as paper planes. Sessions get a stable pseudo, sit in islands by git repo on a rug, walk to the bookshelf, the windows or a whiteboard by the tool they use, and take short coffee breaks when idle. Every repo with a live session gets its own floor above the hall, a floor idle for five minutes goes dark, a session waiting on its subagents holds a meeting in a glass-walled room, and the sky shows how much of your usage quota is left.
 
 Two parts: a small mod in each Claude Code session (and, for Codex and Antigravity, one hook command, `openspace-hook`) that sends metadata to a local daemon (`openspaced`, Bun, 127.0.0.1:7477), and a page served by that daemon.
 
@@ -62,7 +62,7 @@ This writes `~/.local/bin/openspace-hook` and links `~/.gemini/config/plugins/op
 
 The hook files call `openspace-hook` by name, so `~/.local/bin` must be on the `PATH` Antigravity runs its hooks with. If you start Antigravity from a launcher that does not load your shell profile, add it there.
 
-A conversation appears on its first event; with a workspace open it sits on the floor of that workspace's repo, without one it is named `antigravity` and sits on the shared floor. A subagent conversation shows as a subagent of its root conversation, not as a session. Antigravity has no end-of-conversation event: a quiet conversation shows as no signal after 15 minutes and leaves 30 minutes later, and all of them leave when Antigravity quits.
+A conversation appears on its first event; with a workspace open it sits on the floor of that workspace's repo, without one it is named `antigravity` and sits in the hall. A subagent conversation shows as a subagent of its root conversation, not as a session. Antigravity has no end-of-conversation event: a quiet conversation shows as no signal after 15 minutes and leaves 30 minutes later, and all of them leave when Antigravity quits.
 
 To remove it: `rm ~/.gemini/config/plugins/openspace` (the link only) and restart Antigravity.
 
@@ -91,12 +91,12 @@ The progress text of a subagent is the model's own progress label. It is the one
 
 The session title is not shown: managed plugins can skip the classic session hooks that carry it. The panel shows the folder, then the pseudo.
 
-A `SendMessage` to a name that matches no session flies out the door.
+A `SendMessage` to a name that matches no session flies into the lift.
 
 ## In the room
 
 - Pseudo: each session shows a name like "amber otter", derived from its session id, so it stays the same across reloads. Two live sessions with the same pseudo get `#2`.
-- Islands: four islands of four desks. A new session sits in an island already used by its repo, else in an empty one, else anywhere free. The rug under an island takes its colour from the repo of the oldest session currently on that island.
+- Islands: three islands of four desks per floor. A new session takes the lowest free seat of its floor, so the islands fill in order, and a session that leaves leaves a gap that nobody fills. Only the islands somebody sits in are drawn, and they fade in and out. The rug under an island takes its colour from the repo of the oldest session currently on that island. The front right corner is a lounge with a sofa; the hall also has a reception counter, a coffee bar and the places of a football table and a ping-pong table.
 - Moves: after 2 s of reading tools (Read, Grep, Glob, LS) an avatar goes to the bookshelf, after 2 s of web tools (WebFetch, WebSearch, browser MCP) to the windows, after 2 s of planning tools (TodoWrite, plan mode, tasks) to the whiteboard. It goes back to its desk 3 s after the last such tool. Subagents do the same with their own tool.
 - Coffee: a session idle for 10 minutes (plus 0 to 5 minutes, stable per session) walks to the coffee machine for a 3 minute break, goes back to its desk, and does it again every 45 minutes while it stays idle. A session that works again returns to its desk at once.
 - Subagents appear at their desk when they start and leave when they finish; they walk out with their session when it leaves.
@@ -108,8 +108,8 @@ A `SendMessage` to a name that matches no session flies out the door.
 - Desks: each desk keeps a few things on it (mug, plant, paper, sticky notes, lamp). The monitor shows code while a session edits, a terminal for Bash, a page for web tools, scrolling lines for other tools and a screensaver when idle. By night a typing avatar is lit by its screen and lamps turn on.
 - Effects: a sparkle when a turn ends, confetti when it ran 10 minutes or more, a puff of smoke when a tool call failed. Page loads do not trigger them.
 - Names: tags show on hover, for the selected session, for sessions waiting for permission, and for everyone while Alt is held. The selected session gets a light outline, its subagents a dimmer one.
-- Floors: a repo with 2 or more live sessions gets its own floor, every other session sits on the shared floor 0. The floors follow the live session count at every change, and the floor key is the repo folder name, so two repos with the same folder name share a floor. A small building on the right edge has one slab per floor: the current one is yellow, a slab turns orange with a raised hand when a session there waits on a permission or just had a failed tool call, hover shows the repo and the session count, click goes there. PageUp and PageDown move one floor. A session that changes floor walks to the lift and comes out on the new floor.
-- Meetings: a session that waits on a subagent (the `Agent` tool, with a live subagent) walks to a meeting table and sits at the head, its subagents sit around it. The shared floor has two tables, a repo floor one. Past 6 participants, or with no free table, the others stand around. Background subagents never start a meeting.
+- Floors: floor 0 is the hall, where sessions with no repo sit. Every repo with at least one live session, stale ones included, has its own floor above it, ordered by arrival and numbered with no gap; the floor goes with the last session of its repo, and a floor that is renumbered keeps its running meeting. The floor key is the repo folder name, so two repos with the same folder name share a floor. A repo floor whose sessions have all been idle or stale for five minutes falls asleep: it is drawn dark with its screens and lamps off, and wakes at the next prompt. A small building on the right edge has one slab per floor (the hall at the bottom): the current one is yellow, a sleeping one is dark, a slab turns orange with a raised hand when a session there waits on a permission or just had a failed tool call, hover shows the repo and the session count, click goes there. PageUp and PageDown move one floor. Sessions arrive and leave through the lift, and a session that changes floor walks to the lift and comes out on the new floor.
+- Meetings: a session with live subagents and nothing running of its own (it ended its turn and waits, or it waits on the `Agent`, `Task` or Codex `collaborationwait_agent` tool) walks to a glass-walled meeting room and sits at the head, its subagents sit around it. A repo floor has one room and opens a second one while a second meeting runs; the hall has two. When both rooms of a floor are taken, the group takes the lift to a free room in the hall and rides back when the meeting ends. Sessions that wait are served in the order they arrived. A meeting also ends when its session goes stale, and the session goes back to its desk. A session that runs a tool of its own keeps its subagents beside it, at its desk.
 - Weather: the sky shows the quota of the most used window across the live sessions: clear under 50 %, cloudy from 50, rain from 75, storm from 90 (rain falls, lightning flashes now and then; reduced motion turns lightning off and slows the rain). A chip next to the brand shows the window, the percentage and the time to reset. A mod that cannot read the quota leaves the sky clear.
 - Panel: the detail panel opens top left, move it by its title bar (it stays on screen and remembers where you left it), double-click the title bar to put it back.
 - Debug: `?time=HH:MM` fixes the time of day (sky, light and wall clock), `?usage=<0..100>` forces the quota percentage (weather and chip), `?coffee=<seconds>` (1 to 600) replaces the 10 minutes, the other durations scale by the same ratio. They are page parameters only, the daemon never sees them.
@@ -143,5 +143,5 @@ Remove the Codex and Antigravity plugins as described in their sections.
 
 - Local only. No remote machines, no sync.
 - Codex and Antigravity: one session per Codex `session_id` and per root Antigravity conversation. A Codex permission that is denied may keep the avatar waiting until the turn ends. Sessions behind one host process (`codex app-server`, `language_server`) all leave when that process dies.
-- 16 desks, the rest go in a corridor list.
+- 12 desks per floor, the rest go in a corridor list.
 - Read only: the page cannot act on a session.

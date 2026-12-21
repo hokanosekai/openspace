@@ -76,8 +76,8 @@ describe('Antigravity plugin', () => {
 })
 
 describe('versions', () => {
-  test('the Claude Code plugin and both agent plugins share one version, 0.6.0', () => {
+  test('the Claude Code plugin and both agent plugins share one version, 0.7.0', () => {
     const v = [json('.claude-plugin/plugin.json'), json('agents/codex/plugins/openspace/.codex-plugin/plugin.json'), json('agents/antigravity/plugin.json')].map((p) => p.version)
-    expect(v).toEqual(['0.6.0', '0.6.0', '0.6.0'])
+    expect(v).toEqual(['0.7.0', '0.7.0', '0.7.0'])
   })
 })
