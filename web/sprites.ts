@@ -2,7 +2,7 @@
 import { fnv1a } from '../shared/hash'
 import type { AgentKind, AgentView, SessionView, Status } from '../shared/wire'
 import { drawMark } from './agents'
-import { blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, runGait, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
+import { blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, ballAt, drops, mouth, rod, runGait, swing, thumb, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
 import { avatarRows, miniRows } from './art'
 import { handAngles } from './clock'
 import { DAY_LIGHT, lit, mixHex, moonT, sunT, type Light } from './daycycle'
@@ -606,6 +606,32 @@ function zz(p: Painter, x: number, y: number): void {
   p.alpha = 1
 }
 
+// Lying on the sofa: the avatar seen from the side on two seats, head on the left (mirrored with flip). Drawn straight from the palette of its look, centred on cx and standing on cy.
+const LYING = [
+  '..OOOO...................',
+  '.OHHHHO.OOOOOOOOOOOOO....',
+  'OHHSSSSOTTTTTTTTTTTTOOOO.',
+  'OHSESSSOTTTTTTTTTTTTPPPPO',
+  'OHSSmSSOTTTTTTTTTTTTPPPPO',
+  '.OSSSSOOtttttttttttOPPPBO',
+  '..OOOO.OOOOOOOOOOOOOOOOO.',
+]
+export function lieDown(p: Painter, look: Look, cx: number, cy: number, flip: boolean, halo = ''): Box {
+  const pal = palOf(look)
+  const w = (LYING[0] as string).length, h = LYING.length
+  const x0 = Math.round(cx - w / 2), y0 = Math.round(cy - h + 1)
+  if (halo) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if ((LYING[y] as string)[x] === '.') continue
+    const dx = x0 + (flip ? w - 1 - x : x), dy = y0 + y
+    p.px(dx - 1, dy, halo); p.px(dx + 1, dy, halo); p.px(dx, dy - 1, halo); p.px(dx, dy + 1, halo)
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const ch = (LYING[y] as string)[x] as string
+    if (ch !== '.') p.px(x0 + (flip ? w - 1 - x : x), y0 + y, pal[ch] as string)
+  }
+  return { x: x0, y: y0, w, h }
+}
+
 const GOLD = '#ffd84a'
 const EYES: [number, number][] = [[4, 6], [9, 6], [4, 7], [9, 7]]
 
@@ -616,9 +642,16 @@ function armUp(q: (dx: number, dy: number, c: string) => void, cx: number, skin:
   for (const [dx, dy] of [[-1, 5], [0, 5], [1, 5], [-1, 6], [0, 6], [1, 6]]) q(cx + dx, dy, skin)
 }
 
+// The poses that show from behind: what the hands do at the side, the arms on the desk, the streaks of a run.
+const BACK_POSES: ReadonlySet<Pose> = new Set<Pose>(['nap', 'water', 'ready', 'pingpong', 'football', 'run'])
+// A napping avatar sinks this many pixels: the head goes down to the arms on the desk.
+export const NAP_DROP = 3
+const GREY = '#8d96a8'
+const RACKET = '#d9443a'
+
 // Frame-dependent pixels drawn over the base avatar. x0,y0 is the sprite's top-left, flip mirrors it like the sprite.
 export function overlay(p: Painter, pose: Pose, t: number, x0: number, y0: number, look: Look, flip: boolean, back = false): void {
-  if (back) return // seen from behind there is no face and no hand in front of the body: writing on the board is the raised arm of the sprite itself
+  if (back && !BACK_POSES.has(pose)) return // seen from behind there is no face and no hand in front of the body: writing on the board is the raised arm of the sprite itself
   const q = (dx: number, dy: number, c: string) => p.px(x0 + (flip ? 13 - dx : dx), y0 + dy, c)
   const skin = look.skin
   const eyes = (shift: number) => {
@@ -651,6 +684,68 @@ export function overlay(p: Painter, pose: Pose, t: number, x0: number, y0: numbe
       for (const [x, y] of [[9, 10], [10, 10], [9, 11], [10, 11]]) q(x, y, shade(skin, 0.86))
       q(9, 10, shade(skin, 1.08))
       break
+    case 'run': {
+      // two streaks behind the avatar
+      p.alpha = 0.6
+      for (const [x, y] of [[-2, 14], [-3, 14], [-1, 18], [-2, 18], [-3, 18], [-2, 22]] as const) q(x, y, '#ffffff')
+      p.alpha = 1
+      break
+    }
+    case 'window':
+      break // the raised hand on the glass is the sprite's own, like the permission wait
+    case 'magazine': {
+      // held open in front of the chest: the cover in the accent colour, a title strip, and a page that turns now and then
+      for (let y = 12; y <= 17; y++) for (let x = 3; x <= 10; x++) q(x, y, y === 12 || y === 17 || x === 3 || x === 10 ? INK : look.accent)
+      for (let x = 4; x <= 9; x++) q(x, 13, '#ffffff')
+      if (pageFrame(t) % 2 === 1) for (let y = 14; y <= 16; y++) q(9, y, '#ffffff')
+      break
+    }
+    case 'phone': {
+      for (let y = 12; y <= 16; y++) for (let x = 6; x <= 8; x++) q(x, y, y === 12 || y === 16 || x === 6 || x === 8 ? INK : '#8fd8ff')
+      q(thumb(t) === 0 ? 6 : 8, 17, skin)
+      break
+    }
+    case 'water': {
+      // a can held out at the side, its spout to the front, and a few drops
+      for (let y = 15; y <= 18; y++) for (let x = 11; x <= 14; x++) q(x, y, y === 15 || y === 18 || x === 11 || x === 14 ? INK : GREY)
+      for (const [x, y] of [[15, 15], [16, 14], [17, 13]] as const) q(x, y, INK)
+      const d = drops(t)
+      p.alpha = 0.9
+      for (const [x, y] of [[17, 14 + d], [18, 16 + ((d + 2) % 4)], [16, 15 + ((d + 1) % 4)]] as const) q(x, y, '#8fd8ff')
+      p.alpha = 1
+      break
+    }
+    case 'talk': {
+      // the mouth opens and closes, a hand goes up and down while the word is taken
+      if (mouth(t)) { q(7, 10, INK); q(8, 10, INK) }
+      const up = mouth(t) ? 0 : 1
+      for (const [x, y] of [[11, 14 - up], [12, 14 - up], [11, 15 - up], [12, 15 - up]] as const) q(x, y, skin)
+      for (const [x, y] of [[10, 14 - up], [10, 15 - up], [13, 14 - up], [13, 15 - up], [11, 13 - up], [12, 13 - up], [11, 16 - up], [12, 16 - up]] as const) q(x, y, INK)
+      break
+    }
+    case 'ready':
+    case 'pingpong': {
+      // a racket: held up at rest, swung to the other side of the table as the ball comes
+      const low = pose === 'pingpong' && swing(t) === 1
+      const y = low ? 17 : 13
+      for (const [x, yy] of [[12, y + 2], [12, y + 3]] as const) q(x, yy, '#8a5a36')
+      for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 4; dx++) q(11 + dx, y - 1 + dy, dx === 0 || dx === 3 || dy === 0 || dy === 2 ? INK : RACKET)
+      break
+    }
+    case 'football': {
+      // both hands on the rods: a bar across the body, the hands slide
+      const r = rod(t)
+      for (let x = -3; x <= 16; x++) q(x, 19, GREY)
+      for (const x of [1, 12]) { q(x, 18 - (x === 1 ? r : 1 - r), skin); q(x + 1, 18 - (x === 1 ? r : 1 - r), skin); q(x, 17 - (x === 1 ? r : 1 - r), INK); q(x + 1, 17 - (x === 1 ? r : 1 - r), INK) }
+      break
+    }
+    case 'nap': {
+      // the head on the arms on the desk: a folded pair of arms in the colour of the top, over the shoulders
+      for (let x = 1; x <= 12; x++) for (let y = 13 + NAP_DROP; y <= 15 + NAP_DROP; y++) q(x, y, y === 13 + NAP_DROP || y === 15 + NAP_DROP ? INK : look.shirt)
+      for (const x of [0, 13]) q(x, 14 + NAP_DROP, INK)
+      break
+    }
+    case 'book':
     case 'read': {
       for (let y = 13; y <= 17; y++) for (let x = 4; x <= 9; x++) q(x, y, y === 13 || y === 17 || x === 4 || x === 9 ? INK : '#e8dcc0')
       for (let y = 14; y <= 16; y++) q(6, y, '#8a5a36')
@@ -711,6 +806,10 @@ function plane(p: Painter, x: number, y: number, left: boolean): void {
 }
 
 // ---------- one frame ----------
+// The sofa sorts by its middle: whoever sits on it is drawn after it, whatever its own cell says.
+const SOFA_DEPTH = LOUNGE.sofa.gx + LOUNGE.sofa.w / 2 + LOUNGE.sofa.gy + LOUNGE.sofa.d / 2 + 0.5
+// A sitter is drawn on the seat, one step behind its cell (the cell is where it stands up from), without its legs.
+const SEATED = { dgy: -0.65, z: 7, rows: 20 }
 const deskDepth = (d: { gx: number; gy: number }): number => d.gx + 1 + d.gy + 0.5
 
 export type Hit = { key: string; id: number; box: Box; label: { x: number; y: number }; name: string; kind: 'session' | 'agent'; status: Status; task?: string; agent?: AgentKind }
@@ -741,6 +840,11 @@ function nightLights(p: Painter, typists: Map<number, Actor>, night: number): vo
 function poseIn(scene: Scene, a: Actor, status: Status, tool: string | undefined, walking: boolean): PoseIn {
   const together = a.place === 'chat' || a.place === 'pingpong' || a.place === 'football' ? scene.partnerOf(a) !== null : a.place === 'sofa' && scene.sitters(a.floor).includes(a.id) && scene.sitters(a.floor).length >= 2
   return { status, tool, place: a.place, walking, run: a.run, nap: a.nap, variant: a.act?.variant, partner: together, stretching: a.act?.act === 'stretch' }
+}
+
+const mid = (spots: readonly number[]): [number, number] => {
+  const pts = spots.map((i) => (SPOTS[i] as (typeof SPOTS)[number]).at)
+  return [pts.reduce((n, q) => n + q.gx, 0) / pts.length, pts.reduce((n, q) => n + q.gy + SEATED.dgy, 0) / pts.length]
 }
 
 export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, SessionView>, now: number, names: ReadonlyMap<number, string> = new Map(), opts: FrameOpts = {}): Hit[] {
@@ -811,16 +915,31 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     const status: Status = s?.status ?? 'idle'
     const walking = a.path.length > 0
     const { flip, back } = facingOf(a)
-    avatarShadow(p, ...at(a.pos.gx, a.pos.gy), 6, 2)
-    items.push({ depth: a.pos.gx + a.pos.gy, draw: () => {
-      const [fx, fy] = at(a.pos.gx, a.pos.gy)
-      if (status === 'stale') { p.alpha = 0.55; p.grey = true }
+    const pose0 = poseOf(poseIn(scene, a, status, s?.tool, walking))
+    const seated = a.place === 'sofa' && !walking && (pose0 === 'magazine' || pose0 === 'phone' || pose0 === 'book' || pose0 === 'talk' || pose0 === 'idle')
+    if (!seated && pose0 !== 'lie') avatarShadow(p, ...at(a.pos.gx, a.pos.gy), 6, 2)
+    items.push({ depth: seated || pose0 === 'lie' ? SOFA_DEPTH : a.pos.gx + a.pos.gy, draw: () => {
       const t = now + phaseOf(a.id)
-      const pose = poseOf(poseIn(scene, a, status, s?.tool, walking))
-      const lx = pose === 'web' ? lean(t) * (flip ? -1 : 1) : 0
-      const rows = avatarRows(look, back ? 'back' : 'front', walking ? (a.run ? runGait(t) : gaitOf(t)) : 'stand')
+      const pose = pose0
+      if (status === 'stale' || pose === 'nap' || pose === 'lie') { p.alpha = status === 'stale' ? 0.55 : 1; p.grey = status === 'stale' }
+      if (pose === 'lie') {
+        // two seats side by side: the middle of the pair, on the seat
+        const [mx, my] = at(...(mid(a.napSpots) as [number, number]), SEATED.z + 1)
+        const box = lieDown(p, look, mx, my, flip, opts.selected === a.id ? HALO : '')
+        p.alpha = 1
+        p.grey = false
+        hits.push({ key: `session:${a.id}`, id: a.id, box, label: { x: box.x + box.w - 2, y: box.y - 1 }, name: names.get(a.id) ?? s?.displayName ?? '', kind: 'session', status, agent: s?.agent ?? 'claude-code' })
+        if (a.nap !== null) overlays.push(() => zz(p, box.x + box.w - 6, box.y - 4 - (Math.floor(now / 300) % 3)))
+        return
+      }
+      const [fx, fy0] = seated ? at(a.pos.gx, a.pos.gy + SEATED.dgy, SEATED.z) : at(a.pos.gx, a.pos.gy)
+      const fy = fy0 + (pose === 'nap' ? NAP_DROP : 0)
+      const lx = pose === 'web' ? lean(t) * (flip ? -1 : 1) : pose === 'run' ? (flip ? -2 : 2) : 0
+      const gait = pose === 'run' ? runGait(t) : walking ? gaitOf(t) : 'stand'
+      const full = avatarRows(look, back ? 'back' : 'front', gait)
+      const rows = seated ? full.slice(0, SEATED.rows) : full
       const writing = pose === 'type' && back
-      const box = sprite(p, rows, fx + lx, fy, look, pose === 'wave' || writing, flip, writing ? typingHand(t) : waveHand(t), pose === 'stretch' && stretching(t), opts.selected === a.id ? HALO : '', 1)
+      const box = sprite(p, rows, fx + lx, fy, look, pose === 'wave' || pose === 'window' || writing, flip, writing ? typingHand(t) : waveHand(t), pose === 'stretch' && stretching(t), opts.selected === a.id ? HALO : '', 1)
       overlay(p, pose, t, box.x, box.y, look, flip, back)
       p.alpha = 1
       p.grey = false
@@ -832,11 +951,23 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
         if (eff.kind !== 'smoke') overlays.push(() => drawEffect(p, eff.kind, eff.age, box.x + 7, box.y))
         else if (s.seat !== null) { const d = DESKS[s.seat] as (typeof DESKS)[number]; const [mx, my] = at(d.gx + 1.7, d.gy + 0.2, 26); overlays.push(() => drawEffect(p, 'smoke', eff.age, mx, my)) }
       }
+      if (walking && a.run) { overlays.push(() => bubble(p, fx + 10, box.y + 2, 'dots')); return }
+      if (pose === 'nap') overlays.push(() => zz(p, fx + 8, box.y - 2 - (Math.floor(now / 300) % 3)))
       if (walking || !s) return
       if (status === 'working') { const g = s.tool ? glyphOf(s.tool) : `think${dots(t)}`; overlays.push(() => bubble(p, fx + 10, box.y + 2, g)) }
       if (status === 'waiting_perm' && Math.floor(now / 400) % 3 !== 2) overlays.push(() => bubble(p, fx + 13, box.y - 1, 'bang', '#ff9a1f', INK, '#ffffff'))
       if (status === 'idle' && a.place === 'desk') { const lift = Math.floor(now / 300) % 3; overlays.push(() => zz(p, fx + 8, box.y - 2 - lift)) }
     } })
+  }
+  // The ball of a game goes back and forth between the two players, in an arc over the table.
+  for (const a of scene.actors.values()) {
+    if (a.floor !== floor || (a.place !== 'pingpong' && a.place !== 'football')) continue
+    const q = scene.partnerOf(a)
+    if (!q || q.id < a.id) continue
+    const period = a.place === 'pingpong' ? 900 : 1200
+    const f = ballAt(now, period)
+    const [bx, by] = at(a.pos.gx + (q.pos.gx - a.pos.gx) * f, a.pos.gy + (q.pos.gy - a.pos.gy) * f, 13 + Math.sin(Math.PI * f) * 4)
+    overlays.push(() => { p.px(bx, by, '#ffffff'); p.px(bx + 1, by, '#ffffff'); p.px(bx, by + 1, '#c9d6e8'); p.px(bx + 1, by + 1, '#c9d6e8') })
   }
   for (const h of scene.helpers.values()) {
     if (h.floor !== floor) continue

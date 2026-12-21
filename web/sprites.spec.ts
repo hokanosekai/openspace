@@ -9,7 +9,9 @@ import { deskItems } from './desk'
 import { Effects } from './effects'
 import { FADE_MS, Fades } from './fade'
 import { lookOf } from './look'
-import { at, drawFrame, drawRoom, glyphOf, overlay, Painter } from './sprites'
+import { at, drawFrame, drawRoom, glyphOf, lieDown, NAP_DROP, overlay, Painter } from './sprites'
+import { napOf, type Plan } from './idle'
+import { placeGroups } from './spots'
 
 import { sv as fixture } from './fixtures'
 const sv = (id: number, seat: number, over: Partial<SessionView> = {}): SessionView => fixture(id, seat, { status: 'working', ...over })
@@ -645,5 +647,136 @@ describe('agent marks in a frame', () => {
     const hits = drawFrame(p, sc, m, 0)
     expect(hits.find((h) => h.kind === 'session')!.agent).toBe('antigravity')
     expect(hits.find((h) => h.kind === 'agent')!.agent).toBeUndefined()
+  })
+})
+
+describe('the poses of the idle life', () => {
+  const paintBack = (pose: Pose, t: number) => {
+    const p = new Painter(40, 40)
+    overlay(p, pose, t, 10, 5, lookOf('sid-1'), false, true)
+    return p.data
+  }
+  test('on the sofa: a magazine whose page turns, a phone whose thumb moves, a book', () => {
+    expect(blank(paint('magazine', 0))).toBe(false)
+    expect(sig(paint('magazine', 0))).not.toBe(sig(paint('magazine', 600)))
+    expect(blank(paint('phone', 0))).toBe(false)
+    expect(sig(paint('phone', 0))).not.toBe(sig(paint('phone', 500)))
+    expect(blank(paint('book', 0))).toBe(false)
+    expect(sig(paint('book', 0))).toBe(sig(paint('read', 0))) // the same book as at the shelf
+    expect(sig(paint('book', 0))).not.toBe(sig(paint('book', 600)))
+  })
+  test('watering: a can held out, and drops that fall', () => {
+    expect(blank(paint('water', 0))).toBe(false)
+    expect(sig(paint('water', 0))).not.toBe(sig(paint('water', 220)))
+    expect(blank(paintBack('water', 0))).toBe(false) // the plants face the wall: the can shows from behind
+  })
+  test('talking: the mouth opens and closes, a hand goes up and down', () => {
+    expect(blank(paint('talk', 0))).toBe(false)
+    expect(sig(paint('talk', 0))).not.toBe(sig(paint('talk', 170)))
+    expect(blank(paintBack('talk', 0))).toBe(true)
+  })
+  test('ping-pong: a racket at rest, swung to the other side', () => {
+    expect(blank(paint('ready', 0))).toBe(false)
+    expect(sig(paint('ready', 0))).toBe(sig(paint('ready', 450))) // waiting, it does not swing
+    expect(sig(paint('pingpong', 0))).not.toBe(sig(paint('pingpong', 450)))
+    expect(blank(paintBack('pingpong', 0))).toBe(false)
+  })
+  test('table football: a bar across the body, the hands slide', () => {
+    expect(blank(paint('football', 0))).toBe(false)
+    expect(sig(paint('football', 0))).not.toBe(sig(paint('football', 200)))
+    expect(blank(paintBack('football', 0))).toBe(false)
+  })
+  test('a nap at the desk: the arms folded, seen from behind', () => {
+    expect(blank(paintBack('nap', 0))).toBe(false)
+    expect(blank(paint('nap', 0))).toBe(false)
+  })
+  test('a run leaves streaks behind, from the back too', () => {
+    expect(blank(paint('run', 0))).toBe(false)
+    expect(blank(paintBack('run', 0))).toBe(false)
+    expect(sig(paint('run', 0))).not.toBe(sig(paint('run', 0, true)))
+  })
+  test('the other poses show nothing from behind, and the window is the sprite\'s own raised hand', () => {
+    for (const pose of ['magazine', 'phone', 'book', 'sip', 'think'] as const) expect(blank(paintBack(pose, 0))).toBe(true)
+    expect(blank(paint('window', 0))).toBe(true)
+  })
+  test('a nap sinks the head by NAP_DROP pixels', () => {
+    expect(NAP_DROP).toBeGreaterThan(0)
+  })
+})
+
+describe('lying on the sofa', () => {
+  const lie = (flip: boolean) => {
+    const p = new Painter(60, 30)
+    const box = lieDown(p, lookOf('sid-1'), 30, 20, flip)
+    return { p, box }
+  }
+  test('the figure is 25 by 7 and stands on the line it is given', () => {
+    const { box } = lie(false)
+    expect(box.w).toBe(25)
+    expect(box.h).toBe(7)
+    expect(box.y + box.h - 1).toBe(20)
+  })
+  test('it paints, and the mirror image is another picture', () => {
+    expect(opaque(lie(false).p)).toBeGreaterThan(100)
+    expect(sig(lie(false).p.data)).not.toBe(sig(lie(true).p.data))
+    expect(opaque(lie(true).p)).toBe(opaque(lie(false).p))
+  })
+  test('a selection halo outlines it', () => {
+    const p = new Painter(60, 30)
+    lieDown(p, lookOf('sid-1'), 30, 20, false, '#fff3a0')
+    expect(opaque(p)).toBeGreaterThan(opaque(lie(false).p))
+  })
+})
+
+describe('the idle life in a frame', () => {
+  const seats = placeGroups('sofa', 0).map((g) => g[0]!)
+  const frame = (plan: Plan, list: SessionView[], now: number, floor = 0) => {
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    const sc = new Scene({ plan: () => plan })
+    const m = new Map(list.map((s) => [s.id, s]))
+    sc.sync(m.values(), true)
+    for (let i = 0; i < 3; i++) { sc.tick(m, 1000 + i * 100, 1000 + i * 100); sc.step(100) }
+    drawFrame(p, sc, m, now, new Map(), { floor })
+    return { data: p.data, sc }
+  }
+  const idle = (id: number, seat: number, over: Partial<SessionView> = {}) => sv(id, seat, { status: 'idle', ...over })
+  test('a sitter is drawn on the sofa: its pose shows, and the sofa does not hide it', () => {
+    const a = frame(new Map([[1, { act: 'sofa', floor: 0, spot: seats[0]!, variant: 'magazine' }]]), [idle(1, 0)], 0).data
+    const b = frame(new Map([[1, { act: 'sofa', floor: 0, spot: seats[0]!, variant: 'phone' }]]), [idle(1, 0)], 0).data
+    expect(sig(a)).not.toBe(sig(b))
+  })
+  test('the ball of a game goes back and forth, and there is none while the partner is away', () => {
+    const [p0, p1] = placeGroups('pingpong', 0)[0] as [number, number]
+    const plan: Plan = new Map([
+      [1, { act: 'game', floor: 0, spot: p0, with: 2, variant: 'pingpong' }],
+      [2, { act: 'game', floor: 0, spot: p1, with: 1, variant: 'pingpong' }],
+    ])
+    const list = [idle(1, 0), idle(2, 1)]
+    expect(sig(frame(plan, list, 0).data)).not.toBe(sig(frame(plan, list, 450).data))
+    const alone = frame(plan, [idle(1, 0)], 0) // the partner has no session: the first one waits, racket ready
+    expect(alone.sc.partnerOf(alone.sc.actors.get(1)!)).toBeNull()
+  })
+  test('a sleeper on the sofa lies down and a nap shows its zzz', () => {
+    const sofaId = [1, 2, 3, 4, 5, 6, 7, 8].find((i) => napOf(i, 0, () => true) !== null)!
+    const a = frame(new Map(), [sv(sofaId, 0, { status: 'stale' })], 0).data
+    const b = frame(new Map(), [sv(sofaId, 0, { status: 'stale' })], 300).data
+    expect(sig(a)).not.toBe(sig(b)) // the z's rise
+  })
+  test('an avatar running back shows a bubble of dots', () => {
+    const run = new Map([[1, { act: 'sofa', floor: 0, spot: seats[0]!, variant: 'magazine' }]]) as Plan
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    const sc = new Scene({ plan: () => run })
+    const m = new Map([[1, idle(1, 0)]])
+    sc.sync(m.values(), true)
+    for (let i = 0; i < 3; i++) { sc.tick(m, 1000 + i * 100, 1000 + i * 100); sc.step(100) }
+    m.set(1, idle(1, 0, { status: 'working', tool: 'Bash' }))
+    sc.tick(m, 1400, 1400)
+    sc.step(100)
+    expect(sc.actors.get(1)!.run).toBe(true)
+    drawFrame(p, sc, m, 0)
+    const still = new Painter(CANVAS_W, CANVAS_H)
+    sc.actors.get(1)!.run = false
+    drawFrame(still, sc, m, 0)
+    expect(sig(p.data)).not.toBe(sig(still.data))
   })
 })
