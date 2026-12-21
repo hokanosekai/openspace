@@ -73,7 +73,7 @@ export const LOUNGE = {
 export const HALL = {
   counter: { gx: 0, gy: 9, w: 1, d: 3 } as Block,
   bar: { gx: 15, gy: 6, w: 1, d: 4 } as Block,
-  football: { gx: 4, gy: 8, w: 1, d: 2 } as Block,
+  football: { gx: 4, gy: 7, w: 1, d: 2 } as Block,
   pingpong: { gx: 3, gy: 11, w: 4, d: 1 } as Block,
   arcade: { gx: 8, gy: 7, w: 1, d: 1 } as Block, // one cabinet, its screen on the side that shows; the player stands in front, one cell south
 }

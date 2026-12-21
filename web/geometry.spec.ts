@@ -239,6 +239,12 @@ describe('lounge and hall furniture', () => {
       }
     })
   })
+  test('the two game tables are apart: two walkable cells between them, so the players do not crowd', () => {
+    const cs = (b: { gx: number; gy: number; w: number; d: number }) => cells(b)
+    let gap = Infinity
+    for (const a of cs(HALL.football)) for (const b of cs(HALL.pingpong)) gap = Math.min(gap, Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)))
+    expect(gap).toBeGreaterThanOrEqual(3)
+  })
   test('the arcade cabinet is one cell of the hall, beside the games corner, with a free cell around it for its player', () => {
     const b = HALL.arcade
     expect([b.w, b.d]).toEqual([1, 1])
@@ -252,7 +258,8 @@ describe('lounge and hall furniture', () => {
     expect(islandOnFloor(1, 2)).toBe(true)
     const r = ISLAND_RECTS[2]!
     for (const g of [HALL.pingpong, HALL.football]) {
-      expect(g.gx >= r.x0 && g.gx + g.w <= r.x1 && g.gy >= r.y0 && g.gy + g.d <= r.y1).toBe(true)
+      // the area of the island, and the row of its stand cells above it (the table football stands there, its players beside it)
+      expect(g.gx >= r.x0 && g.gx + g.w <= r.x1 && g.gy >= r.y0 - 1 && g.gy + g.d <= r.y1).toBe(true)
     }
   })
   test('the coffee machine stands on top of the bar, inside its footprint, not cut into it', () => {
