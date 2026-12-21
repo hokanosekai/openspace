@@ -13,6 +13,7 @@ import { SPOTS, type Place, type Spot } from './spots'
 export const SPEED = 2.5 // cells per second
 export const FLIGHT_MS = 1500
 export const RUN = 2 // the walk back to the desk of a session that works again goes this much faster
+export const BOOK_MS = 1500 // taking a book from the shelf, or putting it back, takes this long
 export const MEETING_GRACE_MS = 2000 // a meeting ends once its condition has been false this long (a parallel tool call must not break it)
 
 export type Walker = { pos: GridPt; path: GridPt[]; target: GridPt; home: GridPt; place: Place; spot: number | null; hyst: Hysteresis; floor: number; riding: number | null; repo: string }
@@ -159,6 +160,8 @@ export class Scene {
       const slot = this.meets.get(a.id)
       if (slot) {
         a.run = false
+        a.book = false
+        a.dwell = 0
         this.meetGo(a, slot, 0)
         continue
       }
@@ -173,9 +176,11 @@ export class Scene {
         this.go(a, 'desk')
         continue
       }
+      // a book in hand goes back on the shelf before the avatar goes anywhere that is not a book on a sofa
+      if (a.book && a.act?.variant !== 'book' && this.putBack(a, mono)) continue
       if (a.act !== null && a.act.act !== 'stretch') {
         // an idle activity: the place the plan gave, on the floor of the act (an avatar still on the lift is brought there by reconcileFloors)
-        if (a.floor === a.act.floor) this.goSpot(a, a.act.spot as number)
+        if (a.floor === a.act.floor) this.visitPlace(a, a.act, mono)
         continue
       }
       const kind = s.status === 'working' && s.tool ? toolKind(s.tool) : null
@@ -349,6 +354,20 @@ export class Scene {
     return best
   }
 
+  // A working session needs a spot and none is free: an avatar of the idle life that holds one gives it up (it takes its book and goes on, or leaves the book where it stands).
+  private yielded(kind: Place, floor: number): number | null {
+    for (const [key, h] of this.taken) {
+      const [f, i] = key.split(':').map(Number) as [number, number]
+      if (f !== floor || (SPOTS[i] as Spot).kind !== kind || !('idleAway' in h) || !(h as Actor).idleAway) continue
+      const a = h as Actor
+      this.release(a)
+      a.dwell = 0
+      a.book = a.act?.variant === 'book'
+      return i
+    }
+    return null
+  }
+
   // Send a walker to a place: back to its home, or to the nearest free spot of that kind (none free: it stays, and the next tick tries again).
   private go(w: Walker, want: Place): void {
     if (want === 'desk') {
@@ -360,7 +379,7 @@ export class Scene {
       return
     }
     if (w.place === want && w.spot !== null) return
-    const i = this.nearestFree(want, w.pos, w.floor)
+    const i = this.nearestFree(want, w.pos, w.floor) ?? this.yielded(want, w.floor)
     if (i === null) {
       if (w.place === 'meeting') this.go(w, 'desk') // leaving a table with nowhere else to go
       return
@@ -371,6 +390,41 @@ export class Scene {
     w.place = want
     w.target = (SPOTS[i] as (typeof SPOTS)[number]).at
     w.path = route(w.pos, w.target)
+  }
+
+  // The place of an act. A book is fetched first: the avatar walks to the shelf place of the plan, takes a book (a short while there), and carries it to the sofa.
+  private visitPlace(a: Actor, o: Outcome, mono: number): void {
+    if (o.variant === 'book' && !a.book && !(this.snap || this.fetched(a, o.shelf as number, mono))) return
+    if (o.variant === 'book') a.book = true
+    this.goSpot(a, o.spot as number)
+  }
+
+  // True once the book is in hand. A shelf place a working session is reading at is skipped: the book is taken without the stop. One an avatar of the idle life still holds is waited for.
+  private fetched(a: Actor, shelf: number, mono: number): boolean {
+    const holder = this.taken.get(spotKey(a.floor, shelf))
+    if (holder !== undefined && holder !== a) return !('idleAway' in holder && (holder as Actor).idleAway)
+    this.goSpot(a, shelf)
+    if (a.path.length > 0) return false
+    if (a.dwell === 0) a.dwell = mono + BOOK_MS
+    if (mono < a.dwell) return false
+    a.dwell = 0
+    return true
+  }
+
+  // True while the book is on its way back to a shelf place; false once it is back (or no place is free: it is put down where it stands).
+  private putBack(a: Actor, mono: number): boolean {
+    const i = a.place === 'read' && a.spot !== null ? a.spot : this.nearestFree('read', a.pos, a.floor)
+    if (i === null) {
+      a.book = false
+      return false
+    }
+    this.goSpot(a, i)
+    if (a.path.length > 0) return true
+    if (a.dwell === 0) a.dwell = mono + BOOK_MS
+    if (mono < a.dwell) return true
+    a.dwell = 0
+    a.book = false
+    return false
   }
 
   // Send a walker to the spot the plan named, on the floor it is on. A spot somebody still holds (the avatar that was there in the last slot is leaving it) is tried again at the next tick.
@@ -416,11 +470,12 @@ export class Scene {
     for (const [k, f] of floorOfRepos(list)) repos.set(f, k)
     for (const a of this.actors.values()) {
       const o = plan.get(a.id)
+      const away = a.idleAway
       a.act = o && o.act !== 'desk' ? o : null
       if (a.act !== null && a.act.act !== 'stretch') a.idleAway = true
       a.actRepo = a.act && a.act.floor !== 0 ? (repos.get(a.act.floor) ?? null) : null
       // a place of the idle life that is not the one of the new slot is let go now, so two avatars that swap places do not wait for each other
-      if (a.spot !== null && SPOTS[a.spot]?.idle !== undefined && a.act?.spot !== a.spot) this.release(a)
+      if (away && a.spot !== null && a.act?.spot !== a.spot) this.release(a)
     }
   }
 

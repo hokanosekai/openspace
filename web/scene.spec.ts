@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Outcome, Plan, PlanIn } from './idle'
 import { LIFT_POS, seatSpots } from './layout'
-import { FLIGHT_MS, route, RUN, Scene, SPEED, type Actor, type Helper } from './scene'
+import { BOOK_MS, FLIGHT_MS, route, RUN, Scene, SPEED, type Actor, type Helper, type PlanFn } from './scene'
 import { SPOTS, meetingSpot, placeGroups } from './spots'
 import type { SessionView } from '../shared/wire'
 
@@ -76,6 +76,11 @@ const worldWith = (opts: ConstructorParameters<typeof Scene>[0], ...list: Sessio
   return { sc, m }
 }
 const MIN = 60_000
+// Runs until the condition holds (and fails the test if it never does), in steps of 100 ms.
+const until = (sc: Scene, m: Map<number, SessionView>, cond: () => boolean, limit = 120_000): void => {
+  for (let t = 0; t < limit && !cond(); t += 100) run(sc, m, 100)
+  expect(cond()).toBe(true)
+}
 const there = (w: Actor | Helper) => w.path.length === 0 && w.spot !== null && w.pos.gx === SPOTS[w.spot]!.at.gx && w.pos.gy === SPOTS[w.spot]!.at.gy
 const working = (id: number, seat: number, tool?: string, over: Partial<SessionView> = {}) => sv(id, seat, { status: 'working', ...(tool ? { tool } : {}), ...over })
 
@@ -354,7 +359,7 @@ describe('running back', () => {
     const { sc, m } = worldWith({ plan: bySlot((slot) => (slot === k ? { 1: far() } : {})) }, sv(1, 0))
     run(sc, m, 30_000)
     const a = sc.actors.get(1)!
-    while (a.act !== null) run(sc, m, 100) // up to the start of the next slot
+    until(sc, m, () => a.act === null) // up to the start of the next slot
     const from = { ...a.pos }
     run(sc, m, 100)
     expect(a.run).toBe(false)
@@ -369,7 +374,7 @@ describe('running back', () => {
       if (a.run) expect(a.place).toBe('desk')
     }
     expect(a.run).toBe(true)
-    while (a.run) run(sc, m, 100)
+    until(sc, m, () => !a.run)
     expect(a.pos).toEqual(seatSpots(0).stand)
     run(sc, m, 5_000)
     expect(a.place).toBe('read') // seated, the work goes on as usual
@@ -479,6 +484,100 @@ describe('partners and sitters', () => {
     run(sc, m, 40_000)
     expect(sc.sitters(0)).toEqual([1, 2, 3])
     expect(sc.sitters(1)).toEqual([])
+  })
+})
+
+describe('the book', () => {
+  const seats = placeGroups('sofa', 0).map((g) => g[0]!)
+  const shelves = placeGroups('shelf', 0).map((g) => g[0]!)
+  // not an instant sync (that is the load, which places the avatars at once): the avatars come out of the lift
+  const live = (plan: PlanFn, ...list: SessionView[]) => {
+    const m = new Map(list.map((v) => [v.id, v]))
+    const sc = new Scene({ plan })
+    sc.sync(m.values())
+    return { sc, m }
+  }
+  const reader = (seat = 0): Outcome => ({ act: 'sofa', floor: 0, spot: seats[seat]!, variant: 'book', shelf: shelves[seat]! })
+  test('the reader first takes a book at the shelf, then carries it to the sofa and reads there', () => {
+    const { sc, m } = live(planOf({ 1: reader() }), sv(1, 0))
+    const a = sc.actors.get(1)!
+    let stopped = 0
+    let carried = false
+    for (let t = 0; t < 40_000; t += 100) {
+      run(sc, m, 100)
+      if (a.spot === shelves[0] && a.path.length === 0) {
+        stopped += 100
+        expect(a.book).toBe(false) // the book is taken at the end of the stop
+      }
+      if (a.book && a.path.length > 0) carried = true
+    }
+    expect(stopped).toBeGreaterThanOrEqual(BOOK_MS - 200)
+    expect(carried).toBe(true)
+    expect(a.spot).toBe(seats[0]!)
+    expect(a.book).toBe(true)
+    expect(there(a)).toBe(true)
+  })
+  test('when its slot ends it puts the book on the shelf, then goes to its desk', () => {
+    const k = first()
+    const { sc, m } = live(bySlot((slot) => (slot === k ? { 1: reader() } : {})), sv(1, 0))
+    const a = sc.actors.get(1)!
+    run(sc, m, 40_000)
+    expect(a.book).toBe(true)
+    until(sc, m, () => a.act === null)
+    run(sc, m, 300)
+    expect(a.place).toBe('read')
+    expect(a.book).toBe(true) // on its way to the shelf
+    run(sc, m, 15_000)
+    expect(a.book).toBe(false)
+    expect(a.place).toBe('desk')
+    expect(a.pos).toEqual(seatSpots(0).stand)
+  })
+  test('when it runs back the book vanishes at once and the shelf is not visited', () => {
+    const { sc, m } = live(planOf({ 1: reader() }), sv(1, 0))
+    run(sc, m, 40_000)
+    const a = sc.actors.get(1)!
+    m.set(1, working(1, 0, 'Bash'))
+    run(sc, m, 100)
+    expect(a.book).toBe(false)
+    expect(a.run).toBe(true)
+    for (let t = 0; t < 20_000; t += 100) {
+      run(sc, m, 100)
+      expect(a.place).not.toBe('read')
+    }
+    expect(a.pos).toEqual(seatSpots(0).stand)
+  })
+  test('a shelf place a working session reads at is skipped: the book is taken without the stop', () => {
+    const k = first()
+    let shelf = 0
+    const plan = (i: PlanIn): Plan => (i.slot === k + 1 ? new Map([[1, { act: 'sofa', floor: 0, spot: seats[1]!, variant: 'book', shelf } as Outcome]]) : new Map())
+    const { sc, m } = live(plan, sv(1, 5), working(2, 0, 'Read'))
+    run(sc, m, 20_000)
+    shelf = sc.actors.get(2)!.spot as number // the worker reads at a shelf place; the plan of the next slot gives the reader that very place
+    expect(SPOTS[shelf]!.kind).toBe('read')
+    const a = sc.actors.get(1)!
+    until(sc, m, () => a.act !== null)
+    run(sc, m, 300)
+    expect(a.book).toBe(true) // taken without a stop
+    expect(a.place).not.toBe('read')
+    run(sc, m, 30_000)
+    expect(a.spot).toBe(seats[1]!)
+    expect(sc.actors.get(2)!.spot).toBe(shelf)
+  })
+  test('a working session that needs a shelf place takes it from a reader still fetching', () => {
+    const o: Outcome = { act: 'sofa', floor: 0, spot: seats[0]!, variant: 'book', shelf: shelves[0]! }
+    const { sc, m } = live(planOf({ 1: o }), sv(1, 6))
+    const a = sc.actors.get(1)!
+    until(sc, m, () => a.spot === shelves[0] && a.path.length === 0)
+    expect(a.book).toBe(false)
+    // three workers want the three shelf places: the third takes the reader's
+    for (const [id, seat] of [[2, 0], [3, 1], [4, 2]] as const) m.set(id, working(id, seat, 'Read'))
+    sc.sync(m.values())
+    run(sc, m, 10_000)
+    expect([2, 3, 4].map((i) => sc.actors.get(i)!.place)).toEqual(['read', 'read', 'read'])
+    expect(a.book).toBe(true)
+    expect(a.spot).not.toBe(shelves[0]!)
+    run(sc, m, 20_000)
+    expect(a.spot).toBe(seats[0]!)
   })
 })
 
