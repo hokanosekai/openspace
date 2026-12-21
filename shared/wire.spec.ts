@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { ISLAND_SIZE, ISLANDS, MAX_STR, SEATS, TASK_MAX, islandOf, parseEvent } from './wire'
+import { AGENT_KINDS, AGENT_NAMES, ISLAND_SIZE, ISLANDS, MAX_STR, PID_MAX, SEATS, TASK_MAX, islandOf, parseEvent } from './wire'
 
 const base = { pid: 42, sid: 's1', epoch: 1, seq: 0 }
 
@@ -155,5 +155,24 @@ describe('v4 bodies', () => {
     const junk = Array.from({ length: 12 }, () => ({ kind: 'x', pct: 1 }))
     const out = parseEvent({ ...hb, limits: [...junk, { kind: 'five_hour', pct: 20 }, { kind: 'seven_day', pct: 30 }] }) as { limits: unknown }
     expect(out.limits).toEqual([{ kind: 'five_hour', pct: 20 }, { kind: 'seven_day', pct: 30 }])
+  })
+})
+
+describe('agent field', () => {
+  const bye = { ...base, kind: 'bye', reason: 'x' }
+  test('a missing agent stays missing, a known one is kept', () => {
+    expect('agent' in (parseEvent(bye) as object)).toBe(false)
+    for (const agent of AGENT_KINDS) expect((parseEvent({ ...bye, agent }) as { agent: string }).agent).toBe(agent)
+  })
+  test('an unknown or non-string agent rejects the event', () => {
+    for (const agent of ['gemini', '', 'Codex', 7, null, {}, ['codex']]) expect(parseEvent({ ...bye, agent })).toBeNull()
+  })
+  test('every kind has a display name', () => {
+    expect(AGENT_NAMES).toEqual({ 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' })
+  })
+  test('PID_MAX is the largest pid the wire accepts', () => {
+    expect(PID_MAX).toBe(4194304)
+    expect(parseEvent({ ...bye, pid: PID_MAX })).not.toBeNull()
+    expect(parseEvent({ ...bye, pid: PID_MAX + 1 })).toBeNull()
   })
 })

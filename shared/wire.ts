@@ -8,7 +8,14 @@ export const ISLAND_SIZE = SEATS / ISLANDS
 export const islandOf = (seat: number): number => Math.floor(seat / ISLAND_SIZE)
 
 export type AgentSnap = { agentId: string; type: string; desc: string; tool?: string; task?: string }
-export type Base = { pid: number; sid: string; epoch: number; seq: number }
+export const PID_MAX = 4194304 // the largest pid Linux hands out: ids above it belong to the daemon
+export const AGENT_KINDS = ['claude-code', 'codex', 'antigravity'] as const
+export type AgentKind = (typeof AGENT_KINDS)[number]
+export const AGENT_NAMES: Readonly<Record<AgentKind, string>> = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' }
+const isAgentKind = (v: unknown): v is AgentKind => AGENT_KINDS.some((k) => k === v)
+
+// agent missing means claude-code, so an older mod keeps working. pid is the process the hook saw: the session's own for Claude Code, the tool's host process for the others.
+export type Base = { pid: number; sid: string; epoch: number; seq: number; agent?: AgentKind }
 export type Body =
   | { kind: 'session'; cwdName: string; repo?: string; model?: string; label?: string }
   | { kind: 'turn'; phase: 'start' }
@@ -149,7 +156,8 @@ export function parseEvent(x: unknown): WireEvent | null {
   const epoch = uint(o.epoch)
   const seq = uint(o.seq)
   const sid = str(o.sid, 64)
-  if (pid === undefined || pid <= 0 || pid > 4194304 || epoch === undefined || seq === undefined || sid === undefined) return null
+  if (pid === undefined || pid <= 0 || pid > PID_MAX || epoch === undefined || seq === undefined || sid === undefined) return null
+  if (o.agent !== undefined && !isAgentKind(o.agent)) return null
   const body = bodyOf(o)
-  return body ? ({ pid, sid, epoch, seq, ...body } as WireEvent) : null
+  return body ? ({ pid, sid, epoch, seq, ...opt('agent', o.agent), ...body } as WireEvent) : null
 }
