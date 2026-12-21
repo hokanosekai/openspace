@@ -46,13 +46,13 @@ export const SPOTS: Spot[] = [
   { kind: 'chat', at: { gx: 10.5, gy: 11.5 }, flip: true, back: false, idle: { place: 'chat', group: 0 } },
   { kind: 'chat', at: { gx: 12.5, gy: 11.5 }, flip: false, back: false, idle: { place: 'chat', group: 1 } },
   { kind: 'chat', at: { gx: 13.5, gy: 11.5 }, flip: true, back: false, idle: { place: 'chat', group: 1 } },
-  // the hall: two cells at the coffee bar, a player on each long side of the two game tables (the short ends are desk cells of the repo floors)
+  // the hall: two cells at the coffee bar, a player at each end of the two game tables, facing each other along its length (the hall has no third island: its stand and subagent cells are free there)
   { kind: 'bar', at: { gx: 14.5, gy: 8.5 }, flip: false, back: false, idle: { place: 'bar', group: 0 }, hall: true },
   { kind: 'bar', at: { gx: 14.5, gy: 9.5 }, flip: false, back: false, idle: { place: 'bar', group: 1 }, hall: true },
-  { kind: 'pingpong', at: { gx: 4.5, gy: 7.5 }, flip: true, back: false, idle: { place: 'pingpong', group: 0 }, hall: true },
-  { kind: 'pingpong', at: { gx: 4.5, gy: 9.5 }, flip: false, back: true, idle: { place: 'pingpong', group: 0 }, hall: true },
-  { kind: 'football', at: { gx: 4.5, gy: 10.5 }, flip: true, back: false, idle: { place: 'football', group: 0 }, hall: true },
-  { kind: 'football', at: { gx: 4.5, gy: 12.5 }, flip: false, back: true, idle: { place: 'football', group: 0 }, hall: true },
+  { kind: 'pingpong', at: { gx: 2.5, gy: 11.5 }, flip: false, back: false, idle: { place: 'pingpong', group: 0 }, hall: true },
+  { kind: 'pingpong', at: { gx: 7.5, gy: 11.5 }, flip: true, back: true, idle: { place: 'pingpong', group: 0 }, hall: true },
+  { kind: 'football', at: { gx: 3.5, gy: 9.5 }, flip: false, back: false, idle: { place: 'football', group: 0 }, hall: true },
+  { kind: 'football', at: { gx: 6.5, gy: 9.5 }, flip: true, back: true, idle: { place: 'football', group: 0 }, hall: true },
 ]
 
 // Six seats around each table, seat 0 at the head (west end), two on each long side, one at the east end. All face the table.

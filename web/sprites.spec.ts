@@ -464,7 +464,7 @@ describe('meeting rooms', () => {
     expect(rgb(p, ...at(2.5, 14.5, 24))).toEqual(rail) // the west wall
   })
   test('the walls meet at the north corners: a post there, bare floor past it', () => {
-    const p = frame(0, [])
+    const p = frame(1, [sv(1, 0, { floor: 1, repo: 'mono' })]) // a repo floor: the ping-pong table of the hall stands near the east corner
     const bare = new Painter(CANVAS_W, CANVAS_H)
     drawRoom(bare)
     const frameColour = [0xf1, 0xe7, 0xcf]

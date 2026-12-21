@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SEATS } from '../shared/wire'
+import { HALL_SEATS, SEATS } from '../shared/wire'
 import { facingOf } from './facing'
 import { DESKS, HALL, LIFT_CELL, LOUNGE, RD, RW, seatSpots, TABLES, walkable, type GridPt } from './layout'
 import { bfs } from './path'
@@ -36,14 +36,16 @@ describe('spots', () => {
   })
   test('a spot is never a desk cell, nor the cell of a seat stand or of a subagent spot, nor another spot', () => {
     const desks = new Set(DESKS.flatMap((d) => [`${d.gx},${d.gy}`, `${d.gx + 1},${d.gy}`]))
-    const stands = new Set(Array.from({ length: SEATS }, (_, i) => cell(seatSpots(i).stand)))
-    const agents = new Set(Array.from({ length: SEATS }, (_, i) => seatSpots(i).agents.map(cell)).flat())
+    const stands = (n: number) => new Set(Array.from({ length: n }, (_, i) => cell(seatSpots(i).stand)))
+    const agents = (n: number) => new Set(Array.from({ length: n }, (_, i) => seatSpots(i).agents.map(cell)).flat())
     const seen = new Set<string>()
     for (const s of SPOTS) {
       const c = cell(s.at)
+      // a spot of the hall only has to keep clear of the seats the hall has (no third island there)
+      const n = s.hall ? HALL_SEATS : SEATS
       expect(desks.has(c)).toBe(false)
-      expect(stands.has(c)).toBe(false)
-      expect(agents.has(c)).toBe(false)
+      expect(stands(n).has(c)).toBe(false)
+      expect(agents(n).has(c)).toBe(false)
       expect(seen.has(c)).toBe(false)
       seen.add(c)
     }
@@ -163,7 +165,7 @@ describe('places of the idle life', () => {
       expect([l.back, r.back]).toEqual([false, false])
     }
   })
-  test('the bar cells are beside the bar, the game players on the two long sides of their table', () => {
+  test('the bar cells are beside the bar, the game players at the two ends of their table', () => {
     for (const [i] of placeGroups('bar', 0)) {
       const s = SPOTS[i as number]!
       expect(Math.floor(s.at.gx)).toBe(HALL.bar.gx - 1)
@@ -172,15 +174,13 @@ describe('places of the idle life', () => {
     }
     for (const [k, t] of [['pingpong', HALL.pingpong], ['football', HALL.football]] as const) {
       const [a, b] = placeGroups(k, 0)[0] as [number, number]
-      const n = SPOTS[a]!, s = SPOTS[b]!
-      expect(Math.floor(n.at.gy)).toBe(t.gy - 1)
-      expect(Math.floor(s.at.gy)).toBe(t.gy + t.d)
-      for (const p of [n, s]) {
-        expect(p.at.gx).toBeGreaterThanOrEqual(t.gx)
-        expect(p.at.gx).toBeLessThan(t.gx + t.w)
-      }
-      expect([n.flip, n.back]).toEqual([true, false]) // the player on the back side faces the viewer
-      expect([s.flip, s.back]).toEqual([false, true]) // the one on the front side shows its back
+      const w = SPOTS[a]!, e = SPOTS[b]!
+      // on the line of the table, one cell past each end: the players face each other along its length, never across its width
+      for (const p of [w, e]) expect(Math.floor(p.at.gy)).toBe(t.gy)
+      expect(Math.floor(w.at.gx)).toBe(t.gx - 1)
+      expect(Math.floor(e.at.gx)).toBe(t.gx + t.w)
+      expect([w.flip, w.back]).toEqual([false, false]) // the west player looks down-right, to the viewer
+      expect([e.flip, e.back]).toEqual([true, true]) // the east one looks up-left: its back shows
     }
   })
   test('every place of a repo floor is walkable and reachable, the hall places too', () => {
