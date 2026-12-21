@@ -64,7 +64,7 @@ The spec names the behaviour and leaves the numbers. Everything below is a choic
   - the sofa: three seats at (10.5, 9.3), (11.5, 9.3), (12.5, 9.3), seen from the front;
   - plants: (8.5, 10.5) and (14.5, 10.5);
   - chat: two cells per pair, (9.5, 11.5) with (10.5, 11.5) and (12.5, 11.5) with (13.5, 11.5), facing each other;
-  - hall only: the bar at (14.5, 8.5) and (14.5, 9.5), ping-pong at (2.5, 11.5) and (6.5, 11.5), table football at (3.5, 8.5) and (5.5, 8.5), on the two long sides at the handles, the arcade at (1.5, 3.5), its cabinet against the left wall.
+  - hall only: the bar at (14.5, 8.5) and (14.5, 9.5), ping-pong at (2.5, 11.5) and (6.5, 11.5), table football at (3.5, 8.5) and (5.5, 8.5), on the two long sides at the handles, the arcade at (1.35, 3.2), its cabinet against the left wall.
   The shelf spots (read) and the first two coffee spots are marked as idle places too, so a book is fetched from the shelf group with the same index as the sofa seat.
 - **Ping-pong players stand at the ends, football players at the handles.** Ping-pong: one cell at each end of the table, facing each other along its length (3 cells long, along x, on the front desk row of the missing third island; the hall's walkable map frees that island's desk cells so a walkable cell lies past each end). Table football is drawn as a foosball table, long along y, and its two players stand on the two long sides at the rod handles, face to face.
 - **A visit** goes to the bar in the hall (for a session that is not on floor 0) or to the sofa of another repo floor. The start of the candidate list is rotated by the seed, so two visitors do not all pick the same place.
@@ -792,10 +792,10 @@ with:
   // the hall: two cells at the coffee bar, a player on each long side of the two game tables (the short ends are desk cells of the repo floors)
   { kind: 'bar', at: { gx: 14.5, gy: 8.5 }, flip: false, back: false, idle: { place: 'bar', group: 0 }, hall: true },
   { kind: 'bar', at: { gx: 14.5, gy: 9.5 }, flip: false, back: false, idle: { place: 'bar', group: 1 }, hall: true },
-  { kind: 'pingpong', at: { gx: 4.5, gy: 7.5 }, flip: true, back: false, idle: { place: 'pingpong', group: 0 }, hall: true },
-  { kind: 'pingpong', at: { gx: 4.5, gy: 9.5 }, flip: false, back: true, idle: { place: 'pingpong', group: 0 }, hall: true },
-  { kind: 'football', at: { gx: 4.5, gy: 10.5 }, flip: true, back: false, idle: { place: 'football', group: 0 }, hall: true },
-  { kind: 'football', at: { gx: 4.5, gy: 12.5 }, flip: false, back: true, idle: { place: 'football', group: 0 }, hall: true },
+  { kind: 'pingpong', at: { gx: 2.5, gy: 11.5 }, flip: false, back: false, idle: { place: 'pingpong', group: 0 }, hall: true },
+  { kind: 'pingpong', at: { gx: 6.5, gy: 11.5 }, flip: true, back: true, idle: { place: 'pingpong', group: 0 }, hall: true },
+  { kind: 'football', at: { gx: 3.5, gy: 8.5 }, flip: false, back: false, idle: { place: 'football', group: 0 }, hall: true },
+  { kind: 'football', at: { gx: 5.5, gy: 8.5 }, flip: true, back: true, idle: { place: 'football', group: 0 }, hall: true },
 ]
 
 ```

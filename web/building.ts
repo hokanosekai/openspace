@@ -29,7 +29,7 @@ export function renderBuilding(root: HTMLElement, slabs: readonly Slab[], pick: 
       node('polygon', { class: 'top', points: '22,6 42,14 22,22 2,14' }),
     )
     if (s.alert) {
-      // a pixel "!" over the slab: a session there asks something
+      // a pixel "!" over the slab: the floor needs attention (a session waits on a permission, or a tool call just failed)
       svg.append(
         node('rect', { class: 'bang', x: '30', y: '-6', width: '3', height: '7' }),
         node('rect', { class: 'bang', x: '30', y: '3', width: '3', height: '3' }),
