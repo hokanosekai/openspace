@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { Status } from '../shared/wire'
-import { blinking, dots, gaitOf, GAITS, walkFrame, idleAct, keyLit, lean, pageFrame, phaseOf, poseOf, scroll, sipping, steam, typingHand, waveHand } from './anim'
+import { ballAt, blinking, dots, mouth, runGait, stretching, talkOf, TURN_MS, gaitOf, GAITS, walkFrame, idleAct, keyLit, lean, pageFrame, phaseOf, poseOf, scroll, sipping, steam, typingHand, waveHand, type PoseIn } from './anim'
 import type { Place } from './spots'
 
-const pose = (over: { status?: Status; tool?: string; place?: Place; walking?: boolean }) => poseOf({ status: 'idle', place: 'desk', walking: false, ...over })
+const pose = (over: Partial<PoseIn>) => poseOf({ status: 'idle', place: 'desk', walking: false, ...over })
 
 describe('poseOf', () => {
   test('at the desk: idle, typing with a tool, thinking without one', () => {
@@ -30,11 +30,95 @@ describe('poseOf', () => {
     expect(pose({ status: 'waiting_perm' })).toBe('wave')
     expect(pose({ status: 'waiting_perm', place: 'read' })).toBe('wave')
   })
-  test('walking beats everything but silence; a stale session does not move at all', () => {
+  test('walking beats everything, a stale session included: it walks home before it naps', () => {
     expect(pose({ status: 'working', tool: 'Bash', walking: true })).toBe('walk')
     expect(pose({ status: 'waiting_perm', walking: true })).toBe('walk')
     expect(pose({ status: 'stale' })).toBe('still')
-    expect(pose({ status: 'stale', walking: true })).toBe('still')
+    expect(pose({ status: 'stale', walking: true })).toBe('walk')
+    expect(pose({ status: 'stale', walking: true, nap: 'sofa' })).toBe('walk')
+  })
+  test('a walk back at a run is a run', () => {
+    expect(pose({ status: 'working', tool: 'Bash', walking: true, run: true })).toBe('run')
+    expect(pose({ walking: true })).toBe('walk')
+  })
+  test('a nap beats the rest: head on the arms at the desk, lying down on the sofa', () => {
+    expect(pose({ status: 'stale', nap: 'desk' })).toBe('nap')
+    expect(pose({ status: 'stale', place: 'sofa', nap: 'sofa' })).toBe('lie')
+    expect(pose({ status: 'idle', nap: 'desk' })).toBe('nap') // a nap that ends is a nap until the avatar has moved
+  })
+  test('the places of the idle life', () => {
+    expect(pose({ place: 'look' })).toBe('window')
+    expect(pose({ place: 'plant' })).toBe('water')
+    expect(pose({ place: 'bar' })).toBe('sip')
+    expect(pose({ place: 'coffee' })).toBe('sip')
+    expect(pose({ place: 'sofa', variant: 'magazine' })).toBe('magazine')
+    expect(pose({ place: 'sofa', variant: 'phone' })).toBe('phone')
+    expect(pose({ place: 'sofa', variant: 'book' })).toBe('book')
+  })
+  test('sat with somebody, a sofa or a chat is a talk; alone, a chatter just stands', () => {
+    expect(pose({ place: 'sofa', variant: 'magazine', partner: true })).toBe('talk')
+    expect(pose({ place: 'chat', partner: true })).toBe('talk')
+    expect(pose({ place: 'chat' })).toBe('idle')
+  })
+  test('a game is on when both are there; the first one waits with its racket or its hands ready', () => {
+    expect(pose({ place: 'pingpong', partner: true })).toBe('pingpong')
+    expect(pose({ place: 'football', partner: true })).toBe('football')
+    expect(pose({ place: 'pingpong' })).toBe('ready')
+    expect(pose({ place: 'football' })).toBe('ready')
+  })
+  test('a stretch at the desk is its own pose; work comes first', () => {
+    expect(pose({ stretching: true })).toBe('stretch')
+    expect(pose({ stretching: true, status: 'working', tool: 'Bash' })).toBe('type')
+  })
+})
+
+describe('the frames of the idle life', () => {
+  test('the stretch lifts the arms for 1.2 s every 4 s', () => {
+    expect([0, 1199, 1200, 3999, 4000].map(stretching)).toEqual([true, true, false, false, true])
+  })
+  test('a run goes through the four gaits, twice as fast as a walk', () => {
+    expect([0, 90, 180, 270].map(runGait)).toEqual(['stand', 'stepL', 'stand', 'stepR'])
+    expect(runGait(360)).toBe('stand')
+  })
+  test('a mouth opens and closes every 170 ms', () => {
+    expect([0, 169, 170, 339, 340].map(mouth)).toEqual([true, true, false, false, true])
+  })
+  test('a ball goes from 0 to 1 and back over its period', () => {
+    expect([0, 450, 900, 225, 675].map((t) => ballAt(t, 900))).toEqual([0, 1, 0, 0.5, 0.5])
+  })
+})
+
+describe('who talks', () => {
+  test('nobody talks alone', () => {
+    expect(talkOf([], 0)).toBeNull()
+    expect(talkOf([1], 0)).toBeNull()
+  })
+  test('the speaker is one of the sitters, the same for the whole turn', () => {
+    for (let turn = 0; turn < 50; turn++) {
+      const a = talkOf([3, 1, 2], turn * TURN_MS)!
+      expect([1, 2, 3]).toContain(a.id)
+      expect(talkOf([1, 2, 3], turn * TURN_MS + TURN_MS - 1)).toEqual(a)
+    }
+  })
+  test('it depends on the ids and the wall clock only: the order of the list does not count, a reload shows the same', () => {
+    for (let t = 0; t < 100_000; t += 777) expect(talkOf([5, 9], t)).toEqual(talkOf([9, 5], t))
+  })
+  test('all of them speak in turn, and one turn in five or so is a symbol of each kind', () => {
+    const who = new Set<number>()
+    const glyphs = new Set<string>()
+    for (let turn = 0; turn < 400; turn++) {
+      const t = talkOf([1, 2, 3], turn * TURN_MS)!
+      who.add(t.id)
+      glyphs.add(t.glyph)
+    }
+    expect([...who].sort()).toEqual([1, 2, 3])
+    expect([...glyphs].sort()).toEqual(['bang', 'bulb', 'dots', 'heart'])
+  })
+  test('most turns are dots', () => {
+    let dotsTurns = 0
+    for (let turn = 0; turn < 1000; turn++) if (talkOf([1, 2], turn * TURN_MS)!.glyph === 'dots') dotsTurns++
+    expect(dotsTurns).toBeGreaterThan(700)
+    expect(dotsTurns).toBeLessThan(900)
   })
 })
 
@@ -53,8 +137,8 @@ describe('frame timing', () => {
     expect([0, 139, 140, 3399, 3400, 3539, 3540].map(blinking)).toEqual([true, true, false, false, true, true, false])
   })
   test('the idle cycle is 12 s: a stretch, then a look left and a look right, otherwise nothing', () => {
-    expect([0, 7999, 8000, 8899, 8900, 9999, 10000, 10449, 10450, 10899, 10900, 11999].map(idleAct)).toEqual(['none', 'none', 'stretch', 'stretch', 'none', 'none', 'left', 'left', 'right', 'right', 'none', 'none'])
-    expect(idleAct(20_000)).toBe('stretch')
+    expect([0, 7999, 8000, 8899, 8900, 9999, 10000, 10449, 10450, 10899, 10900, 11999].map(idleAct)).toEqual(['none', 'none', 'none', 'none', 'none', 'none', 'left', 'left', 'right', 'right', 'none', 'none'])
+    expect(idleAct(22_000)).toBe('left')
   })
   test('pages flip, steam rises, a sip is a short moment, the hand waves, dots count to three', () => {
     expect([0, 600, 1200, 1800, 2400].map(pageFrame)).toEqual([0, 1, 2, 3, 0])

@@ -2,7 +2,7 @@
 import { fnv1a } from '../shared/hash'
 import type { AgentKind, AgentView, SessionView, Status } from '../shared/wire'
 import { drawMark } from './agents'
-import { blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, scroll, sipping, steam, typingHand, waveHand, type Pose } from './anim'
+import { blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, runGait, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
 import { avatarRows, miniRows } from './art'
 import { handAngles } from './clock'
 import { DAY_LIGHT, lit, mixHex, moonT, sunT, type Light } from './daycycle'
@@ -626,12 +626,14 @@ export function overlay(p: Painter, pose: Pose, t: number, x0: number, y0: numbe
     for (const x of [4, 9]) { q(x + shift, 6, INK); q(x + shift, 7, INK) }
   }
   switch (pose) {
+    case 'stretch':
+      if (stretching(t)) { armUp(q, 13, skin); armUp(q, 0, skin); break }
+    // falls through: between two stretches the avatar blinks and looks around like an idle one
     case 'idle': {
       if (blinking(t)) { for (const [x, y] of EYES) q(x, y, skin); q(4, 7, INK); q(9, 7, INK) }
       const act = idleAct(t)
       if (act === 'left') eyes(-1)
       else if (act === 'right') eyes(1)
-      else if (act === 'stretch') { armUp(q, 13, skin); armUp(q, 0, skin) }
       break
     }
     case 'type': {
@@ -735,6 +737,12 @@ function nightLights(p: Painter, typists: Map<number, Actor>, night: number): vo
   })
 }
 
+// What the avatar does, for the pose: the scene knows who it does it with and what the plan gave it.
+function poseIn(scene: Scene, a: Actor, status: Status, tool: string | undefined, walking: boolean): PoseIn {
+  const together = a.place === 'chat' || a.place === 'pingpong' || a.place === 'football' ? scene.partnerOf(a) !== null : a.place === 'sofa' && scene.sitters(a.floor).includes(a.id) && scene.sitters(a.floor).length >= 2
+  return { status, tool, place: a.place, walking, run: a.run, nap: a.nap, variant: a.act?.variant, partner: together, stretching: a.act?.act === 'stretch' }
+}
+
 export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, SessionView>, now: number, names: ReadonlyMap<number, string> = new Map(), opts: FrameOpts = {}): Hit[] {
   const items: Item[] = []
   const overlays: (() => void)[] = []
@@ -765,7 +773,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     const s = sessions.get(a.id)
     if (!s || s.seat === null || a.path.length > 0 || a.leaving || a.floor !== floor) continue
     if (a.place === 'coffee') sipper = true
-    if (a.place === 'desk' && poseOf({ status: s.status, tool: s.tool, place: a.place, walking: false }) === 'type') typists.set(s.seat, a)
+    if (a.place === 'desk' && poseOf(poseIn(scene, a, s.status, s.tool, false)) === 'type') typists.set(s.seat, a)
   }
   const bySeat = new Map<number, SessionView>()
   for (const s of here) if (s.seat !== null) bySeat.set(s.seat, s)
@@ -808,11 +816,11 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
       const [fx, fy] = at(a.pos.gx, a.pos.gy)
       if (status === 'stale') { p.alpha = 0.55; p.grey = true }
       const t = now + phaseOf(a.id)
-      const pose = poseOf({ status, tool: s?.tool, place: a.place, walking })
+      const pose = poseOf(poseIn(scene, a, status, s?.tool, walking))
       const lx = pose === 'web' ? lean(t) * (flip ? -1 : 1) : 0
-      const rows = avatarRows(look, back ? 'back' : 'front', walking ? gaitOf(t) : 'stand')
+      const rows = avatarRows(look, back ? 'back' : 'front', walking ? (a.run ? runGait(t) : gaitOf(t)) : 'stand')
       const writing = pose === 'type' && back
-      const box = sprite(p, rows, fx + lx, fy, look, pose === 'wave' || writing, flip, writing ? typingHand(t) : waveHand(t), pose === 'idle' && idleAct(t) === 'stretch', opts.selected === a.id ? HALO : '', 1)
+      const box = sprite(p, rows, fx + lx, fy, look, pose === 'wave' || writing, flip, writing ? typingHand(t) : waveHand(t), pose === 'stretch' && stretching(t), opts.selected === a.id ? HALO : '', 1)
       overlay(p, pose, t, box.x, box.y, look, flip, back)
       p.alpha = 1
       p.grey = false

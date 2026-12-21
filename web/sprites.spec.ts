@@ -140,12 +140,14 @@ describe('micro-animations', () => {
     expect(blank(paint('idle', 0))).toBe(false)
     expect(blank(paint('idle', 1000))).toBe(true)
   })
-  test('idle: a look left, a look right and a stretch each paint something different', () => {
+  test('idle: a look left and a look right paint something different, and a stretch lifts both arms', () => {
     const left = sig(paint('idle', 10_100))
     const right = sig(paint('idle', 10_600))
-    const stretch = sig(paint('idle', 8200))
+    const stretch = sig(paint('stretch', 500))
     expect(new Set([left, right, stretch]).size).toBe(3)
     expect(blank(paint('idle', 10_100))).toBe(false)
+    expect(sig(paint('stretch', 500))).not.toBe(sig(paint('stretch', 2000))) // arms up, then down: the pose keeps blinking and looking around
+    expect(sig(paint('stretch', 2000))).toBe(sig(paint('idle', 2000)))
   })
   test('type: the hands swap every 160 ms, and the picture is mirrored with the sprite', () => {
     expect(sig(paint('type', 0))).not.toBe(sig(paint('type', 160)))
