@@ -2835,7 +2835,9 @@ systemctl --user restart openspaced.service
 if [ "$WITH_CODEX" = 1 ]; then
   if command -v codex >/dev/null 2>&1; then
     # stdin closed and a timeout: `codex plugin` has been seen to hang
-    if timeout 60 codex plugin marketplace add "$SRC/agents/codex" </dev/null && timeout 60 codex plugin add openspace@openspace </dev/null; then
+    # marketplace add fails when the marketplace is already there: plugin add decides the outcome
+    timeout 60 codex plugin marketplace add "$SRC/agents/codex" </dev/null || echo "openspace: codex plugin marketplace add failed (already added?), trying plugin add anyway." >&2
+    if timeout 60 codex plugin add openspace@openspace </dev/null; then
       echo "Codex: plugin added. Open /hooks in Codex and trust the openspace hooks: they stay inert until you do."
     else
       echo "openspace: the Codex plugin could not be added (see above). The daemon is installed." >&2
