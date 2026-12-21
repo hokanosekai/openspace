@@ -1,6 +1,7 @@
 // What the mod knows about its session, and the wire bodies each engine fact turns into. No engine calls here.
 import type { AgentSnap, Body, Limit } from '../shared/wire'
 import { lastSegment, redact } from '../shared/redact'
+import { isHome } from './repo'
 
 const ENDED_MAX = 200
 const TASK_MAX = 80
@@ -16,6 +17,7 @@ function startOf(t: Tracker, a: ListedAgent): Body | null {
 export class Tracker {
   cwdName = ''
   repo = ''
+  home = '' // the user's home folder: a session there belongs to the hall
   model = ''
   label: string | undefined
   turnActive = false
@@ -32,8 +34,9 @@ export class Tracker {
   private ended = new Set<string>() // last ENDED_MAX agent ids, so a foreground agent that ended first is not shown afterwards
 
   start(cwd: string, label?: string, repo?: string): Body {
-    this.cwdName = redact(lastSegment(cwd), 60)
-    this.repo = redact(repo || lastSegment(cwd), 60)
+    const atHome = isHome(cwd, this.home)
+    this.cwdName = atHome ? '' : redact(lastSegment(cwd), 60)
+    this.repo = atHome ? '' : redact(repo || lastSegment(cwd), 60)
     this.label = label ? redact(label, 60) : undefined
     return { kind: 'session', cwdName: this.cwdName, repo: this.repo, ...(this.model ? { model: this.model } : {}), ...(this.label ? { label: this.label } : {}) }
   }

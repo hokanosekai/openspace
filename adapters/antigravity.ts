@@ -1,7 +1,7 @@
 // Antigravity hook payload to wire events. It reads only the fields named below and never a text field (lastUserInput, toolCall.args, result, error, transcriptPath, artifactDirectoryPath).
 import { lastSegment, redact } from '../shared/redact'
 import type { Body, WireEvent } from '../shared/wire'
-import { nonEmpty, rec, repoFromDir, stamp, str, type RepoOf } from './common'
+import { isHome, nonEmpty, rec, repoFromDir, stamp, str, type RepoOf } from './common'
 
 const SCRATCH = /[\\/]antigravity[\\/]brain[\\/]/ // the per-conversation folder Antigravity uses when no workspace is open
 
@@ -14,7 +14,8 @@ function dirOf(p: Record<string, unknown>): string | undefined {
 }
 
 function sessionBody(p: Record<string, unknown>, repoOf: RepoOf): Body[] {
-  const dir = dirOf(p)
+  const found = dirOf(p)
+  const dir = found && !isHome(found) ? found : undefined // the home folder is no workspace: the session is a scratch one
   const model = str(p.modelName)
   return [{
     kind: 'session',

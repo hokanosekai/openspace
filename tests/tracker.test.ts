@@ -310,3 +310,16 @@ describe('Tracker', () => {
     expect('limits' in (t.heartbeat() as object)).toBe(false)
   })
 })
+
+describe('Tracker at the home folder', () => {
+  test('a session whose cwd is home has an empty folder name and no repo (the hall)', () => {
+    const t = new Tracker()
+    t.home = '/home/me/'
+    expect(t.start('/home/me', undefined, '')).toEqual({ kind: 'session', cwdName: '', repo: '' })
+  })
+  test('a folder below home keeps its name', () => {
+    const t = new Tracker()
+    t.home = '/home/me'
+    expect(t.start('/home/me/org', undefined, '')).toEqual({ kind: 'session', cwdName: 'org', repo: 'org' })
+  })
+})

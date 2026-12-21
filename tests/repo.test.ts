@@ -33,3 +33,21 @@ describe('repoName', () => {
     expect(probes).toBeLessThanOrEqual(64)
   })
 })
+
+describe('repoName with a home folder', () => {
+  const home = '/home/me'
+  test('a .git at home is not the repo of a folder below it', async () => {
+    expect(await repoName(has('/home/me/.git'), '/home/me/ghq/github.com/org', home)).toBe('org')
+  })
+  test('a real repo below home is still found', async () => {
+    expect(await repoName(has('/home/me/.git', '/home/me/code/app/.git'), '/home/me/code/app/src', home)).toBe('app')
+  })
+  test('cwd at home (trailing slash or not) has no repo', async () => {
+    expect(await repoName(has('/home/me/.git'), '/home/me', home)).toBe('')
+    expect(await repoName(has('/home/me/.git'), '/home/me/', '/home/me/')).toBe('')
+  })
+  test('home without .git changes nothing', async () => {
+    expect(await repoName(has(), '/home/me/code/app', home)).toBe('app')
+    expect(await repoName(has('/home/me/code/.git'), '/home/me/code/app', home)).toBe('code')
+  })
+})

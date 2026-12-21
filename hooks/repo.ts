@@ -12,11 +12,21 @@ function parentOf(dir: string): string | null {
   return /^[A-Za-z]:$/.test(up) ? `${up}/` : up
 }
 
+const bare = (p: string): string => (p.length > 1 ? p.replace(/[\\/]+$/, '') : p)
+
+// True when dir is the home folder (trailing slashes ignored). An empty home never matches.
+export function isHome(dir: string, home: string): boolean {
+  return home !== '' && bare(dir) === bare(home)
+}
+
 // `exists` is `$.fs.exists`; a probe that rejects (refused path, missing API) counts as a miss. Falls back to the folder name.
-export async function repoName(exists: (path: string) => Promise<boolean>, cwd: string): Promise<string> {
+// A .git at the home folder (a dotfiles repo) is not a session's repo: the walk stops there and the folder name stands in; cwd = home has no repo at all ('').
+export async function repoName(exists: (path: string) => Promise<boolean>, cwd: string, home = ''): Promise<string> {
+  if (isHome(cwd, home)) return ''
   let dir: string | null = cwd
   let steps = 0
   while (dir !== null && steps < MAX_UP) {
+    if (isHome(dir, home)) return lastSegment(cwd)
     let found = false
     try {
       found = await exists(`${dir.replace(/[\\/]+$/, '')}/.git`)

@@ -1,13 +1,13 @@
 // Codex hook payload to wire events. It reads only the fields named below and never a text field (prompt, tool_input, tool_response, last_assistant_message, error, transcript_path).
 import { lastSegment, redact } from '../shared/redact'
 import type { Body, WireEvent } from '../shared/wire'
-import { rec, repoFromDir, stamp, str, type RepoOf } from './common'
+import { isHome, rec, repoFromDir, stamp, str, type RepoOf } from './common'
 
 function sessionBody(p: Record<string, unknown>, repoOf: RepoOf): Body[] {
   const cwd = str(p.cwd)
   if (!cwd) return []
   const model = str(p.model)
-  return [{ kind: 'session', cwdName: redact(lastSegment(cwd), 60), repo: redact(repoOf(cwd), 60), ...(model ? { model: redact(model, 60) } : {}) }]
+  return [{ kind: 'session', cwdName: isHome(cwd) ? '' : redact(lastSegment(cwd), 60), repo: redact(repoOf(cwd), 60), ...(model ? { model: redact(model, 60) } : {}) }]
 }
 
 // null: not an event of this adapter. [] : a known event with nothing to say beyond the session body.

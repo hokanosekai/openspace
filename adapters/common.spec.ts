@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { nonEmpty, rec, repoFromDir, stamp, str } from './common'
+import { isHome, nonEmpty, rec, repoFromDir, stamp, str } from './common'
 
 describe('rec and str', () => {
   test('rec accepts plain objects only', () => {
@@ -46,5 +46,30 @@ describe('repoFromDir', () => {
   })
   test('a probe that throws counts as a miss', () => {
     expect(repoFromDir('/w/app', () => { throw new Error('denied') })).toBe('app')
+  })
+})
+
+describe('repoFromDir with a home folder', () => {
+  const home = '/home/me'
+  test('a .git at home is not the repo of a folder below it', () => {
+    expect(repoFromDir('/home/me/ghq/org', (p) => p === '/home/me/.git', home)).toBe('org')
+  })
+  test('a real repo below home is still found', () => {
+    expect(repoFromDir('/home/me/code/app/src', (p) => p === '/home/me/.git' || p === '/home/me/code/app/.git', home)).toBe('app')
+  })
+  test('dir at home has no repo', () => {
+    expect(repoFromDir('/home/me', (p) => p === '/home/me/.git', home)).toBe('')
+    expect(repoFromDir('/home/me/', () => false, home)).toBe('')
+  })
+  test('home without .git changes nothing', () => {
+    expect(repoFromDir('/home/me/code/app', () => false, home)).toBe('app')
+  })
+})
+
+describe('isHome', () => {
+  test('compares without trailing slashes', () => {
+    expect(isHome('/home/me/', '/home/me')).toBe(true)
+    expect(isHome('/home/me/x', '/home/me')).toBe(false)
+    expect(isHome('/home/me', '')).toBe(false)
   })
 })

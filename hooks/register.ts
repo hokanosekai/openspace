@@ -132,6 +132,11 @@ async function announce($: any, cwd: string, label: string | undefined): Promise
   const c = ctx
   if (!c) return
   let sent = false
+  try {
+    c.tracker.home = String((await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '')
+  } catch {
+    // no home known: no folder is the home folder
+  }
   const send = (repo?: string) => {
     if (sent || ctx !== c) return
     sent = true
@@ -147,7 +152,7 @@ async function announce($: any, cwd: string, label: string | undefined): Promise
     } catch {
       // no timer: the walk alone decides
     }
-    const repo = await repoName((p) => $.fs.exists(p), cwd)
+    const repo = await repoName((p) => $.fs.exists(p), cwd, c.tracker.home)
     if (sent) {
       // late: the folder fallback went out, the real repo follows as a second session body
       if (ctx === c && repo && repo !== c.tracker.repo) emit([c.tracker.start(cwd, label, repo)])

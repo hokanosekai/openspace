@@ -1,5 +1,6 @@
 // Helpers shared by the mappers. Nothing here reads a text field of a payload.
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 
 import { lastSegment } from '../shared/redact'
 import type { AgentKind, Body, WireEvent } from '../shared/wire'
@@ -25,10 +26,20 @@ export function stamp(agent: AgentKind, sid: string, ppid: number, bodies: Body[
   return bodies.map((b) => ({ ...b, agent, pid: ppid, sid, epoch: 0, seq: 0 }) as WireEvent)
 }
 
+const bare = (p: string): string => (p.length > 1 ? p.replace(/[\\/]+$/, '') : p)
+
+// True when dir is the home folder (trailing slashes ignored). An empty home never matches.
+export function isHome(dir: string, home: string = homedir()): boolean {
+  return home !== '' && bare(dir) === bare(home)
+}
+
 // The base name of the nearest ancestor of dir that holds a .git, else of dir itself. Same rule as the Claude Code mod, so one repo is one floor.
-export function repoFromDir(dir: string, exists: (path: string) => boolean = existsSync): string {
-  let cur = dir.length > 1 ? dir.replace(/[\\/]+$/, '') : dir
+// A .git at the home folder is not a repo: the walk stops there and the folder name stands in; dir = home has no repo ('').
+export function repoFromDir(dir: string, exists: (path: string) => boolean = existsSync, home: string = homedir()): string {
+  if (isHome(dir, home)) return ''
+  let cur = bare(dir)
   for (let i = 0; i < MAX_UP && cur !== ''; i++) {
+    if (isHome(cur, home)) return lastSegment(dir)
     let found = false
     try {
       found = exists(`${cur}/.git`)
