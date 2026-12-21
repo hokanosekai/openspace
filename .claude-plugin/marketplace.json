@@ -1,5 +1,6 @@
 {
   "name": "openspace",
+  "description": "openspace: a live isometric office of your Claude Code sessions.",
   "owner": {
     "name": "Hokanosekai"
   },
