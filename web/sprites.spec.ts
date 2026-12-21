@@ -454,9 +454,30 @@ describe('meeting rooms', () => {
   test('the glass walls and the door of a room are drawn: a rail on the north wall, a gap at the door', () => {
     const p = frame(0, [])
     const rail = [0xf1, 0xe7, 0xcf]
-    expect(rgb(p, ...at(5.5, 13.5, 15))).toEqual(rail)
-    expect(rgb(p, ...at(3.5, 13.5, 15))).not.toEqual(rail)
-    expect(rgb(p, ...at(2.5, 14.5, 15))).toEqual(rail) // the west wall
+    expect(rgb(p, ...at(5.5, 13.5, 24))).toEqual(rail)
+    expect(rgb(p, ...at(3.5, 13.5, 24))).not.toEqual(rail)
+    expect(rgb(p, ...at(2.5, 14.5, 24))).toEqual(rail) // the west wall
+  })
+  test('the walls meet at the north corners: a post there, bare floor past it', () => {
+    const p = frame(0, [])
+    const bare = new Painter(CANVAS_W, CANVAS_H)
+    drawRoom(bare)
+    const frameColour = [0xf1, 0xe7, 0xcf]
+    // the east corner post of room 0 is at (7.5, 13.5), the west one at (2.5, 13.5)
+    expect(rgb(p, ...at(7.5, 13.5, 8))).toEqual(frameColour)
+    expect(rgb(p, ...at(2.5, 13.5, 8))).toEqual(frameColour)
+    // nothing east of the east corner, nothing north of it (mid glass height and top rail)
+    for (const [gx, gy] of [[7.8, 13.5], [7.5, 13.2]] as const) {
+      for (const h of [8, 24]) expect(rgb(p, ...at(gx, gy, h))).toEqual(rgb(bare, ...at(gx, gy, h)))
+    }
+    // west corner: no rail stub north of it
+    expect(rgb(p, ...at(2.5, 13.2, 24))).not.toEqual(frameColour)
+  })
+  test('the glass rises to the door lintel', () => {
+    const p = frame(0, [])
+    const door = [0x7a, 0x4a, 0x2a]
+    expect(rgb(p, ...at(3.04, 13.5, 23))).toEqual(door)
+    expect(rgb(p, ...at(3.04, 13.5, 30))).not.toEqual(door)
   })
 })
 

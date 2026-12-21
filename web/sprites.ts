@@ -11,7 +11,7 @@ import { islandOf } from '../shared/wire'
 import { deskItem, deskItems, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
 import { drawEffect, type Effects } from './effects'
 import { glow, tint } from './light'
-import { CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, LOUNGE, ORIGIN, RD, RW, ROOM_DOORS, ROOM_FLOORS, ROOM_WALLS, rugColor, rugRepos, seatSpots, TABLES, WALL, type Block, type GridPt } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, LOUNGE, ORIGIN, RD, RW, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, rugColor, rugRepos, seatSpots, TABLES, WALL, type Block, type GridPt } from './layout'
 import { meetingSpot, MEETING_SEATS, SPOTS } from './spots'
 import { facingOf } from './facing'
 import { lookOf, type Look } from './look'
@@ -294,7 +294,7 @@ function drawRugs(p: Painter, floor: number, repos: (string | null)[], levels: r
 
 // ---------- meeting rooms (they depend on the floor, so they are drawn each frame) ----------
 const TABLE_RUG = '#5c6b8a'
-const GLASS_H = 15 // low glass walls: the inside stays visible
+const GLASS_H = 24 // glass walls as high as the door frame; the inside stays visible through the tint
 function meetingRug(p: Painter, room: number, level: number): void {
   const f = ROOM_FLOORS[room] as (typeof ROOM_FLOORS)[number]
   const poly: P[] = [at(f.x0, f.y0), at(f.x1, f.y0), at(f.x1, f.y1), at(f.x0, f.y1)]
@@ -331,10 +331,19 @@ function roomDoor(p: Painter, x: number, y: number, level: number): void {
 
 // The wall items of a room, one per cell so each sorts against the avatars next to it.
 function roomWalls(p: Painter, room: number, level: number, items: Item[]): void {
-  for (const c of ROOM_WALLS[room] as (typeof ROOM_WALLS)[number]) {
+  const walls = ROOM_WALLS[room] as (typeof ROOM_WALLS)[number]
+  const x0 = Math.min(...walls.map((c) => c.x)), x1 = Math.max(...walls.map((c) => c.x))
+  for (const c of walls) {
     const depth = c.x + c.y + 1
-    if (c.h) items.push({ depth, draw: () => pane(p, c.x, c.y + 0.5, c.x + 1, c.y + 0.5, level) })
-    if (c.v) items.push({ depth, draw: () => pane(p, c.x + 0.5, c.y, c.x + 0.5, c.y + 1, level) })
+    // the walls meet at the corner point (x + 0.5, ROOM_ROW + 0.5): on a corner cell the north pane keeps its inner half and the side pane starts at the corner
+    if (c.h) {
+      const hx0 = c.x === x0 ? c.x + 0.5 : c.x, hx1 = c.x === x1 ? c.x + 0.5 : c.x + 1
+      items.push({ depth, draw: () => pane(p, hx0, c.y + 0.5, hx1, c.y + 0.5, level) })
+    }
+    if (c.v) {
+      const vy0 = c.y === ROOM_ROW ? c.y + 0.5 : c.y
+      items.push({ depth, draw: () => pane(p, c.x + 0.5, vy0, c.x + 0.5, c.y + 1, level) })
+    }
   }
   const d = ROOM_DOORS[room] as (typeof ROOM_DOORS)[number]
   items.push({ depth: d.x + d.y + 1, draw: () => roomDoor(p, d.x, d.y, level) })
