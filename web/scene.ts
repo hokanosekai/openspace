@@ -384,6 +384,19 @@ export class Scene {
     return rooms
   }
 
+  // The rooms of a floor whose door is shut: a meeting holds the room and every participant (the session, its subagents) sits at its seat. Otherwise the door is open, so avatars walk through it.
+  closedDoors(floor: number): Set<number> {
+    const closed = new Set<number>()
+    for (const [id, slot] of this.meets) {
+      if (slot.floor !== floor) continue
+      const a = this.actors.get(id)
+      if (!a) continue
+      const group: (Actor | Helper)[] = [a, ...[...this.helpers.values()].filter((h) => h.id === id)]
+      if (group.every((w) => w.place === 'meeting' && w.path.length === 0 && w.riding === null && !w.leaving && w.floor === floor)) closed.add(slot.table)
+    }
+    return closed
+  }
+
   // A meeting starts with the session and its live subagents and ends once either condition has failed for MEETING_GRACE_MS (or at once if the session is gone or changed floor).
   // It takes the lowest free room of its floor, else a free room of the hall; a room is free only when nobody still sits in it. A session with no room waits at its desk, served in the order they arrived in the office (arrivedAt, id breaks ties), and keeps the room it got until its meeting ends.
   private syncMeetings(sessions: ReadonlyMap<number, SessionView>, mono: number): void {

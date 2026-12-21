@@ -947,6 +947,32 @@ describe('meetings, the hall', () => {
   const mk = (id: number, seat: number, over: object = {}) => sv(id, seat, { status: 'working', tool: 'Agent', floor: 1, repo: 'mono', agents: agents(2), ...over })
   const run = (sc: Scene, m: Map<number, SessionView>, from: number, ticks: number) => { for (let i = 0; i < ticks; i++) { sc.tick(m, from + i * 100, from + i * 100); sc.step(100) } }
   const three = () => new Map([[1, mk(1, 0, { arrivedAt: 1 })], [2, mk(2, 4, { arrivedAt: 2 })], [3, mk(3, 8, { arrivedAt: 3 })]])
+  describe('doors', () => {
+    const m1 = () => new Map([[1, mk(1, 0, { arrivedAt: 1 })]])
+    test('open while the group walks in, shut once everybody sits, open again when the meeting ends', () => {
+      const sc = new Scene()
+      sc.setView(1)
+      const m = m1()
+      expect([...sc.closedDoors(1)]).toEqual([])
+      sc.sync(m.values(), false)
+      sc.tick(m, 0, 0)
+      expect([...sc.closedDoors(1)]).toEqual([]) // somebody is still walking in
+      run(sc, m, 100, 200)
+      expect([...sc.closedDoors(1)]).toEqual([0])
+      expect([...sc.closedDoors(0)]).toEqual([])
+      m.set(1, mk(1, 0, { arrivedAt: 1, tool: 'Bash' }))
+      run(sc, m, 30_000, 100)
+      expect([...sc.closedDoors(1)]).toEqual([])
+    })
+    test('a loaded meeting shows its door shut at once', () => {
+      const sc = new Scene()
+      sc.setView(1)
+      const m = m1()
+      sc.sync(m.values(), true)
+      run(sc, m, 0, 3)
+      expect([...sc.closedDoors(1)]).toEqual([0])
+    })
+  })
   test('both rooms of the floor taken: the group rides to a free hall room, with its subagents, and sits there', () => {
     const sc = new Scene()
     sc.setView(1)

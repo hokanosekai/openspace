@@ -316,9 +316,16 @@ function pane(p: Painter, x0: number, y0: number, x1: number, y1: number, level:
   p.alpha = 1
 }
 
-// The door of a room: two posts and a lintel across the gap of the north wall, and a small plate.
-function roomDoor(p: Painter, x: number, y: number, level: number): void {
+// The door of a room: two posts and a lintel across the gap of the north wall, and a small plate. Shut, a glass leaf with a handle fills the gap; open, the frame alone.
+function roomDoor(p: Painter, x: number, y: number, level: number, closed: boolean): void {
   const gy = y + 0.5
+  if (closed) {
+    pane(p, x + 0.04, gy, x + 0.96, gy, level) // the leaf, a glass pane like the walls
+    p.alpha = level
+    const [hx, hy] = at(x + 0.8, gy, 10)
+    p.px(hx, hy, C.door)
+    p.px(hx, hy + 1, C.door)
+  }
   p.alpha = level
   for (const gx of [x + 0.04, x + 0.96]) p.line(...at(gx, gy, 0), ...at(gx, gy, 24), C.door)
   p.line(...at(x + 0.04, gy, 24), ...at(x + 0.96, gy, 24), C.door)
@@ -330,7 +337,7 @@ function roomDoor(p: Painter, x: number, y: number, level: number): void {
 }
 
 // The wall items of a room, one per cell so each sorts against the avatars next to it.
-function roomWalls(p: Painter, room: number, level: number, items: Item[]): void {
+function roomWalls(p: Painter, room: number, level: number, items: Item[], closed: boolean): void {
   const walls = ROOM_WALLS[room] as (typeof ROOM_WALLS)[number]
   const x0 = Math.min(...walls.map((c) => c.x)), x1 = Math.max(...walls.map((c) => c.x))
   for (const c of walls) {
@@ -346,7 +353,7 @@ function roomWalls(p: Painter, room: number, level: number, items: Item[]): void
     }
   }
   const d = ROOM_DOORS[room] as (typeof ROOM_DOORS)[number]
-  items.push({ depth: d.x + d.y + 1, draw: () => roomDoor(p, d.x, d.y, level) })
+  items.push({ depth: d.x + d.y + 1, draw: () => roomDoor(p, d.x, d.y, level, closed) })
 }
 
 function meetingTable(p: Painter, t: GridPt): void {
@@ -740,6 +747,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   drawRugs(p, floor, repos, islands)
   // The hall shows both rooms; a repo floor the first, and the second only while a meeting is in it. The second room fades in and out like an island.
   const inUse = scene.roomsInUse(floor)
+  const shut = scene.closedDoors(floor)
   const rooms = TABLES.map((_, r) => level(`room:${r}`, floor === 0 || r === 0 || inUse.has(r)))
   rooms.forEach((lv, r) => { if (lv > 0) meetingRug(p, r, lv) })
   const feet = [...DECOR_FOOTPRINTS, ...LOUNGE_FOOTPRINTS, ...(floor === 0 ? HALL_FOOTPRINTS : []), ...DESK_FOOTPRINTS.filter((_, i) => (islands[islandOf(i)] as number) > 0), ...TABLE_FOOTPRINTS.filter((_, r) => (rooms[r] as number) > 0)]
@@ -776,7 +784,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   loungeItems(p, floor, items)
   rooms.forEach((lv, r) => {
     if (lv <= 0) return
-    roomWalls(p, r, lv, items)
+    roomWalls(p, r, lv, items, shut.has(r))
     const t = TABLES[r] as GridPt
     items.push({ depth: t.gx + 1 + t.gy + 0.5, draw: () => { p.alpha = lv; meetingTable(p, t); p.alpha = 1 } })
     for (let k = 0; k < MEETING_SEATS; k++) {

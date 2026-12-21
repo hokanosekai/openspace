@@ -473,6 +473,15 @@ describe('meeting rooms', () => {
     // west corner: no rail stub north of it
     expect(rgb(p, ...at(2.5, 13.2, 24))).not.toEqual(frameColour)
   })
+  test('the door gap holds a glass leaf while the meeting is seated, and is empty otherwise', () => {
+    const bare = new Painter(CANVAS_W, CANVAS_H)
+    drawRoom(bare)
+    const shut = frame(1, [meeting(1, 0)])
+    const open = frame(1, [sv(1, 0, { floor: 1, repo: 'mono' })])
+    expect(rgb(shut, ...at(3.5, 13.5, 8))).not.toEqual(rgb(open, ...at(3.5, 13.5, 8)))
+    expect(rgb(open, ...at(3.5, 13.5, 8))).toEqual(rgb(bare, ...at(3.5, 13.5, 8)))
+    expect(rgb(shut, ...at(3.5, 13.5, 8))).not.toEqual(rgb(bare, ...at(3.5, 13.5, 8)))
+  })
   test('the glass rises to the door lintel', () => {
     const p = frame(0, [])
     const door = [0x7a, 0x4a, 0x2a]
