@@ -72,5 +72,7 @@ body { margin: 0; background: #0f121b; color: #e9e6f2; font-family: system-ui, s
 .chip.weather.red { background: #e64c3c; color: #fff; font-weight: 700; }
 .panel-head { cursor: grab; touch-action: none; user-select: none; }
 #panel.dragging .panel-head { cursor: grabbing; }
-.slab::after { content: attr(data-tip); position: absolute; right: 100%; top: 50%; margin-right: 10px; transform: translateY(-50%); white-space: nowrap; pointer-events: none; opacity: 0; font: 14px ui-monospace, monospace; padding: 6px 10px; border-radius: 6px; background: #262c40; color: #fff; border: 3px solid #07080d; box-shadow: 0 3px 0 rgba(7, 8, 13, 0.6); }
-.slab:hover::after, .slab:focus-visible::after { opacity: 1; }
+.slab::before, .slab::after { position: absolute; top: 50%; transform: translateY(-50%); pointer-events: none; opacity: 0; }
+.slab::before { content: ''; right: calc(100% - 4px); width: 16px; height: 3px; background: #07080d; }
+.slab::after { content: attr(data-tip); right: calc(100% + 12px); white-space: nowrap; font: 14px ui-monospace, monospace; padding: 6px 10px; border: 3px solid #07080d; border-radius: 0; background: #262c40; color: #e9e6f2; box-shadow: 3px 3px 0 rgba(7, 8, 13, 0.6); }
+.slab:hover::before, .slab:hover::after, .slab:focus-visible::before, .slab:focus-visible::after { opacity: 1; }
