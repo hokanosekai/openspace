@@ -519,6 +519,33 @@ describe('lounge corner and hall furniture', () => {
     }
     expect(has(frame(0), '#2c5fa8')).toBe(true)
   })
+  test('a football player holds a handle: no rod and no bar is drawn across the body', () => {
+    const [w, e] = placeGroups('football', 0)[0] as [number, number]
+    const plan = () => new Map<number, import('./idle').Outcome>([[1, { act: 'game', floor: 0, spot: w, with: 2, variant: 'football' }], [2, { act: 'game', floor: 0, spot: e, with: 1, variant: 'football' }]])
+    const m = new Map([[1, sv(1, 0, { status: 'idle', model: 'claude-opus-4' })], [2, sv(2, 1, { status: 'idle', model: 'claude-opus-4' })]])
+    const sc = new Scene({ plan })
+    sc.sync(m.values(), true)
+    sc.tick(m, 1000, 1000)
+    sc.tick(m, 1100, 1100)
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    drawRoom(p)
+    const hits = drawFrame(p, sc, m, 300, new Map(), { floor: 0 }).filter((h) => h.kind === 'session')
+    expect(hits.length).toBe(2)
+    const grey = (i: number, r: number, g: number, b2: number) => p.data[i] === r && p.data[i + 1] === g && p.data[i + 2] === b2
+    // the sprite itself has grey-blue in its palette here and there: what must not exist is a horizontal bar, a run of pixels along one row
+    for (const h of hits) {
+      let run = 0, longest = 0
+      for (let y = h.box.y; y < h.box.y + h.box.h; y++) {
+        run = 0
+        for (let x = h.box.x - 6; x < h.box.x + h.box.w + 6; x++) {
+          const i = (y * CANVAS_W + x) * 4
+          if (grey(i, 0x8d, 0x96, 0xa8) || grey(i, 0xc9, 0xd6, 0xe8)) { longest = Math.max(longest, ++run); }
+          else run = 0
+        }
+      }
+      expect(longest).toBeLessThan(5)
+    }
+  })
   test('the arcade cabinet is in the hall only', () => {
     const at2 = (floor: number): Painter => {
       const p = new Painter(CANVAS_W, CANVAS_H)
@@ -742,6 +769,16 @@ describe('the poses of the idle life', () => {
     expect(sig(paint('ready', 0))).toBe(sig(paint('ready', 450))) // waiting, it does not swing
     expect(sig(paint('pingpong', 0))).not.toBe(sig(paint('pingpong', 450)))
     expect(blank(paintBack('pingpong', 0))).toBe(false)
+  })
+  test('table football: the hands slide on the handles, nothing crosses or sticks out past the body; the ping-pong racket is a small paddle', () => {
+    // the avatar is 14 pixels wide, drawn at x 10 in these paintings
+    const xs = (d: Uint8ClampedArray): number[] => { const out: number[] = []; for (let i = 3; i < d.length; i += 4) if (d[i]! > 0) out.push((i - 3) / 4 % 40); return out }
+    for (const pose of ['football', 'pingpong', 'ready'] as const) for (const t of [0, 200, 450]) for (const d of [paint(pose, t), paint(pose, t, true), paintBack(pose, t)]) {
+      const x = xs(d)
+      expect(Math.min(...x)).toBeGreaterThanOrEqual(10)
+      expect(Math.max(...x)).toBeLessThanOrEqual(23)
+    }
+    expect(xs(paint('pingpong', 0)).length).toBeLessThan(40) // a paddle, not a bar
   })
   test('table football: a bar across the body, the hands slide', () => {
     expect(blank(paint('football', 0))).toBe(false)

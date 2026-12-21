@@ -478,7 +478,7 @@ function arcade(p: Painter, b: Block, now: number, game: 0 | 1 | 2 | null): void
 }
 
 // A foosball table, long along y: a wooden box a bit higher than the ping-pong table, a green field inside its frame, a goal slot at each end,
-// four metal rods across the width that stick out of both long sides with a handle, and little figures on them in two team colours.
+// four metal rods across the width that end in a handle just past both long sides, and little figures on them in two team colours.
 function foosball(p: Painter, b: Block): void {
   for (const [lx, ly] of [[0.1, 0.1], [b.w - 0.25, 0.1], [0.1, b.d - 0.25], [b.w - 0.25, b.d - 0.25]]) p.box(b.gx + lx, b.gy + ly, 0.15, 0.15, 0, 8, C.leg, C.leg, C.leg)
   p.box(b.gx, b.gy, b.w, b.d, 8, 6, '#7b4b26', '#613a1d', '#4d2e16')
@@ -489,8 +489,8 @@ function foosball(p: Painter, b: Block): void {
   const rods = [0.2, 0.4, 0.6, 0.8]
   rods.forEach((r, k) => {
     const y = b.gy + b.d * r
-    p.line(...at(b.gx - 0.3, y, z + 2), ...at(b.gx + b.w + 0.3, y, z + 2), '#c9d6e8')
-    for (const x of [b.gx - 0.3, b.gx + b.w + 0.3]) p.px(...at(x, y, z + 2), '#1d1d24') // the handles
+    p.line(...at(b.gx - 0.1, y, z + 2), ...at(b.gx + b.w + 0.1, y, z + 2), '#c9d6e8')
+    for (const x of [b.gx - 0.1, b.gx + b.w + 0.1]) p.px(...at(x, y, z + 2), '#1d1d24') // the handles, just past the table edge
     const team = k % 2 === 0 ? '#e0382c' : '#2e6fe0'
     for (const u of [0.3, 0.7]) {
       const [fx, fy] = at(b.gx + b.w * u, y, z + 2)
@@ -833,8 +833,8 @@ export function overlay(p: Painter, pose: Pose, t: number, x0: number, y0: numbe
       // a racket: held up at rest, swung to the other side of the table as the ball comes
       const low = pose === 'pingpong' && swing(t) === 1
       const y = low ? 17 : 13
-      for (const [x, yy] of [[12, y + 2], [12, y + 3]] as const) q(x, yy, '#8a5a36')
-      for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 4; dx++) q(11 + dx, y - 1 + dy, dx === 0 || dx === 3 || dy === 0 || dy === 2 ? INK : RACKET)
+      for (const [x, yy] of [[11, y + 2], [11, y + 3]] as const) q(x, yy, '#8a5a36')
+      for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 4; dx++) q(10 + dx, y - 1 + dy, dx === 0 || dx === 3 || dy === 0 || dy === 2 ? INK : RACKET)
       break
     }
     case 'arcade': {
@@ -849,10 +849,12 @@ export function overlay(p: Painter, pose: Pose, t: number, x0: number, y0: numbe
       break
     }
     case 'football': {
-      // both hands on the rods: a bar across the body, the hands slide
+      // both hands on the handles of the rods, at the sides of the body: they slide, one up while the other is down
       const r = rod(t)
-      for (let x = -3; x <= 16; x++) q(x, 19, GREY)
-      for (const x of [1, 12]) { q(x, 18 - (x === 1 ? r : 1 - r), skin); q(x + 1, 18 - (x === 1 ? r : 1 - r), skin); q(x, 17 - (x === 1 ? r : 1 - r), INK); q(x + 1, 17 - (x === 1 ? r : 1 - r), INK) }
+      for (const x of [0, 12]) {
+        const y = 17 - (x === 0 ? r : 1 - r)
+        for (let dx = 0; dx < 2; dx++) { q(x + dx, y, skin); q(x + dx, y + 1, skin); q(x + dx, y - 1, INK); q(x + dx, y + 2, INK) }
+      }
       break
     }
     case 'nap': {
