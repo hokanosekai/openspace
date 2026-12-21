@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SEATS } from '../shared/wire'
-import { DESKS, DOOR_CELL, RD, RW, seatSpots, TABLES, walkable, type GridPt } from './layout'
+import { DESKS, LIFT_CELL, RD, RW, seatSpots, TABLES, walkable, type GridPt } from './layout'
 import { bfs } from './path'
 import { MEETING_SEATS, SPOTS, meetingSpot, type SpotKind } from './spots'
 
@@ -30,7 +30,7 @@ describe('spots', () => {
       expect(s.at.gy).toBeLessThan(RD)
       const c = { x: Math.floor(s.at.gx), y: Math.floor(s.at.gy) }
       expect(walkable(c.x, c.y)).toBe(true)
-      expect(bfs(walkable, DOOR_CELL, c)).not.toBeNull()
+      expect(bfs(walkable, LIFT_CELL, c)).not.toBeNull()
     }
   })
   test('a spot is never a desk cell, nor the cell of a seat stand or of a subagent spot, nor another spot', () => {
@@ -60,7 +60,7 @@ describe('subagent homes', () => {
       for (const h of seatSpots(seat).agents) {
         const c = { x: Math.floor(h.gx), y: Math.floor(h.gy) }
         expect(walkable(c.x, c.y)).toBe(true)
-        expect(bfs(walkable, DOOR_CELL, c)).not.toBeNull()
+        expect(bfs(walkable, LIFT_CELL, c)).not.toBeNull()
       }
     }
   })
@@ -82,7 +82,7 @@ describe('meeting spots', () => {
         const at = (SPOTS[meetingSpot(table, k)] as (typeof SPOTS)[number]).at
         expect(walkable(Math.floor(at.gx), Math.floor(at.gy))).toBe(true)
         expect(tableCells.has(cell(at))).toBe(false)
-        expect(bfs(walkable, DOOR_CELL, { x: Math.floor(at.gx), y: Math.floor(at.gy) })).not.toBeNull()
+        expect(bfs(walkable, LIFT_CELL, { x: Math.floor(at.gx), y: Math.floor(at.gy) })).not.toBeNull()
       }
     })
   })

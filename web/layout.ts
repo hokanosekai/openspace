@@ -1,4 +1,4 @@
-// The room: 16x17 cells, 12 desks in three islands of 2 by 2, a door on the left wall, decor along the walls.
+// The room: 16x17 cells, 12 desks in three islands of 2 by 2, two walled meeting rooms in the front strip, the lift on the left wall, decor along the walls.
 import { fnv1a } from '../shared/hash'
 import { islandOf, ISLAND_SIZE, ISLANDS, SEATS } from '../shared/wire'
 import type { Pt } from './iso'
@@ -9,14 +9,34 @@ export const WALL = 46
 export const ORIGIN: Pt = { x: RD * 12 + 8, y: WALL + 14 }
 export const CANVAS_W = (RW + RD) * 12 + 16
 export const CANVAS_H = ORIGIN.y + (RW + RD) * 6 + 14
-export const DOOR_CELL = { x: 0, y: 10 }
-export const DOOR_POS = { gx: 0.5, gy: 10.5 }
-// The lift is on the left wall below the door: avatars change floor through it. The meeting tables (2 by 1 cells, 6 seats each) sit in the strip at the front.
+// The lift is on the left wall: avatars arrive and leave through it, and change floor through it. The meeting tables (2 by 1 cells, 6 seats each) sit in the strip at the front, each in a walled room.
+export const LIFT_CELL = { x: 0, y: 13 }
 export const LIFT_POS = { gx: 0.5, gy: 13.5 }
 
 export type GridPt = { gx: number; gy: number }
 export type Desk = { gx: number; gy: number }
-export const TABLES: GridPt[] = [{ gx: 4, gy: 14 }, { gx: 11, gy: 14 }]
+export const TABLES: GridPt[] = [{ gx: 4, gy: 15 }, { gx: 11, gy: 15 }]
+
+// A meeting room is walled on its north side (row ROOM_ROW) and on its west and east sides, open to the front edge of the floor; its door is a gap in the north wall.
+// A wall cell is `h` when its wall runs along x, `v` when it runs along y (a corner is both).
+export const ROOM_ROW = 13
+export type Cell = { x: number; y: number }
+export type WallCell = Cell & { h: boolean; v: boolean }
+export const ROOM_DOORS: Cell[] = [{ x: 3, y: ROOM_ROW }, { x: 10, y: ROOM_ROW }]
+function wallCells(x0: number, x1: number, door: Cell): WallCell[] {
+  const out: WallCell[] = []
+  for (let x = x0; x <= x1; x++) {
+    for (let y = ROOM_ROW; y < RD; y++) {
+      const h = y === ROOM_ROW && x !== door.x
+      const v = x === x0 || x === x1
+      if (h || v) out.push({ x, y, h, v })
+    }
+  }
+  return out
+}
+export const ROOM_WALLS: WallCell[][] = [wallCells(2, 7, ROOM_DOORS[0] as Cell), wallCells(9, 14, ROOM_DOORS[1] as Cell)]
+// The floor inside each room, in grid units: the rug goes there.
+export const ROOM_FLOORS = [{ x0: 3, x1: 7, y0: ROOM_ROW + 1, y1: RD }, { x0: 10, x1: 14, y0: ROOM_ROW + 1, y1: RD }]
 
 
 // Top-left desk of each island: 0 and 1 on the back row, 2 in front on the left.
@@ -48,6 +68,7 @@ for (const t of TABLES) {
   BLOCKED.add(`${t.gx},${t.gy}`)
   BLOCKED.add(`${t.gx + 1},${t.gy}`)
 }
+for (const room of ROOM_WALLS) for (const c of room) BLOCKED.add(`${c.x},${c.y}`)
 
 export function walkable(x: number, y: number): boolean {
   return x >= 0 && y >= 0 && x < RW && y < RD && !BLOCKED.has(`${x},${y}`)

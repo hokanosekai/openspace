@@ -10,7 +10,7 @@ import { Effects } from './effects'
 import { drawIcon, iconFor } from './icons'
 import { labelVisible, pickHit } from './labels'
 import { fitScale } from './iso'
-import { CANVAS_H, CANVAS_W, DOOR_POS, seatSpots, type GridPt } from './layout'
+import { CANVAS_H, CANVAS_W, LIFT_POS, seatSpots, type GridPt } from './layout'
 import { PANEL_KEY, clampPanel, endSave, onHeadEl, resetPos, startPos, type Pos } from './drag'
 import { renderPanel } from './panel'
 import { Scene } from './scene'
@@ -164,7 +164,7 @@ function posOf(id: number): GridPt {
   const a = scene.actors.get(id)
   if (a) return a.pos
   const s = sessions.get(id)
-  return s && s.seat !== null ? seatSpots(s.seat).stand : DOOR_POS
+  return s && s.seat !== null ? seatSpots(s.seat).stand : LIFT_POS
 }
 
 function select(id: number | null): void {
@@ -261,7 +261,7 @@ function apply(p: Patch): void {
   } else if (p.kind === 'meta') setMeta(p.floors, p.weather)
   else {
     const [ff, tf] = flightFloors(p.flight.from, p.flight.to, (id) => lastFloor.get(id))
-    scene.addFlight(posOf(p.flight.from), p.flight.to === null ? DOOR_POS : posOf(p.flight.to), performance.now(), ff, tf)
+    scene.addFlight(posOf(p.flight.from), p.flight.to === null ? LIFT_POS : posOf(p.flight.to), performance.now(), ff, tf)
   }
   rename()
   scene.sync(sessions.values())

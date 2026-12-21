@@ -11,7 +11,7 @@ import { islandOf } from '../shared/wire'
 import { deskItem, deskItems, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
 import { drawEffect, type Effects } from './effects'
 import { glow, tint } from './light'
-import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ORIGIN, RD, RW, rugColor, rugRepos, seatSpots, TABLES, WALL, type GridPt } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ORIGIN, RD, RW, rugColor, rugRepos, ROOM_FLOORS, seatSpots, TABLES, WALL, type GridPt } from './layout'
 import { meetingSpot, MEETING_SEATS, SPOTS } from './spots'
 import { facingOf } from './facing'
 import { lookOf, type Look } from './look'
@@ -22,7 +22,7 @@ export const INK = '#1c1a24'
 const C = {
   floorA: '#e2bf8f', floorB: '#d6b07d', floorLine: '#bf9563', slabL: '#9c6d43', slabR: '#7d5333',
   wallL: '#4fa39a', wallR: '#67b8ae', wallLd: '#3d8880', wallRd: '#529f96', trim: '#f1e7cf', trimd: '#cfc2a4',
-  base: '#2f6660', glass: '#a9e2f5', glassHi: '#e3f7ff', frame: '#f1e7cf', door: '#7a4a2a', doorD: '#5c361d', knob: '#f2c14e',
+  base: '#2f6660', glass: '#a9e2f5', glassHi: '#e3f7ff', frame: '#f1e7cf', door: '#7a4a2a',
   deskTop: '#f3ede0', deskL: '#cdbf9f', deskR: '#ad9f80', leg: '#5a5148', mon: '#2c2f3b', monL: '#3b3f4e', monR: '#232631',
 }
 
@@ -140,6 +140,8 @@ function inside(px: number, py: number, poly: P[]): boolean {
 const WINDOWS = [[1.4, 3.2], [4.6, 6.4], [7.6, 9.0]] as const
 const WIN_Z0 = 16
 const WIN_Z1 = 38
+const LEFT_Z0 = 14 // the window of the left wall
+const LEFT_Z1 = 36
 // The height on the right wall of the screen pixel (x, y): the wall is the plane gy = 0.
 const winZ = (x: number, y: number): number => ORIGIN.y + ((x - ORIGIN.x) / 12) * 6 - y
 function inWindow(x: number, y: number): boolean {
@@ -225,16 +227,16 @@ export function drawRoom(p: Painter, light: Light = DAY_LIGHT): void {
   p.line(...at(0, 5.5, 14), ...at(0, 8.5, 14), C.trimd)
   for (const [a, b, z, col] of [[5.8, 7.4, 31, '#3d7be0'], [5.8, 6.8, 27, '#e64c3c'], [6.2, 8.0, 23, '#3cb371'], [5.8, 7.0, 19, '#3d7be0']] as const) p.line(...at(0, a, z), ...at(0, b, z), col)
 
-  const door: P[] = [at(0, 9.9), at(0, 11.1), at(0, 11.1, 32), at(0, 9.9, 32)]
-  p.fillPoly(door, C.door)
-  p.strokePoly(door, INK)
-  p.fillPoly([at(0, 10.1, 3), at(0, 10.9, 3), at(0, 10.9, 29), at(0, 10.1, 29)], C.doorD)
-  const k = at(0, 10.75, 15)
-  p.px(k[0], k[1], C.knob)
-  p.px(k[0] + 1, k[1], C.knob)
-  p.line(...at(0, 9.9, 33), ...at(0, 11.1, 33), C.trim)
+  // a window on the left wall, where the door was: the sky behind it follows the light like the windows of the right wall
+  const lw = (z: number): string => lit(mixHex(light.top, light.bottom, (z - LEFT_Z0) / (LEFT_Z1 - LEFT_Z0)), light.mul)
+  for (let z = LEFT_Z0; z < LEFT_Z1; z++) p.fillPoly([at(0, 9.9, z), at(0, 11.1, z), at(0, 11.1, z + 1), at(0, 9.9, z + 1)], lw(z))
+  p.line(...at(0, 10.1, LEFT_Z1 - 2), ...at(0, 10.4, LEFT_Z1 - 7), C.glassHi)
+  p.line(...at(0, 10.5, LEFT_Z0), ...at(0, 10.5, LEFT_Z1), C.frame)
+  p.line(...at(0, 9.9, 27), ...at(0, 11.1, 27), C.frame)
+  p.strokePoly([at(0, 9.9, LEFT_Z0), at(0, 11.1, LEFT_Z0), at(0, 11.1, LEFT_Z1), at(0, 9.9, LEFT_Z1)], C.frame)
+  p.line(...at(0, 9.9, LEFT_Z0 - 1), ...at(0, 11.1, LEFT_Z0 - 1), C.trimd)
 
-  // the lift, left wall below the door, and the board of the meeting rooms
+  // the lift, left wall below the window, and the board of the meeting rooms
   const lift: P[] = [at(0, 12.7), at(0, 14.3), at(0, 14.3, 34), at(0, 12.7, 34)]
   p.fillPoly(lift, '#aab2c4')
   p.strokePoly(lift, INK)
@@ -287,8 +289,8 @@ const TABLE_RUG = '#5c6b8a'
 function meetingRugs(p: Painter, rooms: readonly boolean[]): void {
   rooms.forEach((on, i) => {
     if (!on) return
-    const t = TABLES[i] as GridPt
-    const poly: P[] = [at(t.gx - 1.2, t.gy - 1.2), at(t.gx + 3.2, t.gy - 1.2), at(t.gx + 3.2, t.gy + 2.2), at(t.gx - 1.2, t.gy + 2.2)]
+    const f = ROOM_FLOORS[i] as (typeof ROOM_FLOORS)[number]
+    const poly: P[] = [at(f.x0, f.y0), at(f.x1, f.y0), at(f.x1, f.y1), at(f.x0, f.y1)]
     p.fillPoly(poly, TABLE_RUG)
     p.strokePoly(poly, shade(TABLE_RUG, 0.7))
   })

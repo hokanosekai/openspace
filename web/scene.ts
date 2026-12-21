@@ -2,7 +2,7 @@
 import { fnv1a } from '../shared/hash'
 import { toolKind } from '../shared/tools'
 import type { SessionView } from '../shared/wire'
-import { DOOR_POS, LIFT_POS, seatSpots, walkable, type GridPt } from './layout'
+import { LIFT_POS, seatSpots, walkable, type GridPt } from './layout'
 import { lookKey, modelFamily, type Family } from './look'
 import { assignRooms, destOf, inMeeting, roomKey, type Slot } from './meeting'
 import { Hysteresis } from './moves'
@@ -88,7 +88,7 @@ export class Scene {
       }
       if (!a) {
         this.actors.set(s.id, {
-          id: s.id, key: lookKey(s), keyPinned: s.sid !== '', family: modelFamily(s.model), pos: inst ? { ...spot } : { ...DOOR_POS }, path: inst ? [] : route(DOOR_POS, spot), target: spot, home: spot,
+          id: s.id, key: lookKey(s), keyPinned: s.sid !== '', family: modelFamily(s.model), pos: inst ? { ...spot } : { ...LIFT_POS }, path: inst ? [] : route(LIFT_POS, spot), target: spot, home: spot,
           place: 'desk', spot: null, hyst: new Hysteresis(), leaving: false, floor: s.floor, riding: null, repo: s.repo,
         })
       } else if (a.riding !== null) {
@@ -108,8 +108,8 @@ export class Scene {
         this.release(a)
         a.riding = null
         a.leaving = true
-        a.target = DOOR_POS
-        a.path = route(a.pos, DOOR_POS)
+        a.target = LIFT_POS
+        a.path = route(a.pos, LIFT_POS)
       }
     }
     this.syncHelpers(list, instant)
@@ -416,8 +416,8 @@ export class Scene {
         h.riding = null
         h.leaving = true
         h.place = 'desk'
-        h.target = DOOR_POS
-        h.path = route(h.pos, DOOR_POS)
+        h.target = LIFT_POS
+        h.path = route(h.pos, LIFT_POS)
       } else this.helpers.delete(key)
     }
     for (const [key, w] of want) {

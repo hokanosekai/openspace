@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import { fitScale, toGrid, toScreen } from './iso'
-import { CANVAS_H, CANVAS_W, DESKS, DOOR_CELL, ISLAND_RECTS, RUGS, rugColor, rugRepos, seatSpots, walkable, RD, RW, LIFT_POS, TABLES } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, ISLAND_RECTS, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, RUGS, rugColor, rugRepos, seatSpots, walkable, RD, RW, LIFT_CELL, LIFT_POS, TABLES } from './layout'
 import { bfs } from './path'
+import { MEETING_SEATS, SPOTS, meetingSpot } from './spots'
 import { ISLAND_SIZE, SEATS, islandOf } from '../shared/wire'
 
 describe('iso', () => {
@@ -44,7 +45,7 @@ describe('layout', () => {
     for (let i = 0; i < SEATS; i++) {
       const s = seatSpots(i).stand
       expect(walkable(Math.floor(s.gx), Math.floor(s.gy))).toBe(true)
-      expect(bfs(walkable, DOOR_CELL, { x: Math.floor(s.gx), y: Math.floor(s.gy) })).not.toBeNull()
+      expect(bfs(walkable, LIFT_CELL, { x: Math.floor(s.gx), y: Math.floor(s.gy) })).not.toBeNull()
       cells.add(cell(s))
     }
     expect(cells.size).toBe(SEATS)
@@ -129,7 +130,7 @@ describe('lift and meeting tables', () => {
     expect(LIFT_POS.gx).toBeLessThan(1)
     expect(LIFT_POS.gy).toBeLessThan(RD)
     expect(walkable(Math.floor(LIFT_POS.gx), Math.floor(LIFT_POS.gy))).toBe(true)
-    expect(bfs(walkable, DOOR_CELL, { x: Math.floor(LIFT_POS.gx), y: Math.floor(LIFT_POS.gy) })).not.toBeNull()
+    expect(bfs(walkable, LIFT_CELL, { x: Math.floor(LIFT_POS.gx), y: Math.floor(LIFT_POS.gy) })).not.toBeNull()
   })
   test('two tables of 2 by 1 cells, blocked, inside the room', () => {
     expect(TABLES.length).toBe(2)
@@ -140,5 +141,46 @@ describe('lift and meeting tables', () => {
       expect(t.gy + 1).toBeLessThan(RD)
     }
 
+  })
+})
+
+describe('meeting rooms', () => {
+  const cell = (p: { gx: number; gy: number }) => `${Math.floor(p.gx)},${Math.floor(p.gy)}`
+  test('two rooms, each walled on the north and the sides, with a door that is a walkable gap in the north wall', () => {
+    expect(ROOM_WALLS.length).toBe(2)
+    expect(ROOM_DOORS.length).toBe(2)
+    ROOM_DOORS.forEach((d, r) => {
+      expect(d.y).toBe(ROOM_ROW)
+      expect(walkable(d.x, d.y)).toBe(true)
+      expect(ROOM_WALLS[r]!.some((c) => c.x === d.x && c.y === d.y)).toBe(false)
+      expect(walkable(d.x, d.y - 1)).toBe(true) // the aisle in front of the door
+      expect(walkable(d.x, d.y + 1)).toBe(true) // and the room behind it
+      expect(bfs(walkable, LIFT_CELL, d)).not.toBeNull()
+    })
+    for (const room of ROOM_WALLS) for (const c of room) {
+      expect(walkable(c.x, c.y)).toBe(false)
+      expect(c.h || c.v).toBe(true)
+      expect(c.x).toBeGreaterThanOrEqual(1)
+      expect(c.x).toBeLessThan(RW)
+      expect(c.y).toBeGreaterThanOrEqual(ROOM_ROW)
+      expect(c.y).toBeLessThan(RD)
+    }
+  })
+  test('the six seats of a table and the table itself are inside its room', () => {
+    TABLES.forEach((t, table) => {
+      const f = ROOM_FLOORS[table]!
+      const inside = (p: { gx: number; gy: number }) => p.gx >= f.x0 && p.gx < f.x1 && p.gy >= f.y0 && p.gy < f.y1
+      for (let k = 0; k < MEETING_SEATS; k++) expect(inside((SPOTS[meetingSpot(table, k)] as (typeof SPOTS)[number]).at)).toBe(true)
+      expect(inside(t)).toBe(true)
+      expect(inside({ gx: t.gx + 2, gy: t.gy + 1 })).toBe(true)
+    })
+  })
+  test('a wall never stands on a desk stand, a subagent home or a spot', () => {
+    const walls = new Set(ROOM_WALLS.flat().map((c) => `${c.x},${c.y}`))
+    for (let i = 0; i < SEATS; i++) {
+      expect(walls.has(cell(seatSpots(i).stand))).toBe(false)
+      for (const a of seatSpots(i).agents) expect(walls.has(cell(a))).toBe(false)
+    }
+    for (const s of SPOTS) expect(walls.has(cell(s.at))).toBe(false)
   })
 })

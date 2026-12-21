@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { DOOR_POS, LIFT_POS, seatSpots } from './layout'
+import { LIFT_POS, seatSpots } from './layout'
 import { BREAK_MS, breakStart, COFFEE_MS, FLIGHT_MS, onBreak, PERIOD_MS, route, Scene, type Actor, type Helper } from './scene'
 import { SPOTS, meetingSpot } from './spots'
 import type { SessionView } from '../shared/wire'
@@ -8,11 +8,11 @@ import type { SessionView } from '../shared/wire'
 import { sv } from './fixtures'
 
 describe('Scene', () => {
-  test('a new session walks in from the door to its seat', () => {
+  test('a new session steps out of the lift and walks to its seat', () => {
     const sc = new Scene()
     sc.sync([sv(1, 0)])
     const a = sc.actors.get(1)!
-    expect(a.pos).toEqual(DOOR_POS)
+    expect(a.pos).toEqual(LIFT_POS)
     for (let i = 0; i < 200; i++) sc.step(100)
     expect(a.path.length).toBe(0)
     expect(a.pos).toEqual(seatSpots(0).stand)
@@ -22,11 +22,12 @@ describe('Scene', () => {
     sc.sync([sv(1, 3)], true)
     expect(sc.actors.get(1)!.pos).toEqual(seatSpots(3).stand)
   })
-  test('a session that leaves walks out and disappears at the door', () => {
+  test('a session that leaves walks into the lift and disappears', () => {
     const sc = new Scene()
     sc.sync([sv(1, 0)], true)
     sc.sync([])
     expect(sc.actors.get(1)!.leaving).toBe(true)
+    expect(sc.actors.get(1)!.target).toEqual(LIFT_POS)
     for (let i = 0; i < 200; i++) sc.step(100)
     expect(sc.actors.has(1)).toBe(false)
   })
@@ -46,7 +47,7 @@ describe('Scene', () => {
     expect(sc.flights.length).toBe(0)
   })
   test('route ends exactly on the target', () => {
-    const r = route(DOOR_POS, seatSpots(5).stand)
+    const r = route(LIFT_POS, seatSpots(5).stand)
     expect(r.at(-1)).toEqual(seatSpots(5).stand)
   })
 })
@@ -279,7 +280,7 @@ describe('review fixes', () => {
     sc.sync(m.values())
     expect(sc.actors.get(1)!.hyst.settled).toBe('desk')
   })
-  test('subagents of a leaving owner walk out to the door with it', () => {
+  test('subagents of a leaving owner walk into the lift with it', () => {
     const { sc, m } = world(working(1, 0, 'Bash', { agents: [agent('a1')] }))
     sc.sync([])
     expect(sc.helpers.size).toBe(1)
@@ -454,7 +455,7 @@ describe('the lift', () => {
     expect(a.pos).toEqual(seatSpots(5).stand)
     expect(a.path.length).toBe(0)
   })
-  test('a session that arrives on a floor not on screen is at its seat at once, no walk from the door', () => {
+  test('a session that arrives on a floor not on screen is at its seat at once, no walk from the lift', () => {
     const sc = new Scene()
     sc.setView(0)
     sc.sync([sv(1, 0, { floor: 1 })])
@@ -494,7 +495,7 @@ describe('the lift', () => {
     expect(a.riding).toBeNull()
     expect(a.pos).toEqual(seatSpots(5).stand)
   })
-  test('a session that leaves while it rides walks to the door', () => {
+  test('a session that leaves while it rides walks to the lift', () => {
     const sc = new Scene()
     sc.setView(0)
     sc.sync([sv(1, 0, { floor: 0 })], true)
@@ -503,7 +504,7 @@ describe('the lift', () => {
     const a = sc.actors.get(1)!
     expect(a.leaving).toBe(true)
     expect(a.riding).toBeNull()
-    expect(a.target).toEqual(DOOR_POS)
+    expect(a.target).toEqual(LIFT_POS)
     expect(a.path.length).toBeGreaterThan(0)
   })
   test('a quick 0 to 1 to 0 before arrival stops the ride and walks back to the seat', () => {
