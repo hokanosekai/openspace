@@ -419,21 +419,44 @@ describe('selection outline', () => {
 })
 
 describe('meeting rooms', () => {
-  const top = (floor: number, t: number): number[] => {
+  const ag = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, type: 'Explore', desc: '', startedAt: i }))
+  const meeting = (id: number, seat: number, over: Partial<SessionView> = {}) => sv(id, seat, { tool: 'Agent', agents: ag(1), floor: 1, repo: 'mono', arrivedAt: id, ...over })
+  // the pixel at the top of table t, wood when the room is drawn
+  const frame = (floor: number, list: SessionView[], opts: Parameters<typeof drawFrame>[5] = {}) => {
     const p = new Painter(CANVAS_W, CANVAS_H)
+    const sc = new Scene()
+    sc.setView(floor)
+    const m = new Map(list.map((s) => [s.id, s]))
+    sc.sync(m.values(), true)
+    for (let i = 0; i < 200; i++) { sc.tick(m, i * 100, i * 100); sc.step(100) }
     drawRoom(p)
-    drawFrame(p, new Scene(), new Map(), 0, new Map(), { floor })
-    const tb = TABLES[t] as (typeof TABLES)[number]
-    const [x, y] = at(tb.gx + 1, tb.gy + 0.5, 11)
-    const i = (Math.round(y) * CANVAS_W + Math.round(x)) * 4
-    return [...p.data.slice(i, i + 3)]
+    drawFrame(p, sc, m, 0, new Map(), { floor, ...opts })
+    return p
   }
-  test('floor 0 has two tables, a repo floor one', () => {
-    const wood = [0xd9, 0xc7, 0xa0]
-    expect(top(0, 0)).toEqual(wood)
-    expect(top(0, 1)).toEqual(wood)
-    expect(top(1, 0)).toEqual(wood)
-    expect(top(1, 1)).not.toEqual(wood)
+  const rgb = (p: Painter, x: number, y: number): number[] => [...p.data.slice((Math.round(y) * CANVAS_W + Math.round(x)) * 4, (Math.round(y) * CANVAS_W + Math.round(x)) * 4 + 3)]
+  const wood = [0xd9, 0xc7, 0xa0]
+  const tableTop = (p: Painter, t: number): number[] => {
+    const tb = TABLES[t] as (typeof TABLES)[number]
+    return rgb(p, ...at(tb.gx + 1, tb.gy + 0.5, 11))
+  }
+  test('the hall has its two rooms, a repo floor the first one only', () => {
+    expect(tableTop(frame(0, []), 0)).toEqual(wood)
+    expect(tableTop(frame(0, []), 1)).toEqual(wood)
+    expect(tableTop(frame(1, [sv(1, 0, { floor: 1, repo: 'mono' })]), 0)).toEqual(wood)
+    expect(tableTop(frame(1, [sv(1, 0, { floor: 1, repo: 'mono' })]), 1)).not.toEqual(wood)
+  })
+  test('a repo floor sets its second room up while two meetings run, and removes it once it is empty', () => {
+    const two = [meeting(1, 0), meeting(2, 4)]
+    expect(tableTop(frame(1, two), 1)).toEqual(wood)
+    const one = [meeting(1, 0), sv(2, 4, { floor: 1, repo: 'mono' })]
+    expect(tableTop(frame(1, one), 1)).not.toEqual(wood)
+  })
+  test('the glass walls and the door of a room are drawn: a rail on the north wall, a gap at the door', () => {
+    const p = frame(0, [])
+    const rail = [0xf1, 0xe7, 0xcf]
+    expect(rgb(p, ...at(5.5, 13.5, 15))).toEqual(rail)
+    expect(rgb(p, ...at(3.5, 13.5, 15))).not.toEqual(rail)
+    expect(rgb(p, ...at(2.5, 14.5, 15))).toEqual(rail) // the west wall
   })
 })
 

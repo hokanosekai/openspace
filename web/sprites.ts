@@ -11,7 +11,7 @@ import { islandOf } from '../shared/wire'
 import { deskItem, deskItems, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
 import { drawEffect, type Effects } from './effects'
 import { glow, tint } from './light'
-import { CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, LOUNGE, ORIGIN, RD, RW, ROOM_FLOORS, rugColor, rugRepos, seatSpots, TABLES, WALL, type Block, type GridPt } from './layout'
+import { CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, LOUNGE, ORIGIN, RD, RW, ROOM_DOORS, ROOM_FLOORS, ROOM_WALLS, rugColor, rugRepos, seatSpots, TABLES, WALL, type Block, type GridPt } from './layout'
 import { meetingSpot, MEETING_SEATS, SPOTS } from './spots'
 import { facingOf } from './facing'
 import { lookOf, type Look } from './look'
@@ -294,14 +294,50 @@ function drawRugs(p: Painter, floor: number, repos: (string | null)[], levels: r
 
 // ---------- meeting rooms (they depend on the floor, so they are drawn each frame) ----------
 const TABLE_RUG = '#5c6b8a'
-function meetingRugs(p: Painter, rooms: readonly boolean[]): void {
-  rooms.forEach((on, i) => {
-    if (!on) return
-    const f = ROOM_FLOORS[i] as (typeof ROOM_FLOORS)[number]
-    const poly: P[] = [at(f.x0, f.y0), at(f.x1, f.y0), at(f.x1, f.y1), at(f.x0, f.y1)]
-    p.fillPoly(poly, TABLE_RUG)
-    p.strokePoly(poly, shade(TABLE_RUG, 0.7))
-  })
+const GLASS_H = 15 // low glass walls: the inside stays visible
+function meetingRug(p: Painter, room: number, level: number): void {
+  const f = ROOM_FLOORS[room] as (typeof ROOM_FLOORS)[number]
+  const poly: P[] = [at(f.x0, f.y0), at(f.x1, f.y0), at(f.x1, f.y1), at(f.x0, f.y1)]
+  p.alpha = level
+  p.fillPoly(poly, TABLE_RUG)
+  p.strokePoly(poly, shade(TABLE_RUG, 0.7))
+  p.alpha = 1
+}
+
+// One pane of the glass wall between two floor points: a pale tint, a top rail, a base line and a post at each end.
+function pane(p: Painter, x0: number, y0: number, x1: number, y1: number, level: number): void {
+  p.alpha = level * 0.4
+  p.fillPoly([at(x0, y0, 0), at(x1, y1, 0), at(x1, y1, GLASS_H), at(x0, y0, GLASS_H)], C.glass)
+  p.alpha = level
+  p.line(...at(x0, y0, GLASS_H), ...at(x1, y1, GLASS_H), C.frame)
+  p.line(...at(x0, y0, 0), ...at(x1, y1, 0), C.trimd)
+  p.line(...at(x0, y0, 0), ...at(x0, y0, GLASS_H), C.frame)
+  p.line(...at(x1, y1, 0), ...at(x1, y1, GLASS_H), C.frame)
+  p.alpha = 1
+}
+
+// The door of a room: two posts and a lintel across the gap of the north wall, and a small plate.
+function roomDoor(p: Painter, x: number, y: number, level: number): void {
+  const gy = y + 0.5
+  p.alpha = level
+  for (const gx of [x + 0.04, x + 0.96]) p.line(...at(gx, gy, 0), ...at(gx, gy, 24), C.door)
+  p.line(...at(x + 0.04, gy, 24), ...at(x + 0.96, gy, 24), C.door)
+  p.line(...at(x + 0.04, gy, 25), ...at(x + 0.96, gy, 25), C.trim)
+  const [sx, sy] = at(x + 0.5, gy, 21)
+  p.px(sx, sy, '#ff9a1f')
+  p.px(sx + 1, sy, '#ff9a1f')
+  p.alpha = 1
+}
+
+// The wall items of a room, one per cell so each sorts against the avatars next to it.
+function roomWalls(p: Painter, room: number, level: number, items: Item[]): void {
+  for (const c of ROOM_WALLS[room] as (typeof ROOM_WALLS)[number]) {
+    const depth = c.x + c.y + 1
+    if (c.h) items.push({ depth, draw: () => pane(p, c.x, c.y + 0.5, c.x + 1, c.y + 0.5, level) })
+    if (c.v) items.push({ depth, draw: () => pane(p, c.x + 0.5, c.y, c.x + 0.5, c.y + 1, level) })
+  }
+  const d = ROOM_DOORS[room] as (typeof ROOM_DOORS)[number]
+  items.push({ depth: d.x + d.y + 1, draw: () => roomDoor(p, d.x, d.y, level) })
 }
 
 function meetingTable(p: Painter, t: GridPt): void {
@@ -691,13 +727,12 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   for (const s of here) if (s.seat !== null) sat.add(islandOf(s.seat))
   const islands = ISLAND_ORIGINS.map((_, k) => level(`island:${k}`, sat.has(k)))
   drawRugs(p, floor, repos, islands)
-  // The hall shows both rooms; a repo floor the first, and the second only while a meeting is in it.
+  // The hall shows both rooms; a repo floor the first, and the second only while a meeting is in it. The second room fades in and out like an island.
   const inUse = scene.roomsInUse(floor)
-  const rooms = TABLES.map((_, r) => floor === 0 || r === 0 || inUse.has(r))
-  meetingRugs(p, rooms)
-  const tables = rooms.filter(Boolean).length
-  const feet = [...DECOR_FOOTPRINTS, ...LOUNGE_FOOTPRINTS, ...(floor === 0 ? HALL_FOOTPRINTS : []), ...DESK_FOOTPRINTS.filter((_, i) => (islands[islandOf(i)] as number) > 0), ...TABLE_FOOTPRINTS.filter((_, r) => rooms[r])]
-  const maskKey = `${floor === 0 ? 'h' : 'f'}:${islands.map((v) => (v > 0 ? 1 : 0)).join('')}:${rooms.map((v) => (v ? 1 : 0)).join('')}`
+  const rooms = TABLES.map((_, r) => level(`room:${r}`, floor === 0 || r === 0 || inUse.has(r)))
+  rooms.forEach((lv, r) => { if (lv > 0) meetingRug(p, r, lv) })
+  const feet = [...DECOR_FOOTPRINTS, ...LOUNGE_FOOTPRINTS, ...(floor === 0 ? HALL_FOOTPRINTS : []), ...DESK_FOOTPRINTS.filter((_, i) => (islands[islandOf(i)] as number) > 0), ...TABLE_FOOTPRINTS.filter((_, r) => (rooms[r] as number) > 0)]
+  const maskKey = `${floor === 0 ? 'h' : 'f'}:${islands.map((v) => (v > 0 ? 1 : 0)).join('')}:${rooms.map((v) => (v > 0 ? 1 : 0)).join('')}`
   let mask = masks.get(maskKey)
   if (!mask) masks.set(maskKey, (mask = buildMask(CANVAS_W, CANVAS_H, feet)))
   applyMask(p, mask)
@@ -728,14 +763,16 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   })
   for (const make of DECOR) items.push(make(p, sipper ? steam(now) : null))
   loungeItems(p, floor, items)
-  for (let i = 0; i < tables; i++) {
-    const t = TABLES[i] as GridPt
-    items.push({ depth: t.gx + 1 + t.gy + 0.5, draw: () => meetingTable(p, t) })
+  rooms.forEach((lv, r) => {
+    if (lv <= 0) return
+    roomWalls(p, r, lv, items)
+    const t = TABLES[r] as GridPt
+    items.push({ depth: t.gx + 1 + t.gy + 0.5, draw: () => { p.alpha = lv; meetingTable(p, t); p.alpha = 1 } })
     for (let k = 0; k < MEETING_SEATS; k++) {
-      const at0 = (CHAIRS[i] as GridPt[])[k] as GridPt
-      items.push({ depth: at0.gx + at0.gy - 0.05, draw: () => chair(p, at0.gx, at0.gy) })
+      const at0 = (CHAIRS[r] as GridPt[])[k] as GridPt
+      items.push({ depth: at0.gx + at0.gy - 0.05, draw: () => { p.alpha = lv; chair(p, at0.gx, at0.gy); p.alpha = 1 } })
     }
-  }
+  })
   for (const a of scene.actors.values()) {
     if (a.floor !== floor) continue
     const s = sessions.get(a.id)
