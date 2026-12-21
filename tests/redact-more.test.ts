@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { redact } from '../hooks/redact'
+import { redact } from '../shared/redact'
 
 // Fake secrets are built by concatenation so scanners do not flag this file.
 const A = (n: number) => 'a'.repeat(n)

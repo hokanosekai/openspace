@@ -1,6 +1,6 @@
 // What the mod knows about its session, and the wire bodies each engine fact turns into. No engine calls here.
 import type { AgentSnap, Body, Limit } from '../shared/wire'
-import { lastSegment, redact } from './redact'
+import { lastSegment, redact } from '../shared/redact'
 
 const ENDED_MAX = 200
 const TASK_MAX = 80

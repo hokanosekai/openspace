@@ -1,4 +1,4 @@
-// Everything text-like that leaves the mod goes through here: no control characters, no secrets, bounded length.
+// Everything text-like that leaves a session (the Claude Code mod or an adapter) goes through here: no control characters, no secrets, bounded length.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g
 const PEM = /-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----/g
 const MAX_IN = 4096

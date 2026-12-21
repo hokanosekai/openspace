@@ -1,5 +1,5 @@
 // The repo of a session: the base name of the nearest ancestor of its folder that holds a .git (a folder in a clone, a file in a worktree).
-import { lastSegment } from './redact'
+import { lastSegment } from '../shared/redact'
 
 const MAX_UP = 64
 

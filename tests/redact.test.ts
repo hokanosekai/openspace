@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { lastSegment, redact } from '../hooks/redact'
+import { lastSegment, redact } from '../shared/redact'
 
 describe('redact', () => {
   test('control characters become spaces and runs of space collapse', () => expect(redact('a\u0000\nb\t\tc')).toBe('a b c'))
