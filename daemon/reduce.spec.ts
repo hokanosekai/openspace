@@ -649,3 +649,24 @@ describe('agents and ids', () => {
     expect(patches(st, fx)).toEqual([{ kind: 'removed', id }])
   })
 })
+
+describe('order for the other agents', () => {
+  const same = (body: Body, agent: 'codex' | 'antigravity' = 'codex') => ev(body, { agent, pid: 900, sid: 'x1', epoch: 0, seq: 0 })
+  test('Codex events that all carry epoch 0 and seq 0 are all applied', () => {
+    const st = emptyState()
+    feed(st, same({ kind: 'session', cwdName: 'r' }), same({ kind: 'turn', phase: 'start' }), same({ kind: 'tool', phase: 'start', id: 't1', tool: 'Bash' }))
+    const s = [...st.sessions.values()][0]!
+    expect(s.turnActive).toBe(true)
+    expect(s.tool).toBe('Bash')
+  })
+  test('the same holds for Antigravity', () => {
+    const st = emptyState()
+    feed(st, same({ kind: 'session', cwdName: 'r' }, 'antigravity'), same({ kind: 'turn', phase: 'start' }, 'antigravity'))
+    expect([...st.sessions.values()][0]!.turnActive).toBe(true)
+  })
+  test('Claude Code still drops a replayed seq', () => {
+    const st = emptyState()
+    feed(st, ev({ kind: 'session', cwdName: 'a' }, { seq: 5 }), ev({ kind: 'turn', phase: 'start' }, { seq: 5 }))
+    expect(one(st).turnActive).toBe(false)
+  })
+})

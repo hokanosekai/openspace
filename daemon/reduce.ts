@@ -173,13 +173,16 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
     if (e.kind === 'bye' || state.sessions.size >= MAX_SESSIONS) return fx
     s = create(state, e, now)
   }
-  if (e.epoch < s.epoch) return fx
-  if (e.epoch !== s.epoch) {
-    s.epoch = e.epoch
-    s.lastSeq = -1
+  // Claude Code stamps epoch and seq from its own outbox. The adapters of the other agents post synchronously and send 0 and 0: arrival order is the event order.
+  if (s.agent === 'claude-code') {
+    if (e.epoch < s.epoch) return fx
+    if (e.epoch !== s.epoch) {
+      s.epoch = e.epoch
+      s.lastSeq = -1
+    }
+    if (e.seq <= s.lastSeq) return fx
+    s.lastSeq = e.seq
   }
-  if (e.seq <= s.lastSeq) return fx
-  s.lastSeq = e.seq
   s.pid = e.pid
   s.sid = e.sid
   s.lastSeen = now
