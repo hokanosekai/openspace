@@ -51,7 +51,7 @@ At most three subagents are shown (a meeting of four at most), as in v4.
 - The hall has two fixed rooms.
 - Participants walk: the session leaves its desk, its subagents appear beside it, the group walks to the room, goes through its door and sits. When the meeting ends they walk out, the session goes back to its desk and the subagents vanish.
 - Both rooms of a floor taken: the group takes the lift to a free hall room, holds the meeting there, then comes back.
-- Everything taken: the session waits at its desk with its subagents standing beside it. Waiting sessions are served in arrival order: the first room that frees, on their floor or in the hall, goes to the one waiting the longest.
+- Everything taken: the session waits at its desk with its subagents standing beside it. Waiting sessions are served in the order they arrived in the office (arrivedAt, the id breaks ties): the first room that frees, on their floor or in the hall, goes to the one that arrived first.
 - A meeting keeps its room until it ends; a running meeting is never moved.
 - A meeting ends once its condition has been false for `MEETING_GRACE_MS` (2 s, unchanged).
 

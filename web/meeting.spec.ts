@@ -65,7 +65,7 @@ describe('assignRooms', () => {
     expect(m.get(2)).toEqual({ table: 1, floor: 1, home: 1 })
     expect(m.get(3)).toEqual({ table: 0, floor: 0, home: 1 })
   })
-  test('the waiting sessions are served in arrival order whatever the order of the list', () => {
+  test('the waiting sessions are served in the order they arrived in the office whatever the order of the list', () => {
     const m = assignRooms([w(3, 0, 30), w(1, 0, 10), w(2, 0, 20)], new Set())
     expect([...m.keys()].sort()).toEqual([1, 2])
     expect(m.has(3)).toBe(false)

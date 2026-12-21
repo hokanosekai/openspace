@@ -32,7 +32,7 @@ export function pickRoom(floor: number, taken: ReadonlySet<string>): { floor: nu
 
 export type Waiting = { id: number; floor: number; arrivedAt: number }
 
-// The waiting sessions are served in arrival order (the id breaks a tie), so the first room that frees goes to the one waiting the longest and the order survives a reload.
+// The waiting sessions are served in the order they arrived in the office (arrivedAt, the id breaks a tie): the first room that frees goes to the one that arrived first, and the order survives a reload.
 // A session that finds no room is left out: it waits at its desk with its subagents beside it.
 export function assignRooms(waiting: readonly Waiting[], taken: ReadonlySet<string>): Map<number, Slot> {
   const used = new Set(taken)

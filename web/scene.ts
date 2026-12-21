@@ -385,7 +385,7 @@ export class Scene {
   }
 
   // A meeting starts with the session and its live subagents and ends once either condition has failed for MEETING_GRACE_MS (or at once if the session is gone or changed floor).
-  // It takes the lowest free room of its floor, else a free room of the hall; a room is free only when nobody still sits in it. A session with no room waits at its desk, served in arrival order, and keeps the room it got until its meeting ends.
+  // It takes the lowest free room of its floor, else a free room of the hall; a room is free only when nobody still sits in it. A session with no room waits at its desk, served in the order they arrived in the office (arrivedAt, id breaks ties), and keeps the room it got until its meeting ends.
   private syncMeetings(sessions: ReadonlyMap<number, SessionView>, mono: number): void {
     for (const [id, slot] of [...this.meets]) {
       const s = sessions.get(id)
