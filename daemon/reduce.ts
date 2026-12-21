@@ -1,6 +1,6 @@
 // The daemon's state and the deterministic fold of wire events into it (no I/O, the clock is an argument).
 import { MAX_SESSIONS, PID_MAX, SEATS, type AgentKind, type AgentView, type Flight, type Limit, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
-import { floorFor, floorsOf } from './floors'
+import { floorFor, floorsOf, type FloorSession } from './floors'
 
 export type Session = {
   id: number // the daemon's identity: the pid for Claude Code, a number above PID_MAX for the other agents
@@ -48,6 +48,9 @@ export function view(s: Session): SessionView {
 }
 
 const busy = (s: Session): boolean => s.turnActive || s.pendingPerms.size > 0
+
+// What the floors need of a session. A stale session is asleep-eligible from its idle time whatever it was doing when it fell silent.
+export const floorSession = (s: Session): FloorSession => ({ repo: s.repo, cwdName: s.cwdName, arrivedAt: s.arrivedAt, stale: s.stale, sleepSince: s.stale || !busy(s) ? s.idleSince : null })
 
 // A new session takes the lowest free seat of its floor, so the islands fill in order; null when the floor is full. A leaving session leaves a gap: nobody moves to fill it.
 export function seatFor(state: State, floor: number): number | null {

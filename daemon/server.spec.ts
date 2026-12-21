@@ -3,6 +3,7 @@ import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { ASLEEP_MS } from './floors'
 import { startServer } from './server'
 
 const TOKEN = 'a'.repeat(64)
@@ -159,7 +160,7 @@ describe('floors and weather', () => {
   test('/state carries the floors and the weather', async () => {
     await post([ev({ kind: 'session', cwdName: 'a', repo: 'mono' }), ev({ pid: 43, kind: 'session', cwdName: 'b', repo: 'mono' }), hb({ limits: [{ kind: 'five_hour', pct: 62 }] })])
     const j: any = await (await fetch(`${base}/state`, { headers: cookie })).json()
-    expect(j.floors).toEqual([{ n: 0, repo: null, count: 0 }, { n: 1, repo: 'mono', count: 2 }])
+    expect(j.floors).toEqual([{ n: 0, repo: null, count: 0, asleep: false }, { n: 1, repo: 'mono', count: 2, asleep: false }])
     expect(j.weather).toEqual({ kind: 'five_hour', pct: 62 })
     expect(j.sessions.every((x: any) => x.floor === 1)).toBe(true)
   })
@@ -170,7 +171,7 @@ describe('floors and weather', () => {
     await post([ev({ pid: 43, kind: 'session', cwdName: 'b', repo: 'mono' })])
     const got = await readUntil(reader, '"count":2')
     const metas = got.split('\n').filter((l) => l.includes('"kind":"meta"'))
-    expect(metas.some((l) => l.includes('"floors":[{"n":0,"repo":null,"count":0},{"n":1,"repo":"mono","count":2}]'))).toBe(true)
+    expect(metas.some((l) => l.includes('"floors":[{"n":0,"repo":null,"count":0,"asleep":false},{"n":1,"repo":"mono","count":2,"asleep":false}]'))).toBe(true)
     await reader.cancel()
   })
   test('no meta patch when nothing about floors or weather changed', async () => {
@@ -184,5 +185,30 @@ describe('floors and weather', () => {
     expect(got).toContain('"count":2')
     expect(got.split('"kind":"meta"').length - 1).toBe(1)
     await reader.cancel()
+  })
+
+  test('a floor is asleep after ASLEEP_MS of idle, in /state and in a meta patch, and wakes with a turn start', async () => {
+    let t = 1_000_000
+    const pub = mkdtempSync(join(tmpdir(), 'os-pub-'))
+    const clocked = startServer({ port: 0, token: TOKEN, publicDir: pub, alive: () => true, sweepMs: 60_000, pingMs: 60_000, now: () => t })
+    const url = `http://127.0.0.1:${clocked.server.port}`
+    const send = (body: unknown) => fetch(`${url}/ingest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Openspace-Token': TOKEN }, body: JSON.stringify(body) })
+    const asleepOf = async () => ((await (await fetch(`${url}/state`, { headers: cookie })).json()) as any).floors.map((f: any) => f.asleep)
+    try {
+      await send([ev({ kind: 'session', cwdName: 'a', repo: 'mono' })])
+      expect(await asleepOf()).toEqual([false, false])
+      t += ASLEEP_MS + 1
+      expect(await asleepOf()).toEqual([false, true])
+      const res = await fetch(`${url}/events`, { headers: cookie })
+      const reader = res.body!.getReader()
+      await send([ev({ kind: 'hb', agents: [], turnActive: false, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'a', repo: 'mono', model: 'm' })])
+      expect(await readUntil(reader, '"asleep":true')).toContain('"count":1,"asleep":true')
+      await send([ev({ kind: 'turn', phase: 'start' })])
+      expect(await readUntil(reader, '"count":1,"asleep":false')).toContain('"count":1,"asleep":false')
+      expect(await asleepOf()).toEqual([false, false])
+      await reader.cancel()
+    } finally {
+      clocked.stop()
+    }
   })
 })

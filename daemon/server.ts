@@ -5,7 +5,7 @@ import { join, normalize, sep } from 'node:path'
 import { parseEvent, type Patch } from '../shared/wire'
 import { cookieToken, hostOk, MAX_BODY, MAX_EVENTS, SECURITY_HEADERS } from './guard'
 import { floorInfos, floorsOf } from './floors'
-import { emptyState, noEffects, patches, reduce, view, type State } from './reduce'
+import { emptyState, floorSession, noEffects, patches, reduce, view, type State } from './reduce'
 import { Hub } from './sse'
 import { isAlive, sweep, type Alive } from './sweep'
 import { sameToken } from './token'
@@ -19,7 +19,7 @@ export function startServer(o: Options) {
   const now = o.now ?? Date.now
   const state: State = emptyState()
   const hub = new Hub()
-  const meta = () => ({ floors: floorInfos(floorsOf(state.sessions.values(), new Map(state.floorBorn)), state.sessions.values()), weather: weatherOf(state.sessions.values(), now()) })
+  const meta = () => ({ floors: floorInfos(floorsOf(state.sessions.values(), new Map(state.floorBorn)), [...state.sessions.values()].map(floorSession), now()), weather: weatherOf(state.sessions.values(), now()) })
   let lastMeta = JSON.stringify(meta())
   const root = normalize(o.publicDir)
   const headers = (extra: Record<string, string> = {}) => ({ ...SECURITY_HEADERS, ...extra })

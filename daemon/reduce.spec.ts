@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { PID_MAX, TASK_MAX, islandOf, parseEvent, type Body, type WireEvent } from '../shared/wire'
-import { MAX_SESSIONS, emptyState, noEffects, patches, reduce, relayout, resolveTo, seatFor, statusOf, view, type Session, type State } from './reduce'
+import { MAX_SESSIONS, emptyState, floorSession, noEffects, patches, reduce, relayout, resolveTo, seatFor, statusOf, view, type Session, type State } from './reduce'
 
 let seq = 0
 const ev = (body: Body, over: Partial<WireEvent> = {}): WireEvent => ({ pid: 42, sid: 's1', epoch: 1, seq: seq++, ...body, ...over } as WireEvent)
@@ -576,6 +576,21 @@ describe('floor numbers stay while their repo lives', () => {
     join(st, 2, 'a', 5000)
     expect(one(st, 2).stale).toBe(false)
     expect([1, 2, 3, 4].map((p) => floorOfPid(st, p))).toEqual([1, 1, 2, 2])
+  })
+})
+
+describe('floorSession', () => {
+  test('a busy session never sleeps, an idle or stale one sleeps from its idle time', () => {
+    const st = emptyState()
+    reduce(st, ev({ kind: 'session', cwdName: 'a', repo: 'a' }), 1000)
+    expect(floorSession(one(st)).sleepSince).toBe(1000)
+    reduce(st, ev({ kind: 'turn', phase: 'start' }), 2000)
+    expect(floorSession(one(st)).sleepSince).toBeNull()
+    reduce(st, ev({ kind: 'turn', phase: 'end' }), 5000)
+    expect(floorSession(one(st)).sleepSince).toBe(5000)
+    reduce(st, ev({ kind: 'turn', phase: 'start' }), 6000)
+    one(st).stale = true
+    expect(floorSession(one(st)).sleepSince).toBe(one(st).idleSince)
   })
 })
 

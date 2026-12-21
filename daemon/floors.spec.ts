@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { floorInfos, floorFor, floorsOf, repoKey, type FloorSession } from './floors'
+import { ASLEEP_MS, floorInfos, floorFor, floorsOf, repoKey, type FloorSession } from './floors'
 
 const s = (repo: string, arrivedAt: number, stale = false): FloorSession => ({ repo, cwdName: repo, arrivedAt, stale })
 
@@ -48,6 +48,31 @@ describe('floorsOf', () => {
   })
   test('floorInfos counts every session on its floor, stale ones too, the hall included', () => {
     const all = [s('a', 1), s('a', 2), s('a', 3, true), s('b', 4), { repo: '', cwdName: '', arrivedAt: 5, stale: false }]
-    expect(floorInfos(floorsOf(all), all)).toEqual([{ n: 0, repo: null, count: 1 }, { n: 1, repo: 'a', count: 3 }, { n: 2, repo: 'b', count: 1 }])
+    expect(floorInfos(floorsOf(all), all, 0)).toEqual([{ n: 0, repo: null, count: 1, asleep: false }, { n: 1, repo: 'a', count: 3, asleep: false }, { n: 2, repo: 'b', count: 1, asleep: false }])
+  })
+})
+
+describe('asleep floors', () => {
+  const z = (repo: string, sleepSince: number | null, stale = false): FloorSession => ({ repo, cwdName: repo, arrivedAt: 1, stale, sleepSince })
+  const asleep = (all: FloorSession[], now: number) => floorInfos(floorsOf(all), all, now).map((f) => f.asleep)
+  test('a floor sleeps once every session on it has been idle for ASLEEP_MS', () => {
+    const all = [z('a', 1000), z('a', 2000)]
+    expect(asleep(all, 1000 + ASLEEP_MS)).toEqual([false, false])
+    expect(asleep(all, 2000 + ASLEEP_MS - 1)).toEqual([false, false])
+    expect(asleep(all, 2000 + ASLEEP_MS)).toEqual([false, true])
+  })
+  test('one busy session keeps the floor awake, and the next turn start wakes it', () => {
+    expect(asleep([z('a', 0), z('a', null)], 10 * ASLEEP_MS)).toEqual([false, false])
+    expect(asleep([z('a', 0)], 10 * ASLEEP_MS)).toEqual([false, true])
+    expect(asleep([z('a', null)], 10 * ASLEEP_MS)).toEqual([false, false])
+  })
+  test('a stale session counts as idle from its idle time', () => {
+    expect(asleep([z('a', 0, true)], ASLEEP_MS)).toEqual([false, true])
+    expect(asleep([z('a', 0), z('a', 0, true)], ASLEEP_MS)).toEqual([false, true])
+  })
+  test('floors sleep one by one, and the hall never sleeps', () => {
+    expect(asleep([z('a', 0), z('b', null)], ASLEEP_MS)).toEqual([false, true, false])
+    const hall: FloorSession = { repo: '', cwdName: '', arrivedAt: 1, stale: false, sleepSince: 0 }
+    expect(floorInfos(floorsOf([hall]), [hall], 10 * ASLEEP_MS)).toEqual([{ n: 0, repo: null, count: 1, asleep: false }])
   })
 })
