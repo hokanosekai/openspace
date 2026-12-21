@@ -53,6 +53,11 @@ describe('screenMode', () => {
     expect(m('stale', 'Bash')).toBe('off')
     expect(screenMode(undefined)).toBe('off')
   })
+  test('on a sleeping floor every screen is off, whatever the session does', () => {
+    expect(screenMode({ status: 'working', tool: 'Bash' }, true)).toBe('off')
+    expect(screenMode({ status: 'idle' }, true)).toBe('off')
+    expect(screenMode(undefined, true)).toBe('off')
+  })
   test('the screen reads the session tool only: a subagent tool on the view changes nothing', () => {
     const view = { status: 'working' as const, tool: undefined, agents: [{ id: 'a', type: 'Explore', desc: '', tool: 'Edit', startedAt: 0 }] }
     expect(screenMode(view)).toBe('scroll')

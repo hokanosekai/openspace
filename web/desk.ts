@@ -24,9 +24,9 @@ export const mugColor = (seat: number): string => MUGS[fnv1a(`mug:${seat}`) % MU
 
 export type ScreenMode = 'off' | 'saver' | 'scroll' | 'code' | 'term' | 'web'
 
-// The monitor follows the session's own tool (the main thread): a subagent's tools never reach SessionView.tool.
-export function screenMode(s: Pick<SessionView, 'status' | 'tool'> | undefined): ScreenMode {
-  if (!s || s.status === 'stale') return 'off'
+// The monitor follows the session's own tool (the main thread): a subagent's tools never reach SessionView.tool. On a sleeping floor every screen is off.
+export function screenMode(s: Pick<SessionView, 'status' | 'tool'> | undefined, asleep = false): ScreenMode {
+  if (asleep || !s || s.status === 'stale') return 'off'
   if (s.status !== 'working') return 'saver'
   const t = s.tool
   if (!t) return 'scroll'

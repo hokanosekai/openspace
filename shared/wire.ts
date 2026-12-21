@@ -44,7 +44,7 @@ export type RecentEvent = { at: number; text: string }
 export type SessionView = {
   id: number; agent: AgentKind // id is the daemon's identity of the session (the pid for Claude Code)
   sid: string; displayName: string; cwdName: string; repo: string; model: string; status: Status; seat: number | null
-  floor: number // 0 is the shared floor, 1..N the repo floors; seat is per floor
+  floor: number // 0 is the hall, 1..N the repo floors; seat is per floor
   agents: AgentView[]; tool?: string; ctxTokens: number; ctxWindow: number; cost: number; arrivedAt: number
   idleSince: number | null // ms epoch of the last turn end (or arrival) while the session is idle, null otherwise
   lastToolFailedAt: number | null // ms epoch of the last failed or refused main-thread tool call of the running turn, null otherwise: a flag, never an error text

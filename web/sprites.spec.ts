@@ -519,6 +519,33 @@ describe('fades', () => {
   })
 })
 
+describe('asleep floors', () => {
+  const frame = (asleep: boolean, light?: ReturnType<typeof lightAt>): Painter => {
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    const sc = new Scene()
+    const m = new Map([[1, sv(1, 0, { repo: 'r', status: 'idle' })]])
+    sc.sync(m.values(), true)
+    drawRoom(p)
+    drawFrame(p, sc, m, 0, new Map(), { asleep, light })
+    return p
+  }
+  const lum = (p: Painter) => { let t = 0; for (let i = 0; i < p.data.length; i += 4) t += (p.data[i] as number) + (p.data[i + 1] as number) + (p.data[i + 2] as number); return t }
+  const has = (p: Painter, hex: string) => {
+    const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16)
+    for (let i = 0; i < p.data.length; i += 4) if (p.data[i] === r && p.data[i + 1] === g && p.data[i + 2] === b && p.data[i + 3] === 255) return true
+    return false
+  }
+  test('a sleeping floor is drawn darker', () => {
+    expect(lum(frame(true))).toBeLessThan(lum(frame(false)) * 0.8)
+  })
+  test('its lamps are off at night: the lit lamp colour is gone (the desk of seat 0 has a lamp)', () => {
+    const night = { ...lightAt(3 * 60), mul: [1, 1, 1] as [number, number, number] }
+    expect(deskItems(0)).toContain('lamp')
+    expect(has(frame(false, night), '#fff3a0')).toBe(true)
+    expect(has(frame(true, night), '#fff3a0')).toBe(false)
+  })
+})
+
 describe('floor filter', () => {
   test('a frame shows only the avatars of the floor it is asked for', () => {
     const p = new Painter(CANVAS_W, CANVAS_H)

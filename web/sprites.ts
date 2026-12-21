@@ -694,8 +694,9 @@ const deskDepth = (d: { gx: number; gy: number }): number => d.gx + 1 + d.gy + 0
 export type Hit = { key: string; id: number; box: Box; label: { x: number; y: number }; name: string; kind: 'session' | 'agent'; status: Status; task?: string; agent?: AgentKind }
 
 const masks = new Map<string, Mask>() // the furniture's shadows, baked on first use, one per set of furniture shown
-// fades: absent, everything is at its state at once.
-export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number; fades?: Fades }
+// fades: absent, everything is at its state at once. asleep: the floor is dark, screens and lamps are off.
+export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number; fades?: Fades; asleep?: boolean }
+export const ASLEEP_MUL: readonly [number, number, number] = [0.55, 0.58, 0.74] // what is left of each channel on a sleeping floor
 
 export const HALO = '#fff3a0'
 
@@ -719,6 +720,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const overlays: (() => void)[] = []
   const hits: Hit[] = []
   const floor = opts.floor ?? 0
+  const asleep = opts.asleep === true
   const here = [...sessions.values()].filter((s) => s.floor === floor)
   const repos = rugRepos(here)
   // Only the islands somebody sits in are drawn; each fades in or out through `fades`.
@@ -746,7 +748,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   }
   const bySeat = new Map<number, SessionView>()
   for (const s of here) if (s.seat !== null) bySeat.set(s.seat, s)
-  const night = opts.light?.night ?? 0
+  const night = asleep ? 0 : opts.light?.night ?? 0
   DESKS.forEach((d, i) => {
     const lv = islands[islandOf(i)] as number
     if (lv <= 0) return
@@ -755,7 +757,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
       const s = bySeat.get(i)
       p.alpha = lv
       desk(p, d.gx, d.gy, {
-        seat: i, mode: screenMode(s), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
+        seat: i, mode: screenMode(s, asleep), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
         typing: typist === undefined ? null : { t: now + phaseOf(typist.id), skin: lookOf(typist.key, typist.family).skin },
       })
       p.alpha = 1
@@ -836,6 +838,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     tint(p, opts.light.mul)
     if (night > 0.35) nightLights(p, typists, night)
   }
+  if (asleep) tint(p, ASLEEP_MUL)
   overlays.forEach((f) => f())
   for (const f of scene.flights) {
     if (now - f.t0 > FLIGHT_MS || f.fromFloor !== floor || f.toFloor !== floor) continue

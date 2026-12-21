@@ -53,9 +53,15 @@ body { margin: 0; background: #0f121b; color: #e9e6f2; font-family: system-ui, s
 .slab .top { fill: #3a4466; }
 .slab .l { fill: #2b3350; }
 .slab .r { fill: #222a44; }
+.slab.asleep .top { fill: #1a1f33; }
+.slab.asleep .l { fill: #141829; }
+.slab.asleep .r { fill: #10131f; }
 .slab.current .top { fill: #f4c430; }
 .slab.current .l { fill: #c9a024; }
 .slab.current .r { fill: #a8831c; }
+.slab.asleep.current .top { fill: #8a7430; }
+.slab.asleep.current .l { fill: #6b5a1c; }
+.slab.asleep.current .r { fill: #54480f; }
 .slab.alert .top { fill: #ff9a1f; }
 .slab.alert .l { fill: #c97612; }
 .slab.alert .r { fill: #a35f0e; }

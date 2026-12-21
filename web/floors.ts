@@ -5,11 +5,11 @@ export const FLOOR_KEY = 'openspace.floor'
 export const FAIL_ALERT_MS = 10_000 // a failed tool call keeps its slab orange this long
 export const SLIDE_MS = 300
 
-// The page views a floor by its repo (null is the shared floor 0): floor numbers shift when a lower floor dissolves, a repo does not.
+// The page views a floor by its repo (null is the hall, floor 0): floor numbers shift when a lower floor dissolves, a repo does not.
 // The stored value is the JSON of the repo, so a legacy bare number is never taken for one.
 export const viewKey = (repo: string | null): string => JSON.stringify(repo)
 
-// The stored repo when it still has a floor, else the shared floor.
+// The stored repo when it still has a floor, else the hall.
 export function repoChoice(stored: string | null, floors: readonly FloorInfo[]): string | null {
   if (stored === null) return null
   let v: unknown
@@ -23,7 +23,7 @@ export function repoChoice(stored: string | null, floors: readonly FloorInfo[]):
 
 export const repoOfFloor = (n: number, floors: readonly FloorInfo[]): string | null => floors.find((f) => f.n === n)?.repo ?? null
 
-// The viewed repo mapped to its current floor number; a repo with no floor any more is the shared floor (a live fallback: nothing is stored).
+// The viewed repo mapped to its current floor number; a repo with no floor any more is the hall (a live fallback: nothing is stored).
 export function resolveView(repo: string | null, floors: readonly FloorInfo[]): { repo: string | null; n: number } {
   const f = repo === null ? undefined : floors.find((x) => x.repo === repo)
   return f ? { repo, n: f.n } : { repo: null, n: 0 }
@@ -65,16 +65,16 @@ export function stepFloor(cur: number, floors: readonly FloorInfo[], dir: 1 | -1
   return ns[Math.min(ns.length - 1, Math.max(0, i + dir))] as number
 }
 
-export type Slab = { n: number; repo: string | null; count: number; current: boolean; alert: boolean }
+export type Slab = { n: number; repo: string | null; count: number; asleep: boolean; current: boolean; alert: boolean }
 
-// One slab per floor, the top floor first. A slab is in alert while a session of that floor waits on a permission or just had a failed tool call.
+// One slab per floor, the top floor first (the hall is at the bottom). A slab is dark while its floor sleeps, and in alert while a session of that floor waits on a permission or just had a failed tool call.
 export function slabsOf(floors: readonly FloorInfo[], sessions: Iterable<Pick<SessionView, 'floor' | 'status' | 'lastToolFailedAt'>>, current: number, now: number): Slab[] {
   const alert = new Set<number>()
   for (const s of sessions) if (s.status === 'waiting_perm' || (s.lastToolFailedAt !== null && now - s.lastToolFailedAt < FAIL_ALERT_MS)) alert.add(s.floor)
-  return [...floors].sort((a, b) => b.n - a.n).map((f) => ({ n: f.n, repo: f.repo, count: f.count, current: f.n === current, alert: alert.has(f.n) }))
+  return [...floors].sort((a, b) => b.n - a.n).map((f) => ({ n: f.n, repo: f.repo, count: f.count, asleep: f.asleep, current: f.n === current, alert: alert.has(f.n) }))
 }
 
-export const slabTitle = (s: Pick<Slab, 'repo' | 'count'>): string => `${s.repo ?? 'shared floor'} · ${s.count} session${s.count === 1 ? '' : 's'}`
+export const slabTitle = (s: Pick<Slab, 'repo' | 'count' | 'asleep'>): string => `${s.repo ?? 'hall'} · ${s.count} session${s.count === 1 ? '' : 's'}${s.asleep ? ' · asleep' : ''}`
 
 // dir +1 when the viewer goes up (the new floor comes in from below), -1 when it goes down.
 export const slideFrames = (dir: 1 | -1): { transform: string; opacity: number }[] => [
