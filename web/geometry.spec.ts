@@ -257,10 +257,13 @@ describe('lounge and hall furniture', () => {
     expect(islandOnFloor(0, 2)).toBe(false)
     expect(islandOnFloor(1, 2)).toBe(true)
     const r = ISLAND_RECTS[2]!
-    for (const g of [HALL.pingpong, HALL.football]) {
-      // the area of the island, and the row of its stand cells above it (the table football stands there, its players beside it)
-      expect(g.gx >= r.x0 && g.gx + g.w <= r.x1 && g.gy >= r.y0 - 1 && g.gy + g.d <= r.y1).toBe(true)
-    }
+    const g = HALL.football
+    // the area of the island, and the row of its stand cells above it (the table football stands there, its players beside it)
+    expect(g.gx >= r.x0 && g.gx + g.w <= r.x1 && g.gy >= r.y0 - 1 && g.gy + g.d <= r.y1).toBe(true)
+    // the ping-pong table, 3 cells long with a free cell at each end, stands in the aisle between the first two islands
+    const a = HALL.pingpong
+    expect(Math.max(a.w, a.d)).toBe(3)
+    expect(a.gx >= ISLAND_RECTS[0]!.x1 && a.gx + a.w <= ISLAND_RECTS[1]!.x0).toBe(true)
   })
   test('the coffee machine stands on top of the bar, inside its footprint, not cut into it', () => {
     const b = HALL.bar

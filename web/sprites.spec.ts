@@ -309,7 +309,7 @@ describe('light and shadow', () => {
       const i = ((Math.round(y) + 1) * p.w + Math.round(x)) * 4
       return [p.data[i] as number, empty.data[i] as number]
     }
-    const [withActor, without] = at2(8, 4.5)
+    const [withActor, without] = at2(12.5, 6.8)
     expect(withActor).toBeLessThan(without)
     const [elsewhere, elsewhereEmpty] = at2(11.5, 6.5)
     expect(elsewhere).toBeLessThan(elsewhereEmpty)

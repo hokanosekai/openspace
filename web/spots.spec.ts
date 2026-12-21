@@ -176,12 +176,13 @@ describe('places of the idle life', () => {
       const t = HALL.pingpong
       const [a, b] = placeGroups('pingpong', 0)[0] as [number, number]
       const w = SPOTS[a]!, e = SPOTS[b]!
-      // on the line of the table, one cell past each end: the players face each other along its length, never across its width
-      for (const p of [w, e]) expect(Math.floor(p.at.gy)).toBe(t.gy)
-      expect(Math.floor(w.at.gx)).toBe(t.gx - 1)
-      expect(Math.floor(e.at.gx)).toBe(t.gx + t.w)
-      expect([w.flip, w.back]).toEqual([false, false]) // the west player looks down-right, to the viewer
-      expect([e.flip, e.back]).toEqual([true, true]) // the east one looks up-left: its back shows
+      // 3 cells long, along y; one cell past each end: the players face each other along its length, never across its width
+      expect([t.w, t.d]).toEqual([1, 3])
+      for (const p of [w, e]) expect(Math.floor(p.at.gx)).toBe(t.gx)
+      expect(Math.floor(w.at.gy)).toBe(t.gy - 1)
+      expect(Math.floor(e.at.gy)).toBe(t.gy + t.d)
+      expect([w.flip, w.back]).toEqual([true, false]) // the north player looks down-left, to the viewer
+      expect([e.flip, e.back]).toEqual([false, true]) // the south one looks up-right: its back shows
     }
     {
       // table football is played at the handles of its rods, on the two long sides, one player per side, face to face
