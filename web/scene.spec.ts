@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Outcome, Plan, PlanIn } from './idle'
 import { LIFT_POS, seatSpots } from './layout'
-import { BOOK_MS, FLIGHT_MS, route, RUN, Scene, SPEED, type Actor, type Helper, type PlanFn } from './scene'
+import { napOf } from './idle'
+import { BOOK_MS, STARTLE_MS, FLIGHT_MS, route, RUN, Scene, SPEED, type Actor, type Helper, type PlanFn } from './scene'
 import { SPOTS, meetingSpot, placeGroups } from './spots'
 import type { SessionView } from '../shared/wire'
 
@@ -131,13 +132,14 @@ describe('moves by tool', () => {
     run(sc, m, 6000)
     expect([2, 3, 4].map((p) => sc.actors.get(p)!.place)).toEqual(['read', 'read', 'read'])
   })
-  test('a stale session is frozen where it is', () => {
+  test('a stale session leaves the shelf to nap, at its desk or on the sofa', () => {
     const { sc, m } = world(working(1, 0, 'Read'))
     run(sc, m, 3000)
     const a = sc.actors.get(1)!
     m.set(1, sv(1, 0, { status: 'stale' }))
     run(sc, m, 10_000)
-    expect(a.place).toBe('read')
+    expect(['desk', 'sofa']).toContain(a.place)
+    expect(a.nap).not.toBeNull()
   })
   test('a permission wait sends the actor back to its desk at once', () => {
     const { sc, m } = world(working(1, 0, 'Read'))
@@ -578,6 +580,102 @@ describe('the book', () => {
     expect(a.spot).not.toBe(shelves[0]!)
     run(sc, m, 20_000)
     expect(a.spot).toBe(seats[0]!)
+  })
+})
+
+describe('naps', () => {
+  const free = () => true
+  const sofaId = [1, 2, 3, 4, 5, 6, 7, 8].find((i) => napOf(i, 0, free) !== null)!
+  const deskId = [1, 2, 3, 4, 5, 6, 7, 8].find((i) => napOf(i, 0, free) === null)!
+  const stale = (id: number, seat = 0): SessionView => sv(id, seat, { status: 'stale' })
+  test('both kinds of nap exist among the first ids (the seed decides)', () => {
+    expect(sofaId).toBeDefined()
+    expect(deskId).toBeDefined()
+  })
+  test('a stale session whose seed says desk naps at its desk', () => {
+    const { sc, m } = world(stale(deskId))
+    run(sc, m, 5_000)
+    const a = sc.actors.get(deskId)!
+    expect(a.nap).toBe('desk')
+    expect(a.place).toBe('desk')
+  })
+  test('a stale session whose seed says sofa lies down on two seats side by side and holds both', () => {
+    const { sc, m } = world(stale(sofaId))
+    run(sc, m, 30_000)
+    const a = sc.actors.get(sofaId)!
+    expect(a.nap).toBe('sofa')
+    expect(a.napSpots.length).toBe(2)
+    expect(a.spot).toBe(a.napSpots[0]!)
+    expect(a.path.length).toBe(0)
+    const taken = (sc as unknown as { taken: Map<string, Actor> }).taken
+    for (const sp of a.napSpots) expect(taken.get(`0:${sp}`)).toBe(a)
+  })
+  test('the nap choice holds for the whole period', () => {
+    const { sc, m } = world(stale(sofaId))
+    run(sc, m, 30_000)
+    const a = sc.actors.get(sofaId)!
+    const spots = [...a.napSpots]
+    run(sc, m, 200_000)
+    expect(a.nap).toBe('sofa')
+    expect(a.napSpots).toEqual(spots)
+  })
+  test('a sofa that is full at that moment means the desk', () => {
+    const seats = placeGroups('sofa', 0).map((g) => g[0]!)
+    const hold = seats.map((spot, i): [number, Outcome] => [100 + i, { act: 'sofa', floor: 0, spot, variant: 'phone' }])
+    const { sc, m } = worldWith({ plan: planOf(Object.fromEntries(hold)) }, ...hold.map(([id], i) => sv(id, 1 + i)), stale(sofaId))
+    run(sc, m, 30_000)
+    expect(sc.actors.get(sofaId)!.nap).toBe('desk')
+  })
+  test('a session that goes stale while away walks home first, then naps', () => {
+    const w = worldWith({ plan: planOf({ [deskId]: { act: 'sofa', floor: 0, spot: placeGroups('sofa', 0)[0]![0]!, variant: 'phone' } }) }, sv(deskId, 0))
+    run(w.sc, w.m, 30_000)
+    const a = w.sc.actors.get(deskId)!
+    expect(a.place).toBe('sofa')
+    w.m.set(deskId, stale(deskId))
+    run(w.sc, w.m, 100)
+    expect(a.run).toBe(false)
+    expect(a.nap).toBeNull() // still walking home: the nap is decided at the desk
+    run(w.sc, w.m, 30_000)
+    expect(a.nap).toBe('desk')
+    expect(a.place).toBe('desk')
+    expect(a.pos).toEqual(seatSpots(0).stand)
+  })
+  test('it wakes with a start, holds still, then goes back to its desk', () => {
+    const { sc, m } = world(stale(sofaId))
+    run(sc, m, 30_000)
+    const a = sc.actors.get(sofaId)!
+    m.set(sofaId, sv(sofaId, 0))
+    run(sc, m, 100)
+    expect(a.nap).toBeNull()
+    expect(a.startle).toBeGreaterThan(0)
+    const at = { ...a.pos }
+    run(sc, m, STARTLE_MS - 300)
+    expect(a.pos).toEqual(at)
+    run(sc, m, 30_000)
+    expect(a.pos).toEqual(seatSpots(0).stand)
+    expect(a.place).toBe('desk')
+  })
+  test('woken by work, it runs back after the start', () => {
+    const { sc, m } = world(stale(sofaId))
+    run(sc, m, 30_000)
+    const a = sc.actors.get(sofaId)!
+    m.set(sofaId, working(sofaId, 0, 'Bash'))
+    run(sc, m, 100)
+    expect(a.nap).toBeNull()
+    run(sc, m, STARTLE_MS + 300)
+    expect(a.run).toBe(true)
+    until(sc, m, () => !a.run)
+    expect(a.pos).toEqual(seatSpots(0).stand)
+  })
+  test('the seats of a nap are free again once it wakes', () => {
+    const { sc, m } = world(stale(sofaId))
+    run(sc, m, 30_000)
+    const a = sc.actors.get(sofaId)!
+    const spots = [...a.napSpots]
+    m.set(sofaId, sv(sofaId, 0))
+    run(sc, m, 100)
+    const taken = (sc as unknown as { taken: Map<string, Actor> }).taken
+    for (const sp of spots) expect(taken.get(`0:${sp}`)).not.toBe(a)
   })
 })
 
@@ -1258,7 +1356,7 @@ describe('meetings, lifecycle', () => {
     m.set(2, mk(2, 4, { arrivedAt: 2 }))
     sc.sync(m.values(), true)
     run(sc, m, 20_000, 100)
-    expect(sc.actors.get(1)!.place).toBe('desk')
+    expect(['desk', 'sofa']).toContain(sc.actors.get(1)!.place)
     expect(sc.actors.get(2)!.spot).toBe(meetingSpot(0, 0))
   })
   test('on a repo floor the next meeting takes the first room once a stale avatar freed it', () => {
@@ -1546,7 +1644,7 @@ describe('meetings, renumbers, stale sessions and ordering', () => {
     expect([...sc.roomsInUse(0)]).toEqual([])
     expect((sc as unknown as { meets: Map<number, unknown> }).meets.has(3)).toBe(false)
   })
-  test('a stale session leaves its meeting room at once and goes back to its desk', () => {
+  test('a stale session leaves its meeting room at once and naps', () => {
     const sc = new Scene()
     const m = new Map([[1, mk(1, 0, { floor: 0, arrivedAt: 1 })]])
     sc.sync(m.values(), true)
@@ -1554,7 +1652,7 @@ describe('meetings, renumbers, stale sessions and ordering', () => {
     expect(sc.actors.get(1)!.spot).toBe(meetingSpot(0, 0))
     m.set(1, mk(1, 0, { floor: 0, arrivedAt: 1, status: 'stale' }))
     run(sc, m, 10_000, 100)
-    expect(sc.actors.get(1)!.place).toBe('desk')
+    expect(['desk', 'sofa']).toContain(sc.actors.get(1)!.place)
     expect(sc.helpers.get('1:a0')!.place).toBe('desk')
     expect([...sc.roomsInUse(0)]).toEqual([])
     m.set(2, mk(2, 4, { floor: 0, arrivedAt: 2 }))

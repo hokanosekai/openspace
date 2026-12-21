@@ -5,7 +5,7 @@ import { asking } from './anim'
 import { LIFT_POS, seatSpots, walkable, type GridPt } from './layout'
 import { lookKey, modelFamily, type Family } from './look'
 import { assignRooms, destOf, inMeeting, roomKey, type Slot } from './meeting'
-import { DEFAULTS, freeze, Planner, slotOf, type Config, type Held, type Outcome, type Plan, type PlanIn } from './idle'
+import { DEFAULTS, freeze, napOf, Planner, slotOf, type Config, type Held, type Outcome, type Plan, type PlanIn } from './idle'
 import { Hysteresis } from './moves'
 import { bfs } from './path'
 import { SPOTS, type Place, type Spot } from './spots'
@@ -13,6 +13,7 @@ import { SPOTS, type Place, type Spot } from './spots'
 export const SPEED = 2.5 // cells per second
 export const FLIGHT_MS = 1500
 export const RUN = 2 // the walk back to the desk of a session that works again goes this much faster
+export const STARTLE_MS = 700 // a sleeper that wakes sits up and holds still this long before it moves
 export const BOOK_MS = 1500 // taking a book from the shelf, or putting it back, takes this long
 export const MEETING_GRACE_MS = 2000 // a meeting ends once its condition has been false this long (a parallel tool call must not break it)
 
@@ -135,7 +136,7 @@ export class Scene {
         a.book = false
         a.run = false
         a.idleAway = false
-        a.nap = null
+        this.unnap(a)
         a.target = LIFT_POS
         a.path = route(a.pos, LIFT_POS)
       }
@@ -148,13 +149,18 @@ export class Scene {
     this.syncHelpers(sessions.values())
     this.syncMeetings(sessions, mono)
     this.syncPlan(sessions, wall)
-    this.settleActs(sessions)
+    this.settleActs(sessions, mono)
     this.reconcileFloors(sessions)
     for (const a of this.actors.values()) {
       const s = sessions.get(a.id)
       if (a.leaving || a.riding !== null || !s) continue
       if (s.status === 'stale') {
-        if (a.place === 'meeting') this.go(a, 'desk') // a stale session never meets: it frees its seat and goes back to its desk
+        this.sleep(a, s) // a stale session never meets: it frees its seat and naps
+        continue
+      }
+      if (a.startle > mono) continue // it sits up and holds still
+      if (a.nap !== null) {
+        this.wake(a, mono)
         continue
       }
       const slot = this.meets.get(a.id)
@@ -481,15 +487,63 @@ export class Scene {
 
   // An act holds while its session is idle and not in a meeting: anything else ends it (a meeting frees the place at once).
   // A session that works, waits on a permission or asks the user while its avatar is away from its desk calls it back: it runs.
-  private settleActs(sessions: ReadonlyMap<number, SessionView>): void {
+  private settleActs(sessions: ReadonlyMap<number, SessionView>, mono: number): void {
     for (const a of this.actors.values()) {
       const s = sessions.get(a.id)
       if (a.act && (!s || a.leaving || s.status !== 'idle' || this.meets.has(a.id) || inMeeting(s))) {
         a.act = null
         a.actRepo = null
       }
-      if (s && !a.leaving && a.idleAway && !a.run && (s.status === 'working' || s.status === 'waiting_perm') && !this.meets.has(a.id)) this.hurry(a)
+      if (s && !a.leaving && a.idleAway && !a.run && a.startle <= mono && (s.status === 'working' || s.status === 'waiting_perm') && !this.meets.has(a.id)) this.hurry(a)
     }
+  }
+
+  // A stale session naps. Where is decided once it is on its own floor (a session that went stale while away first walks back), from its seed: at its desk, or lying on the sofa, which takes two seats side by side.
+  // The sofa full at that moment means the desk, for the whole period. The seats are held for as long as the session is stale.
+  private sleep(a: Actor, s: SessionView): void {
+    a.run = false
+    a.book = false
+    a.dwell = 0
+    a.startle = 0
+    a.idleAway = false
+    if (a.floor !== s.floor || a.riding !== null) return // reconcileFloors rides it home first
+    if (a.nap === null && !this.seated(a, s)) {
+      this.go(a, 'desk') // away from its desk (the shelf, a place of the idle life): home first, the nap is decided there
+      return
+    }
+    if (a.nap === null) {
+      const spots = napOf(a.id, a.floor, (sp) => this.napFree(a, sp))
+      a.nap = spots === null ? 'desk' : 'sofa'
+      a.napSpots = spots ?? []
+    }
+    if (a.nap === 'desk') {
+      this.go(a, 'desk')
+      return
+    }
+    this.goSpot(a, a.napSpots[0] as number)
+    for (const sp of a.napSpots.slice(1)) this.taken.set(spotKey(a.floor, sp), a)
+  }
+
+  // A sofa seat is free for a nap when nobody holds it and the plan of the slot has not given it to somebody.
+  private napFree(a: Actor, spot: number): boolean {
+    const h = this.taken.get(spotKey(a.floor, spot))
+    if (h !== undefined && h !== a) return false
+    for (const o of this.actors.values()) if (o !== a && o.act !== null && o.act.floor === a.floor && o.act.spot === spot) return false
+    return true
+  }
+
+  private unnap(a: Actor): void {
+    for (const sp of a.napSpots.slice(1)) if (this.taken.get(spotKey(a.floor, sp)) === a) this.taken.delete(spotKey(a.floor, sp))
+    a.napSpots = []
+    a.nap = null
+  }
+
+  // The session is not stale any more: the avatar sits up with a small start, and then goes about its day (running, if its session works: it left its desk).
+  private wake(a: Actor, mono: number): void {
+    a.idleAway = a.nap === 'sofa'
+    if (a.nap === 'sofa') this.release(a)
+    this.unnap(a)
+    a.startle = mono + STARTLE_MS
   }
 
   // Back to the desk, running: whatever it held, a book or a place, is let go at once. From another floor the lift ride is the floor reconciliation's.
