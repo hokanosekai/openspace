@@ -146,7 +146,7 @@ Repo and cwd name:
 | `PostModelRequest`, `status == "failed"` | `turn` end (`reason: 'failed'`) |
 | `Stop` | `turn` end |
 | `PreToolUse` | `tool` start (`id = tool_use_id`, `tool = tool_name`, `agentId = agent_id` when set) |
-| `PostToolUse` | `perm settled` (`id = turn_id + ':' + tool_name`, `denied: false`), then `tool` end |
+| `PostToolUse` | `perm settled` (`id = turn_id + ':' + tool_name`, `denied: false`, main thread only: not when `agent_id` is set), then `tool` end |
 | `PermissionRequest` | `perm` ask (`id = turn_id + ':' + tool_name`, `tool = tool_name`) |
 | `SubagentStart` / `SubagentStop` | `agent` start / end (`agentId = agent_id`, `type = agent_type`, `desc: ''`) |
 | `SessionEnd` | `bye` (`reason: 'end'`) |

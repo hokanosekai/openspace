@@ -1657,6 +1657,11 @@ describe('mapCodex, one test per row', () => {
       { kind: 'tool', phase: 'end', id: r.payload.tool_use_id, tool: r.payload.tool_name, ...stamped(sidOf(r)) },
     ])
   })
+  test('PostToolUse of a subagent ends its tool and settles nothing: the ask is the main thread\'s', () => {
+    const out = mapCodex('PostToolUse', { session_id: 's', cwd: '/w/app', turn_id: 't1', tool_name: 'Bash', tool_use_id: 'u1', agent_id: 'a1' }, PPID, repoOf)
+    expect(out.map((e) => e.kind)).toEqual(['session', 'tool'])
+    expect(out[1]).toMatchObject({ kind: 'tool', phase: 'end', id: 'u1', agentId: 'a1' })
+  })
   test('PermissionRequest asks with the turn id and the tool name', () => {
     const r = find(recs, 'PermissionRequest')
     expect(run(r)).toEqual([{ ...SESSION, ...stamped(sidOf(r)) }, { kind: 'perm', phase: 'ask', id: `${r.payload.turn_id}:${r.payload.tool_name}`, tool: r.payload.tool_name, ...stamped(sidOf(r)) }])
@@ -1803,10 +1808,12 @@ function bodiesOf(event: string, p: Record<string, unknown>): Body[] | null {
       return [{ kind: 'turn', phase: 'end' }]
     case 'PreToolUse':
       return tool && toolId ? [{ kind: 'tool', phase: 'start', id: toolId, tool: redact(tool, 60), ...(agentId ? { agentId } : {}) }] : []
-    case 'PostToolUse':
-      return tool && toolId
-        ? [{ kind: 'perm', phase: 'settled', id: permId, denied: false }, { kind: 'tool', phase: 'end', id: toolId, tool: redact(tool, 60), ...(agentId ? { agentId } : {}) }]
-        : []
+    case 'PostToolUse': {
+      if (!tool || !toolId) return []
+      const end: Body = { kind: 'tool', phase: 'end', id: toolId, tool: redact(tool, 60), ...(agentId ? { agentId } : {}) }
+      // the ask belongs to the main thread: a subagent's tool end, same turn and same tool name, must not clear it
+      return agentId ? [end] : [{ kind: 'perm', phase: 'settled', id: permId, denied: false }, end]
+    }
     case 'PermissionRequest':
       return tool ? [{ kind: 'perm', phase: 'ask', id: permId, tool: redact(tool, 60) }] : []
     case 'SubagentStart':

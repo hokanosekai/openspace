@@ -28,10 +28,12 @@ function bodiesOf(event: string, p: Record<string, unknown>): Body[] | null {
       return [{ kind: 'turn', phase: 'end' }]
     case 'PreToolUse':
       return tool && toolId ? [{ kind: 'tool', phase: 'start', id: toolId, tool: redact(tool, 60), ...(agentId ? { agentId } : {}) }] : []
-    case 'PostToolUse':
-      return tool && toolId
-        ? [{ kind: 'perm', phase: 'settled', id: permId, denied: false }, { kind: 'tool', phase: 'end', id: toolId, tool: redact(tool, 60), ...(agentId ? { agentId } : {}) }]
-        : []
+    case 'PostToolUse': {
+      if (!tool || !toolId) return []
+      const end: Body = { kind: 'tool', phase: 'end', id: toolId, tool: redact(tool, 60), ...(agentId ? { agentId } : {}) }
+      // the ask belongs to the main thread: a subagent's tool end, same turn and same tool name, must not clear it
+      return agentId ? [end] : [{ kind: 'perm', phase: 'settled', id: permId, denied: false }, end]
+    }
     case 'PermissionRequest':
       return tool ? [{ kind: 'perm', phase: 'ask', id: permId, tool: redact(tool, 60) }] : []
     case 'SubagentStart':
