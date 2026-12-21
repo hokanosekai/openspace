@@ -2461,8 +2461,8 @@ describe('Codex plugin', () => {
     expect(m.name).toBe('openspace')
     expect(m.plugins.length).toBe(1)
     expect(m.plugins[0].name).toBe('openspace')
-    expect(m.plugins[0].source).toEqual({ source: 'local', path: './plugins/openspace' })
-    expect(existsSync(join(root, 'agents/codex', m.plugins[0].source.path, '.codex-plugin/plugin.json'))).toBe(true)
+    expect(m.plugins[0].source).toBe('./plugins/openspace')
+    expect(existsSync(join(root, 'agents/codex', m.plugins[0].source, '.codex-plugin/plugin.json'))).toBe(true)
   })
   test('the manifest names the plugin', () => {
     const p = json('agents/codex/plugins/openspace/.codex-plugin/plugin.json')
@@ -2473,7 +2473,11 @@ describe('Codex plugin', () => {
   test('one synchronous command per event, timeout 2, exactly the ten events', () => {
     const h = json('agents/codex/plugins/openspace/hooks/hooks.json').hooks
     expect(Object.keys(h).sort()).toEqual([...CODEX_EVENTS].sort())
-    for (const e of CODEX_EVENTS) expect(h[e]).toEqual([{ hooks: [{ type: 'command', command: `openspace-hook codex ${e}`, timeout: 2 }] }])
+    const TOOL = ['PreToolUse', 'PostToolUse', 'PermissionRequest']
+    for (const e of CODEX_EVENTS) {
+      const group = { hooks: [{ type: 'command', command: `openspace-hook codex ${e}`, timeout: 2 }] }
+      expect(h[e]).toEqual([TOOL.includes(e) ? { matcher: '.*', ...group } : group])
+    }
   })
   test('the root Claude Code plugin is not inside the Codex marketplace', () => {
     expect(existsSync(join(root, 'agents/codex/.claude-plugin'))).toBe(false)
@@ -2523,21 +2527,15 @@ Expected: FAIL, the JSON files do not exist (`ENOENT`).
 ```json
 {
   "name": "openspace",
-  "interface": {
-    "displayName": "openspace"
+  "owner": {
+    "name": "openspace"
   },
   "plugins": [
     {
       "name": "openspace",
-      "source": {
-        "source": "local",
-        "path": "./plugins/openspace"
-      },
-      "policy": {
-        "installation": "AVAILABLE",
-        "authentication": "ON_USE"
-      },
-      "category": "Developer Tools"
+      "source": "./plugins/openspace",
+      "description": "Shows Codex sessions in the openspace office",
+      "category": "development"
     }
   ]
 }
@@ -2569,9 +2567,9 @@ Expected: FAIL, the JSON files do not exist (`ENOENT`).
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "openspace-hook codex UserPromptSubmit", "timeout": 2 }] }],
     "PostModelRequest": [{ "hooks": [{ "type": "command", "command": "openspace-hook codex PostModelRequest", "timeout": 2 }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "openspace-hook codex Stop", "timeout": 2 }] }],
-    "PreToolUse": [{ "hooks": [{ "type": "command", "command": "openspace-hook codex PreToolUse", "timeout": 2 }] }],
-    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "openspace-hook codex PostToolUse", "timeout": 2 }] }],
-    "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "openspace-hook codex PermissionRequest", "timeout": 2 }] }],
+    "PreToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": "openspace-hook codex PreToolUse", "timeout": 2 }] }],
+    "PostToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": "openspace-hook codex PostToolUse", "timeout": 2 }] }],
+    "PermissionRequest": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": "openspace-hook codex PermissionRequest", "timeout": 2 }] }],
     "SubagentStart": [{ "hooks": [{ "type": "command", "command": "openspace-hook codex SubagentStart", "timeout": 2 }] }],
     "SubagentStop": [{ "hooks": [{ "type": "command", "command": "openspace-hook codex SubagentStop", "timeout": 2 }] }],
     "SessionEnd": [{ "hooks": [{ "type": "command", "command": "openspace-hook codex SessionEnd", "timeout": 2 }] }]
@@ -2606,7 +2604,7 @@ Expected: FAIL, the JSON files do not exist (`ENOENT`).
 }
 ```
 
-The handler shape (flat for plain events, `matcher` plus `hooks` for tool events, top-level key = plugin name, `plugin.json` at the plugin root) follows the Antigravity plugin already installed on the machine that ran the spike; the spike itself does not document it. Task 18 checks that both tool events fire.
+The handler shape (flat for plain events, `matcher` plus `hooks` for tool events, top-level key = plugin name, `plugin.json` at the plugin root) is the one the spike plugin used, and every registered event fired with it, tool events included. The Codex files above copy the spike plugin too: marketplace `source` as a plain relative path, `matcher: ".*"` on the tool and permission events, manifest in `.codex-plugin/plugin.json`. Task 18 still checks both tools by hand.
 
 - [ ] **Step 5: Run to see it pass**
 
