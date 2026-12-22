@@ -47,6 +47,10 @@ function bodiesOf(event: string, p: Record<string, unknown>): Body[] | null {
   }
 }
 
+// The events whose cwd is the session's. A tool event carries the folder its command runs in (a worktree, another repo) and a subagent may work elsewhere: neither moves the session to another floor.
+const TOOL_EVENTS = new Set(['PreToolUse', 'PostToolUse', 'PermissionRequest'])
+const placesSession = (event: string, p: Record<string, unknown>): boolean => event !== 'SessionEnd' && !TOOL_EVENTS.has(event) && !str(p.agent_id)
+
 export function mapCodex(event: string, payload: unknown, ppid: number, repoOf: RepoOf = repoFromDir): WireEvent[] {
   const p = rec(payload)
   const sid = p ? str(p.session_id) : undefined
@@ -54,6 +58,6 @@ export function mapCodex(event: string, payload: unknown, ppid: number, repoOf: 
   const bodies = bodiesOf(event, p)
   if (bodies === null) return []
   // A bye must not carry a session body: for a session the daemon never saw, it would create it just to remove it.
-  const all = [...(event === 'SessionEnd' ? [] : sessionBody(p, repoOf)), ...bodies]
+  const all = [...(placesSession(event, p) ? sessionBody(p, repoOf) : []), ...bodies]
   return all.length === 0 ? [] : stamp('codex', sid, ppid, all)
 }

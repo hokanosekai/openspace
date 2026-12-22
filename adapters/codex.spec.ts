@@ -30,7 +30,7 @@ describe('mapCodex, one test per row', () => {
   })
   test('a failed PostModelRequest of a subagent does not end the main turn', () => {
     const r = find(recs, 'PostModelRequest', withAgent)
-    expect(run(r, { status: 'failed' })).toEqual([{ ...SESSION, ...stamped(sidOf(r)) }])
+    expect(run(r, { status: 'failed' })).toEqual([])
   })
   test('a completed PostModelRequest only refreshes the session', () => {
     const r = find(recs, 'PostModelRequest', (p) => p.status === 'completed' && noAgent(p))
@@ -42,34 +42,33 @@ describe('mapCodex, one test per row', () => {
   })
   test('PreToolUse of the main thread gives a tool start without agentId', () => {
     const r = find(recs, 'PreToolUse', noAgent)
-    expect(run(r)).toEqual([{ ...SESSION, ...stamped(sidOf(r)) }, { kind: 'tool', phase: 'start', id: r.payload.tool_use_id, tool: r.payload.tool_name, ...stamped(sidOf(r)) }])
+    expect(run(r)).toEqual([{ kind: 'tool', phase: 'start', id: r.payload.tool_use_id, tool: r.payload.tool_name, ...stamped(sidOf(r)) }])
   })
   test('PreToolUse of a subagent carries its agentId', () => {
     const r = find(recs, 'PreToolUse', withAgent)
-    expect(run(r)).toEqual([{ ...SESSION, ...stamped(sidOf(r)) }, { kind: 'tool', phase: 'start', id: r.payload.tool_use_id, tool: r.payload.tool_name, agentId: r.payload.agent_id, ...stamped(sidOf(r)) }])
+    expect(run(r)).toEqual([{ kind: 'tool', phase: 'start', id: r.payload.tool_use_id, tool: r.payload.tool_name, agentId: r.payload.agent_id, ...stamped(sidOf(r)) }])
   })
   test('PostToolUse settles the permission of the turn and the tool, then ends the tool', () => {
     const r = find(recs, 'PostToolUse', noAgent)
     expect(run(r)).toEqual([
-      { ...SESSION, ...stamped(sidOf(r)) },
       { kind: 'perm', phase: 'settled', id: `${r.payload.turn_id}:${r.payload.tool_name}`, denied: false, ...stamped(sidOf(r)) },
       { kind: 'tool', phase: 'end', id: r.payload.tool_use_id, tool: r.payload.tool_name, ...stamped(sidOf(r)) },
     ])
   })
   test('PostToolUse of a subagent ends its tool and settles nothing: the ask is the main thread\'s', () => {
     const out = mapCodex('PostToolUse', { session_id: 's', cwd: '/w/app', turn_id: 't1', tool_name: 'Bash', tool_use_id: 'u1', agent_id: 'a1' }, PPID, repoOf)
-    expect(out.map((e) => e.kind)).toEqual(['session', 'tool'])
-    expect(out[1]).toMatchObject({ kind: 'tool', phase: 'end', id: 'u1', agentId: 'a1' })
+    expect(out.map((e) => e.kind)).toEqual(['tool'])
+    expect(out[0]).toMatchObject({ kind: 'tool', phase: 'end', id: 'u1', agentId: 'a1' })
   })
   test('PermissionRequest asks with the turn id and the tool name', () => {
     const r = find(recs, 'PermissionRequest')
-    expect(run(r)).toEqual([{ ...SESSION, ...stamped(sidOf(r)) }, { kind: 'perm', phase: 'ask', id: `${r.payload.turn_id}:${r.payload.tool_name}`, tool: r.payload.tool_name, ...stamped(sidOf(r)) }])
+    expect(run(r)).toEqual([{ kind: 'perm', phase: 'ask', id: `${r.payload.turn_id}:${r.payload.tool_name}`, tool: r.payload.tool_name, ...stamped(sidOf(r)) }])
   })
   test('SubagentStart and SubagentStop give agent start and end', () => {
     const a = find(recs, 'SubagentStart')
-    expect(run(a)).toEqual([{ ...SESSION, ...stamped(sidOf(a)) }, { kind: 'agent', phase: 'start', agentId: a.payload.agent_id, type: a.payload.agent_type, desc: '', ...stamped(sidOf(a)) }])
+    expect(run(a)).toEqual([{ kind: 'agent', phase: 'start', agentId: a.payload.agent_id, type: a.payload.agent_type, desc: '', ...stamped(sidOf(a)) }])
     const b = find(recs, 'SubagentStop')
-    expect(run(b)).toEqual([{ ...SESSION, ...stamped(sidOf(b)) }, { kind: 'agent', phase: 'end', agentId: b.payload.agent_id, ...stamped(sidOf(b)) }])
+    expect(run(b)).toEqual([{ kind: 'agent', phase: 'end', agentId: b.payload.agent_id, ...stamped(sidOf(b)) }])
   })
   test('SessionEnd gives a bye and no session body (an unknown key must not be created by it)', () => {
     const r = find(recs, 'SessionEnd')
@@ -85,8 +84,8 @@ describe('mapCodex, edges', () => {
   test('malformed payloads give nothing and never throw', () => {
     for (const p of [null, undefined, 'x', 7, [], {}, { session_id: 7 }, { session_id: '' }, { cwd: '/w/app' }]) expect(mapCodex('Stop', p, PPID, repoOf)).toEqual([])
   })
-  test('a tool event without a tool name or id gives only the session body', () => {
-    expect(mapCodex('PreToolUse', { session_id: 's', cwd: '/w/app' }, PPID, repoOf)).toEqual([{ kind: 'session', cwdName: 'app', repo: 'app', ...stamped('s') }])
+  test('a tool event without a tool name or id gives nothing', () => {
+    expect(mapCodex('PreToolUse', { session_id: 's', cwd: '/w/app' }, PPID, repoOf)).toEqual([])
   })
   test('a call without cwd sends no session body', () => {
     expect(mapCodex('Stop', { session_id: 's' }, PPID, repoOf)).toEqual([{ kind: 'turn', phase: 'end', ...stamped('s') }])
@@ -114,6 +113,17 @@ describe('mapCodex into the daemon', () => {
   const mine = (sid: string) => recs.filter((r) => r.payload.session_id === sid)
   const sessionOf = (st: State) => [...st.sessions.values()][0]!
 
+  test('a tool or a subagent that works in another folder does not move the session', () => {
+    const st = emptyState()
+    const at = (event: string, cwd: string, more: object = {}): void => {
+      for (const e of mapCodex(event, { session_id: 's', cwd, turn_id: 't', ...more }, PPID, repoOf)) reduce(st, parseEvent(e) as WireEvent, 1000)
+      expect([sessionOf(st).repo, sessionOf(st).floor]).toEqual(['bot', 1])
+    }
+    at('SessionStart', '/w/bot')
+    const tool = { tool_name: 'Bash', tool_use_id: 'u1' }
+    for (const event of ['PreToolUse', 'PermissionRequest', 'PostToolUse']) at(event, '/w/bot/.claude/worktrees/v3', tool)
+    for (const event of ['SubagentStart', 'PostModelRequest', 'SubagentStop']) at(event, '/w/other', { agent_id: 'a1' })
+  })
   test('a permission ask is cleared by the next PostToolUse, and the turn ends idle', () => {
     const sid = sidOf(find(recs, 'PermissionRequest'))
     const rs = mine(sid)

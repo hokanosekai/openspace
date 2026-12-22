@@ -47,8 +47,9 @@ describe('Codex plugin', () => {
     expect(existsSync(join(root, 'agents/codex/.claude-plugin'))).toBe(false)
   })
   test('the mapper knows every registered event', () => {
-    const payload = { session_id: 's', turn_id: 't', tool_name: 'Bash', tool_use_id: 'u', agent_id: 'a', agent_type: 'default', status: 'failed', cwd: '/w/app', model: 'm' }
-    for (const e of CODEX_EVENTS) expect(mapCodex(e, payload, 1).length).toBeGreaterThan(0)
+    const payload = { session_id: 's', turn_id: 't', tool_name: 'Bash', tool_use_id: 'u', status: 'failed', cwd: '/w/app', model: 'm' }
+    // only the subagent events carry an agent id: a subagent's other events may say nothing
+    for (const e of CODEX_EVENTS) expect(mapCodex(e, e.startsWith('Subagent') ? { ...payload, agent_id: 'a', agent_type: 'default' } : payload, 1).length).toBeGreaterThan(0)
   })
 })
 
@@ -76,8 +77,8 @@ describe('Antigravity plugin', () => {
 })
 
 describe('versions', () => {
-  test('the Claude Code plugin and both agent plugins share one version, 0.9.1', () => {
+  test('the Claude Code plugin and both agent plugins share one version, 0.9.2', () => {
     const v = [json('.claude-plugin/plugin.json'), json('agents/codex/plugins/openspace/.codex-plugin/plugin.json'), json('agents/antigravity/plugin.json')].map((p) => p.version)
-    expect(v).toEqual(['0.9.1', '0.9.1', '0.9.1'])
+    expect(v).toEqual(['0.9.2', '0.9.2', '0.9.2'])
   })
 })
