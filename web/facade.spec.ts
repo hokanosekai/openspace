@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { HALL_SEATS, SEATS, type FloorInfo } from '../shared/wire'
 import { lightAt } from './daycycle'
-import { bandTop, drawFacade, facadeFloors, facadeKey, FLOOR_H, repoLabel, SIGN, SLAB, windowCount, windowSlot, windowStates, type FacadeIn } from './facade'
+import { bandTop, drawFacade, facadeFloors, facadeKey, FLOOR_H, mulHex, repoLabel, SIGN, SLAB, windowCount, windowSlot, windowStates, type FacadeIn } from './facade'
 import { sv } from './fixtures'
 import { CANVAS_H, CANVAS_W, RD, RW, WALL, WALL_T } from './layout'
 import { at } from './proj'
@@ -239,3 +239,21 @@ describe('facadeKey', () => {
     expect(facadeKey(3, floorsOf(4, [0]), [], 2)).toBe(facadeKey(3, fl, [], 2))
   })
   })
+
+test('the figure of a lit window stands on the sloped sill: no glass shows under it, on both faces, by day and by night', () => {
+  const WIN_FRAME = '#6f6a62', WALL_L = '#b9b3a8', WALL_R = '#9c968c'
+  for (const light of [DAY, NIGHT]) {
+    const { p } = layer({ shown: 1, light, sessions: Array.from({ length: HALL_SEATS }, (_, seat) => ({ floor: 0, seat, status: 'working' as const })) })
+    const q = (x: number, y: number): string => [0, 1, 2].map((k) => (p.data[(y * p.w + x) * 4 + k] as number).toString(16).padStart(2, '0')).join('')
+    const feet: number[] = []
+    for (let x = 0; x < p.w; x++) {
+      let foot = -1
+      for (let y = 0; y < p.h; y++) if (q(x, y) === '3a2612') foot = y
+      if (foot < 0) continue
+      feet.push(foot)
+      // under it: the frame, or the wall where the frame leaves a step
+      expect([WIN_FRAME, WALL_L, WALL_R].map((c) => mulHex(c, light.mul).slice(1))).toContain(q(x, foot + 1))
+    }
+    expect(feet.length).toBe(HALL_SEATS * 8)
+  }
+})

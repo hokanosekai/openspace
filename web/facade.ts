@@ -81,8 +81,17 @@ export function drawFacade(p: Painter, o: FacadeIn): number {
   p.ox = o.ox
   const P = (face: Face, u: number, z: number): [number, number] => (face === 'left' ? at(u, RD, z) : at(RW, RD - u, z))
   const quad = (face: Face, u0: number, u1: number, z0: number, z1: number, c: string): void => p.fillPoly([P(face, u0, z0), P(face, u1, z0), P(face, u1, z1), P(face, u0, z1)], c)
-  const bits = (rows: readonly string[], x: number, y: number, c: string): void => {
-    rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') p.px(x + i, y + j, c) })
+  // The shadow of a figure behind a window: upright, but its body goes down to the sill, which slopes, so nothing floats. Drawn after the frame: each column stops where the glass does.
+  const figure = (face: Face, u: number, z: number, glass: string): void => {
+    const [x, y] = P(face, u, z)
+    const left = Math.round(x) - 4, top = Math.round(y) - FIG.length
+    const isGlass = (px: number, py: number): boolean => {
+      const i = (py * p.w + px + p.ox) * 4
+      return ARR.every((k) => p.data[i + k] === hv(glass, k))
+    }
+    for (let i = 0; i < 8; i++) {
+      for (let j = 0; j < FIG.length + 4 && isGlass(left + i, top + j); j++) if ((FIG[Math.min(j, FIG.length - 1)] as string)[i] === '#') p.px(left + i, top + j, LIT.figure)
+    }
   }
   // The entrance of the hall, on the left face: a glass door and the sign of the building over it.
   const door = (zf: number, m: readonly [number, number, number], night: number): void => {
@@ -116,13 +125,11 @@ export function drawFacade(p: Painter, o: FacadeIn): number {
         const u0 = c - wide / 2, u1 = c + wide / 2
         const z0 = zf + 34, z1 = zf + 12
         const night = o.light.night
-        quad(face, u0, u1, z0, z1, state === 'lit' ? mixHex(LIT.day, LIT.night, night) : state === 'blue' ? mixHex(BLUE.day, BLUE.night, night) : mulHex(WIN.dark, m))
+        const glass = state === 'lit' ? mixHex(LIT.day, LIT.night, night) : state === 'blue' ? mixHex(BLUE.day, BLUE.night, night) : mulHex(WIN.dark, m)
+        quad(face, u0, u1, z0, z1, glass)
         if (state === 'dark') p.line(...P(face, u0 + 0.2, z0 - 3), ...P(face, u0 + 0.7, z0 - 9), mulHex(WIN.glint, m))
-        if (state === 'lit') {
-          const [x, y] = P(face, c, z1 + 1)
-          bits(FIG, Math.round(x) - 4, Math.round(y) - FIG.length, LIT.figure) // upright: a figure does not slope with the wall
-        }
         p.strokePoly([P(face, u0, z0), P(face, u1, z0), P(face, u1, z1), P(face, u0, z1)], mulHex(WIN.frame, m))
+        if (state === 'lit') figure(face, c, z1, glass)
       })
       if (n === 0 && face === 'left') door(zf, m, o.light.night)
       if (n !== 0 && info?.repo) {
