@@ -996,7 +996,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   let sipper = false
   for (const a of scene.actors.values()) {
     const s = sessions.get(a.id)
-    if (!s || s.seat === null || a.path.length > 0 || a.leaving || a.floor !== floor) continue
+    if (!s || s.seat === null || a.path.length > 0 || a.leaving || a.floor !== floor || scene.held(a.id)) continue
     if (a.place === 'coffee') sipper = true
     if (a.place === 'desk' && poseOf(poseIn(scene, a, s.status, s.tool, false)) === 'type') typists.set(s.seat, a)
   }
@@ -1039,7 +1039,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     }
   })
   for (const a of scene.actors.values()) {
-    if (a.floor !== floor) continue
+    if (a.floor !== floor || scene.held(a.id)) continue
     const s = sessions.get(a.id)
     const look = lookOf(a.key, a.family)
     const status: Status = s?.status ?? 'idle'
@@ -1109,7 +1109,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     overlays.push(() => { p.px(bx, by, '#ffffff'); p.px(bx + 1, by, '#ffffff'); p.px(bx, by + 1, '#c9d6e8'); p.px(bx + 1, by + 1, '#c9d6e8') })
   }
   for (const h of scene.helpers.values()) {
-    if (h.floor !== floor) continue
+    if (h.floor !== floor || scene.held(h.id)) continue
     const s = sessions.get(h.id)
     const ag: AgentView | undefined = s?.agents.find((x) => x.id === h.agentId) ?? (h.leaving ? { id: h.agentId, type: h.type, desc: '', startedAt: 0 } : undefined)
     if (!ag || (!s && !h.leaving)) continue

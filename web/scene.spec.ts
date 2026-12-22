@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Outcome, Plan, PlanIn } from './idle'
 import { LIFT_POS, seatSpots } from './layout'
 import { napOf } from './idle'
-import { BOOK_MS, STARTLE_MS, FLIGHT_MS, route, RUN, Scene, SPEED, type Actor, type Helper, type PlanFn } from './scene'
+import { BOOK_MS, HOLD_CAP_MS, STARTLE_MS, FLIGHT_MS, route, RUN, Scene, SPEED, type Actor, type Helper, type PlanFn } from './scene'
 import { SPOTS, meetingSpot, placeGroups } from './spots'
 import type { SessionView } from '../shared/wire'
 
@@ -1963,5 +1963,49 @@ describe('nap seats follow the avatar, and sitters hold their seat', () => {
     m.set(sofaId, sv(sofaId, 0, { agents: [{ id: 'g', type: 'Explore', desc: 'd', startedAt: 0 }] }))
     run(sc, m, 300)
     expect(a.place).toBe('meeting')
+  })
+})
+
+describe('holds', () => {
+  test('a held avatar stays in the lift: not walking, not planned, until the hold is over, then it walks out to its desk', () => {
+    const { sc, m } = liveWith({}, sv(1, 0), sv(2, 1))
+    sc.hold([1], now + 3000, now)
+    const a = sc.actors.get(1)!
+    const b = sc.actors.get(2)!
+    const before = { ...a.pos }
+    run(sc, m, 2000)
+    expect(sc.held(1)).toBe(true)
+    expect(a.pos).toEqual(before)
+    expect(b.path.length === 0 || b.pos.gx !== LIFT_POS.gx || b.pos.gy !== LIFT_POS.gy).toBe(true)
+    run(sc, m, 1200)
+    expect(sc.held(1)).toBe(false)
+    expect(Math.abs(a.pos.gx - LIFT_POS.gx) + Math.abs(a.pos.gy - LIFT_POS.gy)).toBeLessThan(1) // it has just come out of the lift
+    until(sc, m, () => a.path.length === 0 && a.pos.gx === a.home.gx && a.pos.gy === a.home.gy)
+    expect(a.place).toBe('desk')
+  })
+  test('a hold never outlasts its cap', () => {
+    const { sc, m } = liveWith({}, sv(1, 0))
+    sc.hold([1], now + 1_000_000, now)
+    run(sc, m, HOLD_CAP_MS - 100)
+    expect(sc.held(1)).toBe(true)
+    run(sc, m, 300)
+    expect(sc.held(1)).toBe(false)
+  })
+  test('showing another floor ends every hold: the avatar is out of the lift and on its way to its desk', () => {
+    const { sc } = liveWith({}, sv(1, 0))
+    sc.hold([1], now + 4000, now)
+    sc.setView(1)
+    const a = sc.actors.get(1)!
+    expect(sc.held(1)).toBe(false)
+    expect(a.pos).toEqual(LIFT_POS)
+    expect(a.path.length).toBeGreaterThan(0)
+  })
+  test('a held session is not planned: its tool sends nobody anywhere until the hold is over', () => {
+    const { sc, m } = world(working(1, 0, 'Read'))
+    sc.hold([1], now + 3000, now)
+    const a = sc.actors.get(1)!
+    run(sc, m, 2500)
+    expect(a.place).toBe('desk')
+    expect(a.path).toEqual([])
   })
 })

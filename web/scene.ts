@@ -15,6 +15,7 @@ export const FLIGHT_MS = 1500
 export const RUN = 2 // the walk back to the desk of a session that works again goes this much faster
 export const STARTLE_MS = 700 // a sleeper that wakes sits up and holds still this long before it moves
 export const BOOK_MS = 1500 // taking a book from the shelf, or putting it back, takes this long
+export const HOLD_CAP_MS = 5000 // no hold lasts longer than this, whatever asked for it
 export const MEETING_GRACE_MS = 2000 // a meeting ends once its condition has been false this long (a parallel tool call must not break it)
 
 export type Walker = { pos: GridPt; path: GridPt[]; target: GridPt; home: GridPt; place: Place; spot: number | null; hyst: Hysteresis; floor: number; riding: number | null; repo: string }
@@ -65,6 +66,7 @@ export class Scene {
   private meets = new Map<number, Slot>() // id -> the room its meeting holds
   private metOff = new Map<number, number>() // id -> since when its meeting condition is false
   private metRepo = new Map<number, string>() // id -> the repo of the session when its meeting got a room: a floor change within it is a renumber
+  private holds = new Map<number, number>() // id -> the clock time (mono) until which its avatar is not on the floor (it waits in the lift while the floor is built)
   private snap = false // an instant sync is pending its first tick: the meetings and the idle places it finds are joined directly, with no walk and no ride
   private cfg: Config
   private planner = new Planner()
@@ -148,6 +150,7 @@ export class Scene {
 
   // Called once per frame with the epoch clock: each walker's tool feeds its hysteresis and may change where it goes.
   tick(sessions: ReadonlyMap<number, SessionView>, wall: number, mono: number = wall): void {
+    this.releaseHolds(mono)
     this.syncHelpers(sessions.values())
     this.syncMeetings(sessions, mono)
     this.syncPlan(sessions, wall)
@@ -155,7 +158,7 @@ export class Scene {
     this.reconcileFloors(sessions)
     for (const a of this.actors.values()) {
       const s = sessions.get(a.id)
-      if (a.leaving || a.riding !== null || !s) continue
+      if (a.leaving || a.riding !== null || !s || this.holds.has(a.id)) continue
       if (s.status === 'stale') {
         this.sleep(a, s) // a stale session never meets: it frees its seat and naps
         continue
@@ -197,7 +200,7 @@ export class Scene {
     for (const h of this.helpers.values()) {
       const s = sessions.get(h.id)
       const ag = s?.agents.find((x) => x.id === h.agentId)
-      if (h.leaving || h.riding !== null || !s || !ag) continue
+      if (h.leaving || h.riding !== null || !s || !ag || this.holds.has(h.id)) continue
       if (s.status === 'stale') {
         if (h.place === 'meeting') this.go(h, 'desk')
         continue
@@ -224,15 +227,45 @@ export class Scene {
   step(dtMs: number): void {
     const d = (SPEED * dtMs) / 1000
     for (const a of [...this.actors.values()]) {
+      if (this.holds.has(a.id)) continue
       this.advance(a, a.run ? d * RUN : d)
       if (a.riding !== null && a.path.length === 0) this.arrive(a, a.riding)
       if (a.leaving && a.path.length === 0) this.actors.delete(a.id)
     }
     for (const [key, h] of [...this.helpers]) {
+      if (this.holds.has(h.id)) continue
       this.advance(h, d)
       if (h.riding !== null && h.path.length === 0) this.arrive(h, h.riding)
       if (h.leaving && h.path.length === 0) this.helpers.delete(key)
     }
+  }
+
+  // The avatars of these sessions are kept off the floor until `until` (the clock of the ticks): they are in the lift, not drawn, not planned, not walking.
+  // The guard is a cap on the wait: a hold never outlasts `cap` ms, whatever asked for it.
+  hold(ids: Iterable<number>, until: number, mono: number, cap = HOLD_CAP_MS): void {
+    const end = Math.min(until, mono + cap)
+    for (const id of ids) this.holds.set(id, end)
+  }
+
+  held(id: number): boolean {
+    return this.holds.has(id)
+  }
+
+  // A hold that is over: the avatar comes out of the lift and walks to its place, like one that has just arrived.
+  private releaseHolds(mono: number): void {
+    for (const [id, until] of [...this.holds]) {
+      if (until > mono) continue
+      this.endHold(id)
+    }
+  }
+
+  private endHold(id: number): void {
+    this.holds.delete(id)
+    const a = this.actors.get(id)
+    if (!a || a.leaving) return
+    a.pos = { ...LIFT_POS }
+    a.path = route(LIFT_POS, a.home, a.floor)
+    a.target = a.home
   }
 
   addFlight(from: GridPt, to: GridPt, now: number, fromFloor = 0, toFloor = fromFloor): void {
@@ -264,6 +297,7 @@ export class Scene {
   // The page shows another floor: its walkers stop where they were going, so nothing is caught mid-way between two furniture.
   // settle false: the floor on screen was only renumbered (a lower floor dissolved), nothing moves.
   setView(floor: number, settle = true): void {
+    for (const id of [...this.holds.keys()]) this.endHold(id) // another floor on screen: the builders are done, everybody is where they belong
     this.view = floor
     if (settle) this.settle(floor)
   }
