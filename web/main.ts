@@ -25,7 +25,7 @@ import { placeBubbles, type Rect } from './place'
 import { at, drawFrame, drawRoom, Painter, type Hit } from './sprites'
 import { drawSky } from './sky'
 import { clip } from './text'
-import { chipOf, drawRain, Lightning, usageParam, weatherOf, type WeatherKind } from './weather'
+import { drawRain, Lightning, usageParam, weatherOf, type WeatherKind } from './weather'
 import { FloorWheel } from './wheel'
 
 const sessions = new Map<number, SessionView>()
@@ -87,8 +87,6 @@ let facadePainter = new Painter(1, 1)
 let facadeLast = ''
 const rainCanvas = $<HTMLCanvasElement>('rain')
 const rainCtx = rainCanvas.getContext('2d')!
-const chipEl = $<HTMLElement>('c-weather')
-const chipText = $<HTMLElement>('weather-text')
 const lightning = new Lightning()
 // ?usage=<0..100> forces the percentage of the five hour window (page only, like ?time=): the daemon never sees it.
 const forcedUsage = usageParam(location.search)
@@ -287,14 +285,13 @@ function select(id: number | null): void {
   if (same) panel.scrollTop = top
 }
 
-// The panel is a window: it opens top left under the brand and the weather chip, is moved by its title bar, and remembers where it was.
+// The panel is a window: it opens top left under the brand, is moved by its title bar, and remembers where it was.
 const brandEl = document.querySelector('.brand') as HTMLElement
 const panelSize = () => ({ w: panel.offsetWidth, head: (panel.querySelector('.panel-head') as HTMLElement | null)?.offsetHeight ?? 44 })
 const panelView = () => ({ w: innerWidth, h: innerHeight })
 function defaultPanelPos(): Pos {
   const b = brandEl.getBoundingClientRect()
-  const c = chipEl.hidden ? b : chipEl.getBoundingClientRect()
-  return { x: 16, y: Math.round(Math.max(b.bottom, c.bottom) + 8) }
+  return { x: 16, y: Math.round(b.bottom + 8) }
 }
 function movePanel(p: Pos): void {
   panel.style.left = `${p.x}px`
@@ -570,20 +567,13 @@ function tickPhase(): void {
   phaseChip.hidden = false
 }
 
-// The sky follows the weather kind (redrawn when it changes), the chip shows the deciding window, the rain and the lightning run every frame.
+// The sky follows the weather kind (redrawn when it changes), the rain and the lightning run every frame.
 function tickWeather(now: number): void {
   const k = kindNow()
   if (k !== skyKind) {
     skyKind = k
     paintSky()
     paintCity()
-  }
-  const w = currentWeather()
-  chipEl.hidden = w === null
-  if (w) {
-    const c = chipOf(w, Date.now())
-    if (chipText.textContent !== c.text) chipText.textContent = c.text
-    chipEl.className = `chip weather${c.tone === 'grey' ? '' : ` ${c.tone}`}`
   }
   const flash = lightning.tick(now, k === 'storm', reduced)
   if (k === 'rain' || k === 'storm' || rainOn) {

@@ -1,36 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { FLASH_MS, LIGHTNING_MIN, LIGHTNING_SPAN, Lightning, chipOf, dropAt, dropCount, untilText, usageParam, weatherOf } from './weather'
+import { FLASH_MS, LIGHTNING_MIN, LIGHTNING_SPAN, Lightning, dropAt, dropCount, usageParam, weatherOf } from './weather'
 
 describe('weatherOf', () => {
   test('clear under 50, cloudy to 75, rain to 90, storm from 90', () => {
     expect([0, 49.9, 50, 74.9, 75, 89.9, 90, 100].map(weatherOf)).toEqual(['clear', 'clear', 'cloudy', 'cloudy', 'rain', 'rain', 'storm', 'storm'])
-  })
-})
-
-describe('chipOf', () => {
-  const now = 1_000_000_000_000
-  test('icon, window, percent and time to reset', () => {
-    expect(chipOf({ kind: 'five_hour', pct: 23, resetsAt: now + (3 * 60 + 40) * 60_000 }, now).text).toBe('☀ 5h 23 % · ↻ 3h40')
-    expect(chipOf({ kind: 'seven_day', pct: 61.4 }, now).text).toBe('☁ 7j 61 %')
-  })
-  test('grey up to cloudy, orange for rain, red for storm', () => {
-    expect(chipOf({ kind: 'five_hour', pct: 10 }, now).tone).toBe('grey')
-    expect(chipOf({ kind: 'five_hour', pct: 60 }, now).tone).toBe('grey')
-    expect(chipOf({ kind: 'five_hour', pct: 80 }, now).tone).toBe('orange')
-    expect(chipOf({ kind: 'five_hour', pct: 95 }, now).tone).toBe('red')
-  })
-  test('a reset time already past shows no countdown', () => {
-    expect(chipOf({ kind: 'five_hour', pct: 5, resetsAt: now - 1 }, now).text).toBe('☀ 5h 5 %')
-  })
-})
-
-describe('untilText', () => {
-  test('minutes under an hour, hours and minutes under a day, days and hours beyond', () => {
-    expect(untilText(40 * 60_000)).toBe('40m')
-    expect(untilText((3 * 60 + 40) * 60_000)).toBe('3h40')
-    expect(untilText((2 * 24 + 3) * 3_600_000)).toBe('2j03')
-    expect(untilText(0)).toBe('0m')
   })
 })
 

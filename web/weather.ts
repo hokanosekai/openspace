@@ -1,31 +1,9 @@
-// The weather of the page, from the quota: thresholds, the chip text, the rain and the lightning. Pure except drawRain.
+// The weather of the page, from the quota: thresholds, the rain and the lightning. Pure except drawRain.
 import { fnv1a } from '../shared/hash'
-import type { Weather } from '../shared/wire'
 
 export type WeatherKind = 'clear' | 'cloudy' | 'rain' | 'storm'
 
 export const weatherOf = (pct: number): WeatherKind => (pct >= 90 ? 'storm' : pct >= 75 ? 'rain' : pct >= 50 ? 'cloudy' : 'clear')
-
-// sun, cloud, umbrella, bolt (BMP symbols, not emoji)
-const ICON: Record<WeatherKind, string> = { clear: '☀', cloudy: '☁', rain: '☂', storm: '⚡' }
-
-// 40m, 3h40, 2j03
-export function untilText(ms: number): string {
-  const min = Math.max(0, Math.ceil(ms / 60_000))
-  if (min < 60) return `${min}m`
-  const h = Math.floor(min / 60)
-  if (h < 24) return `${h}h${String(min % 60).padStart(2, '0')}`
-  return `${Math.floor(h / 24)}j${String(h % 24).padStart(2, '0')}`
-}
-
-export type Chip = { text: string; tone: 'grey' | 'orange' | 'red' }
-
-// "sun 5h 23 % · reset 3h40": icon by weather, the deciding window, the percentage, the time to reset (left out when unknown or past).
-export function chipOf(w: Weather, now: number): Chip {
-  const kind = weatherOf(w.pct)
-  const reset = w.resetsAt !== undefined && w.resetsAt > now ? ` · ↻ ${untilText(w.resetsAt - now)}` : ''
-  return { text: `${ICON[kind]} ${w.kind === 'five_hour' ? '5h' : '7j'} ${Math.round(w.pct)} %${reset}`, tone: kind === 'storm' ? 'red' : kind === 'rain' ? 'orange' : 'grey' }
-}
 
 // ?usage=<0..100> forces the percentage (page only, like ?time=); null when absent or not a number.
 export function usageParam(search: string): number | null {
