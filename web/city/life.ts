@@ -5,7 +5,11 @@ import type { WeatherKind } from '../weather'
 import { Brush, hazeAt, INK, type Look } from './brush'
 import { CITY_END } from './ground'
 import type { Area } from './layers'
-import { car, CAR_LEN, CAR_WID } from './props'
+import { car, CAR_LEN, CAR_WID, signalPost } from './props'
+import { CYCLE, JUNCTIONS, signalAt } from './signals'
+import { carAt, carStops, LANE_END, lanes, position, waiting, walkStops, type Stop } from './traffic'
+
+export { LANE_END }
 
 export const PEOPLE_SLOT_MS = 3000 // a passer-by may start every slot, on each street
 export const CAR_SLOT_MS = 6000
@@ -18,7 +22,6 @@ export const STREETS: readonly Street[] = [
   { axis: 'x', at: -5.175, walk: [-8.6, -7.7] }, // behind us: the far pavement, ours is hidden by the building
   { axis: 'y', at: -5.175, walk: [-8.6, -7.7] },
 ]
-export const LANE_END = 90 // a lane goes from -LANE_END to LANE_END cells: longer than the largest page, and into the haze at the far end
 export const LANE_OFF = 0.9 // a car drives this far from the middle of the road
 
 // The share of slots that start somebody, by the hour: a passer-by every few seconds by day, almost nobody in the middle of the night. Linear between the hours.
@@ -41,43 +44,58 @@ const CARS = ['#e64c3c', '#3d7be0', '#f4c430', '#3cb371', '#eeeeee', '#2c3a5a', 
 
 // On street `street`, `gx` and `gy` on the grid, going towards the growing (1) or falling (-1) end of its axis.
 export type Mover = { id: string; street: number; gx: number; gy: number; dir: 1 | -1 }
-export type Person = Mover & { skin: string; hair: string; shirt: string; pants: string; umbrella: string | null; stride: number }
+export type Person = Mover & { skin: string; hair: string; shirt: string; pants: string; umbrella: string | null; stride: number; waiting: boolean }
 export type Car = Mover & { color: string }
 export type StreetState = { people: Person[]; cars: Car[] }
 
 const unit = (h: number): number => (h % 10_000) / 10_000
 const pick = <T>(list: readonly T[], h: number): T => list[h % list.length] as T
 
-// The slots before now that can still hold somebody: the slowest one takes this many to go the whole lane.
-export const reachSlots = (slowest: number, slotMs: number): number => Math.ceil((2 * LANE_END) / slowest / (slotMs / 1000)) + 1
+// The slots before now that can still hold somebody: the slowest one takes this many to go the whole lane, with a wait at both lights.
+export const reachSlots = (slowest: number, slotMs: number): number => Math.ceil(((2 * LANE_END) / slowest + 2 * CYCLE) / (slotMs / 1000)) + 1
 const WALK_SLOW = 0.8
-const CAR_SLOW = 3
+const CAR_SLOW = 3.4 // a lane has one speed, so no car catches up with another but at a light
+const carSpeed = (street: number, dir: 1 | -1): number => CAR_SLOW + 0.2 * ((street * 2 + (dir === 1 ? 0 : 3)) % 6)
+// Cars are followed from this many slots before those that can still be there: the one they start from has no car ahead, and a few lights later that changes nothing any more.
+const WARM = 30
+// Waiting walkers each have their own spot behind the kerb.
+const SPOTS = 8
 
-// Somebody born in a slot is there while their way lasts: they are at their end of the lane plus their speed times their age.
-// The hour of the start is the hour of the page minus the age, so the rate somebody was born under never changes while they are there.
-function along(t: number, minutes: number, slotMs: number, slowest: number, fast: number, rate: (m: number) => number, salt: string, each: (m: { id: string; dir: 1 | -1; s: number; h: (n: string) => number }) => void): void {
-  const last = Math.floor(t / slotMs), reach = reachSlots(slowest, slotMs)
-  for (let k = last; k > last - reach; k--) {
+type Born = { id: string; dir: 1 | -1; born: number; h: (n: string) => number }
+// Who started in the last `back` slots. The hour of the start is the minute of the page less the whole minutes since, so it is the same at every look.
+function births(t: number, minutes: number, slotMs: number, back: number, rate: (m: number) => number, salt: string, each: (b: Born) => void): void {
+  const last = Math.floor(t / slotMs), minute = Math.floor(t / 60_000)
+  for (let k = last - back + 1; k <= last; k++) {
     const h = (n: string): number => fnv1a(`street:${salt}:${k}:${n}`)
     const born = k * slotMs
-    if (unit(h('on')) >= rate(minutes - (t - born) / 60_000)) continue
-    const dir: 1 | -1 = h('dir') % 2 === 0 ? 1 : -1
-    const gone = ((slowest + unit(h('v')) * fast) * (t - born)) / 1000
-    if (gone > 2 * LANE_END) continue
-    each({ id: `${salt}:${k}`, dir, s: dir * (gone - LANE_END), h })
+    if (unit(h('on')) >= rate(minutes - (minute - Math.floor(born / 60_000)))) continue
+    each({ id: `${salt}:${k}`, dir: h('dir') % 2 === 0 ? 1 : -1, born: born / 1000, h })
   }
 }
 
-export function streetAt(t: number, minutes: number, rainy: boolean): StreetState {
+export function streetAt(t: number, minutes: number, rainy: boolean, warm = WARM): StreetState {
   const people: Person[] = [], cars: Car[] = []
+  const now = t / 1000
   STREETS.forEach((st, n) => {
     const place = (s: number, across: number): { gx: number; gy: number } => (st.axis === 'x' ? { gx: s, gy: across } : { gx: across, gy: s })
-    along(t, minutes, PEOPLE_SLOT_MS, WALK_SLOW, 0.7, peopleRate, `p${n}`, ({ id, dir, s, h }) => {
-      people.push({ id, street: n, dir, ...place(s, st.walk[dir === 1 ? 0 : 1]), skin: pick(SKIN, h('skin')), hair: pick(HAIR, h('hair')), shirt: pick(SHIRT, h('shirt')), pants: pick(PANTS, h('pants')), umbrella: rainy ? pick(UMBRELLA, h('umb')) : null, stride: Math.floor((s * dir * 2 + (h('phase') % 4) + 400) % 2) })
+    const crossed = { 1: lanes(st.axis, st.at, 1), [-1]: lanes(st.axis, st.at, -1) }
+    births(t, minutes, PEOPLE_SLOT_MS, reachSlots(WALK_SLOW, PEOPLE_SLOT_MS), peopleRate, `p${n}`, ({ id, dir, born, h }) => {
+      const v = WALK_SLOW + unit(h('v')) * 0.7
+      if (v * (now - born) - LANE_END > LANE_END + 2 * CYCLE * v) return
+      const stops = walkStops(born, v, st.axis, crossed[dir], ((Number(id.slice(id.indexOf(':') + 1)) * 3) % SPOTS) * 0.22)
+      const s = position(born, v, stops, now)
+      if (s > LANE_END) return
+      const still = waiting(born, v, stops, now)
+      people.push({ id, street: n, dir, ...place(dir * s, st.walk[dir === 1 ? 0 : 1]), skin: pick(SKIN, h('skin')), hair: pick(HAIR, h('hair')), shirt: pick(SHIRT, h('shirt')), pants: pick(PANTS, h('pants')), umbrella: rainy ? pick(UMBRELLA, h('umb')) : null, waiting: still, stride: still ? 1 : Math.floor((s * 2 + (h('phase') % 4) + 400) % 2) })
     })
-    along(t, minutes, CAR_SLOT_MS, CAR_SLOW, 1.5, carRate, `c${n}`, ({ id, dir, s, h }) => {
+    const ahead: Record<number, Stop[]> = { 1: [], [-1]: [] }
+    births(t, minutes, CAR_SLOT_MS, reachSlots(CAR_SLOW, CAR_SLOT_MS) + warm, carRate, `c${n}`, ({ id, dir, born, h }) => {
+      const v = carSpeed(n, dir)
+      const stops = carStops(born, v, st.axis, crossed[dir], ahead[dir] as Stop[])
+      ahead[dir] = stops
+      const s = carAt(born, v, stops, now)
       // each way keeps its side of the road
-      cars.push({ id, street: n, dir, ...place(s, st.at + (st.axis === 'x' ? dir : -dir) * LANE_OFF), color: pick(CARS, h('color')) })
+      if (s <= LANE_END && s >= -LANE_END) cars.push({ id, street: n, dir, ...place(dir * s, st.at + (st.axis === 'x' ? dir : -dir) * LANE_OFF), color: pick(CARS, h('color')) })
     })
   })
   return { people, cars }
@@ -125,9 +143,14 @@ export function drawLife(o: LifeIn): { buf: Uint8ClampedArray; count: number } {
     const k = cover[cy * c.w + cx] as number
     return k > 0 && (corners[k * 2] as number) > gx && (corners[k * 2 + 1] as number) > gy
   }
+  const posts = JUNCTIONS.map(({ post }, j) => {
+    const m = { gx: post[0], gy: post[1] }
+    return { m, paint: () => signalPost(b, m.gx, m.gy, signalAt(j, 'x', o.t), signalAt(j, 'y', o.t)) }
+  })
   const items = [
-    ...st.people.map((w) => ({ m: w as Mover, paint: () => walker(b, w) })),
-    ...st.cars.map((w) => ({ m: w as Mover, paint: () => driven(b, w, (STREETS[w.street] as Street).axis) })),
+    ...posts,
+    ...st.people.map((w) => ({ m: w as { gx: number; gy: number }, paint: () => walker(b, w) })),
+    ...st.cars.map((w) => ({ m: w as { gx: number; gy: number }, paint: () => driven(b, w, (STREETS[w.street] as Street).axis) })),
   ].filter(({ m }) => {
     const x = b.X(m.gx, m.gy), y = b.Y(m.gx, m.gy, -6)
     return m.gx + m.gy > CITY_END && x > -40 && x < b.w + 40 && y > -10 && y < b.h + 40

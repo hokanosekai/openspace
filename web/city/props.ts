@@ -33,6 +33,34 @@ export function lamp(b: Brush, gx: number, gy: number): void {
   for (const [dx, dy] of [[-2, -25], [2, -25], [0, -24], [-1, -24], [1, -24], [0, -27]] as const) b.halo(X + dx, Y + dy, '#d9a352')
 }
 
+// The post of the lights: a head with two faces, each looking down one street. The right face is the way of the x street, the left one that of the y street.
+const LAMP_Y = { red: 1, amber: 5, green: 9 } as const
+const LIT: Record<keyof typeof LAMP_Y, Paint> = { red: { day: '#ff2d20', lit: '#ff4a3c' }, amber: { day: '#ffb300', lit: '#ffc21f' }, green: { day: '#19e56b', lit: '#3dff8a' } }
+const DARK = { red: '#5a3136', amber: '#5a4a2e', green: '#2c4a3a' } as const
+export function signalPost(b: Brush, gx: number, gy: number, x: keyof typeof LAMP_Y, y: keyof typeof LAMP_Y): void {
+  const X = b.X(gx, gy), Y = b.Y(gx, gy, GZ)
+  for (let v = 0; v < 9; v++) {
+    b.put(X - 1, Y - v, INK)
+    b.put(X, Y - v, '#4a4a5c')
+  }
+  b.put(X - 2, Y, INK)
+  b.put(X + 1, Y, INK)
+  // the head: 13 rows on each face, sheared like the walls
+  for (const [lit, x0, right] of [[y, X - 6, false], [x, X, true]] as const) {
+    for (let u = 0; u < 6; u++) {
+      const top = Y - 23 + (right ? 2 - (u >> 1) : u >> 1)
+      const inner = u >= 1 && u <= 4
+      for (let v = -1; v <= 13; v++) {
+        let c: Paint = v === -1 || v === 13 || u === (right ? 5 : 0) ? INK : '#34323f'
+        for (const name of ['red', 'amber', 'green'] as const) if (inner && v >= LAMP_Y[name] && v < LAMP_Y[name] + 3) c = name === lit ? LIT[name] : DARK[name]
+        b.put(x0 + u, top + v, c)
+      }
+    }
+    const cx = x0 + (right ? 2 : 3), cy = Y - 21 + LAMP_Y[lit]
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -5; dx <= 5; dx++) if ((dx / 5.5) ** 2 + (dy / 4.5) ** 2 <= 1) b.halo(cx + dx, cy + dy, (LIT[lit] as { lit: string }).lit, 0.28)
+  }
+}
+
 export function bench(b: Brush, gx: number, gy: number): void {
   b.box(gx, gx + 1.6, gy, gy + 0.5, GZ + 3, GZ + 5, '#a56a44')
 }

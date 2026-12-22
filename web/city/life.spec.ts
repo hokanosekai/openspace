@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { lightAt } from '../daycycle'
 import { drawCity, type Area } from './layers'
 import { CAR_SLOT_MS, carRate, drawLife, LANE_END, LANE_OFF, PEOPLE_SLOT_MS, peopleRate, reachSlots, streetActive, streetAt, STREETS, StreetTick, type Cover } from './life'
+import { JUNCTIONS } from './signals'
 import { lookOf } from './view'
 
 const T0 = 1_700_000_000_000
@@ -50,19 +51,24 @@ describe('street life', () => {
   })
   test('people walk at about a cell a second, cars are faster, each along its street', () => {
     const a = streetAt(T0, DAY, false), b = streetAt(T0 + 1000, DAY, false)
-    for (const [before, after, slow, fast] of [[a.people, b.people, 0.75, 1.6], [a.cars, b.cars, 2.9, 4.6]] as const) {
+    for (const [before, after, slow, fast] of [[a.people, b.people, 0.75, 1.6], [a.cars, b.cars, 3.3, 4.6]] as const) {
       let checked = 0
       for (const x of before) {
         const y = after.find((z) => z.id === x.id)
         if (!y) continue
         const axis = STREETS[x.street]!.axis
         const moved = (axis === 'x' ? y.gx - x.gx : y.gy - x.gy) * x.dir
-        expect(moved).toBeGreaterThan(slow)
+        expect(moved).toBeGreaterThanOrEqual(0)
         expect(moved).toBeLessThan(fast)
-        checked++
+        if (moved > slow) checked++ // the others wait at a light, or are stopping
       }
       expect(checked).toBeGreaterThan(3)
     }
+  })
+  test('a walker who waits stands still', () => {
+    let seen = 0
+    for (let i = 0; i < 60; i++) for (const w of streetAt(T0 + i * 1_000, DAY, false).people) if (w.waiting) { seen++; expect(w.stride).toBe(1) }
+    expect(seen).toBeGreaterThan(0)
   })
   test('there are more people by day than at night, and cars are rarer than people', () => {
     const day = crowd(DAY), night = crowd(NIGHT)
@@ -116,11 +122,13 @@ describe('street life', () => {
     expect(opaque(life(T0, { area: CITY, cover, corners: Float32Array.of(0, 0, -999, -999) }).buf)).toBe(all)
   })
   test('the headlights light the road once it is dark: at dusk a faint pool would read as a stain', () => {
+    // the lights have their own halos
+    const atPost = (i: number): boolean => JUNCTIONS.some(({ post: [x, y] }) => Math.abs((i % PAGE.w) - PAGE.ox - (x - y) * 12) <= 14 && Math.abs(Math.floor(i / PAGE.w) - PAGE.oy - (x + y) * 6 + 14) <= 20)
     const glowing = (m: number): number => {
       let n = 0
       for (let i = 0; i < 120; i++) {
         const { buf } = life(T0 + i * 4_000, none(), { minutes: m })
-        for (let k = 3; k < buf.length; k += 4) if ((buf[k] as number) > 0 && (buf[k] as number) < 255) n++
+        for (let k = 3; k < buf.length; k += 4) if ((buf[k] as number) > 0 && (buf[k] as number) < 255 && !atPost(k >> 2)) n++
       }
       return n
     }
@@ -128,6 +136,17 @@ describe('street life', () => {
     expect(look(19 * 60 + 30).glow).toBeLessThan(0.75)
     expect(glowing(19 * 60 + 30)).toBe(0)
     expect(glowing(23 * 60)).toBeGreaterThan(100)
+  })
+  test('the lights are on the street at any hour, with a halo at night, and change in the life layer', () => {
+    const greens = (m: number, t: number): number => {
+      const { buf } = life(t, none(), { minutes: m, area: { w: 800, h: 500, ox: 400, oy: 120 } })
+      let n = 0
+      for (let i = 0; i < buf.length; i += 4) if (buf[i]! < 120 && buf[i + 1]! > 220 && buf[i + 2]! < 180 && buf[i + 3] === 255) n++
+      return n
+    }
+    const seen = new Set(Array.from({ length: 30 }, (_, i) => greens(NIGHT, T0 + i * 1000)))
+    expect(Math.max(...seen)).toBeGreaterThanOrEqual(9)
+    expect(seen.size).toBeGreaterThan(1)
   })
   test('in the city a neighbour hides part of what passes behind it', () => {
     const city = real()

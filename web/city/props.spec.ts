@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { Brush, type Look } from './brush'
-import { bench, car, CAR_LEN, CAR_WID, lamp, person, tree } from './props'
+import { bench, car, CAR_LEN, CAR_WID, lamp, person, signalPost, tree } from './props'
 
 const DAY: Look = { mul: [1, 1, 1], glow: 0, haze: [176, 222, 246], share: 0, shutters: false }
 const NIGHT: Look = { ...DAY, mul: [0.56, 0.62, 0.86], glow: 1 }
@@ -50,6 +50,15 @@ describe('props', () => {
       expect(count(going, '#ff6a50')).toBeGreaterThan(0)
       expect(count(going, '#ffd9a0')).toBe(0)
     }
+  })
+  test('a traffic light is a post of some 25 px with a face for each way, each with its lamp lit', () => {
+    const b = on(DAY, (x) => signalPost(x, 0, 0, 'green', 'red'))
+    expect(box(b).h).toBeGreaterThanOrEqual(22)
+    expect(box(b).h).toBeLessThanOrEqual(27)
+    expect(count(b, '#19e56b')).toBe(12) // a lamp of 4 by 3
+    expect(count(b, '#ff2d20')).toBe(12)
+    expect(count(b, '#ffb300')).toBe(0)
+    expect(box(on(NIGHT, (x) => signalPost(x, 0, 0, 'green', 'red'))).n).toBeGreaterThan(box(b).n) // the halo
   })
   test('a person and a bench stand on the street', () => {
     expect(box(on(DAY, (b) => person(b, 0, 0, '#c8452f', '#2fb8a8')))).toEqual({ n: expect.any(Number), w: 6, h: 13 })
