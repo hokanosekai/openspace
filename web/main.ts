@@ -8,6 +8,7 @@ import { minutesOf, parseTimeParam } from './clock'
 import { lightAt, lightKey, phaseNow, type Phase } from './daycycle'
 import { Effects } from './effects'
 import { Fades } from './fade'
+import { drawFacade, drawStreet, facadeKey, SLIDE_PAD } from './facade'
 import { drawIcon, iconFor } from './icons'
 import { labelVisible, pickHit } from './labels'
 import { fitScale } from './iso'
@@ -69,6 +70,11 @@ const skyCtx = skyCanvas.getContext('2d')!
 let skyPainter = new Painter(1, 1)
 const city = new CityDrop() // how far the city of the sky sits below its place on the hall: it follows the shown floor
 let skyRun = false
+// The facade and the street are drawn in the room's own pixels into a layer under the room, as wide as the page and as tall as its bottom: `ox` is where the room starts in it.
+const facadeCanvas = $<HTMLCanvasElement>('facade')
+const facadeCtx = facadeCanvas.getContext('2d')!
+let facadePainter = new Painter(1, 1)
+let facadeLast = ''
 const rainCanvas = $<HTMLCanvasElement>('rain')
 const rainCtx = rainCanvas.getContext('2d')!
 const chipEl = $<HTMLElement>('c-weather')
@@ -109,13 +115,40 @@ function paintSky(): void {
   drawSky(skyPainter, light, skyKind, city.at(performance.now()))
   skyCtx.putImageData(new ImageData(skyPainter.data, w, h), 0, 0)
 }
+// Redrawn when the shown floor, the light, the page or a window of a floor under the shown one changes: never per frame, and nothing is done when the picture would be the same.
+function paintFacade(force = false): void {
+  const sw = stage.clientWidth, sh = stage.clientHeight
+  const left = (sw - CANVAS_W * scale) / 2, top = (sh - CANVAS_H * scale) / 2
+  const ox = Math.max(0, Math.ceil(left / scale)) + 1
+  const w = ox + CANVAS_W + Math.max(0, Math.ceil((sw - left - CANVAS_W * scale) / scale)) + 1
+  const bottom = Math.floor((sh - top) / scale)
+  const h = Math.max(CANVAS_H, bottom) + SLIDE_PAD
+  const key = `${w}|${h}|${ox}|${bottom}|${lightK}|${facadeKey(viewFloor, floors, sessions.values())}`
+  if (!force && key === facadeLast) return
+  facadeLast = key
+  if (facadePainter.w !== w || facadePainter.h !== h) {
+    facadePainter = new Painter(w, h)
+    facadeCanvas.width = w
+    facadeCanvas.height = h
+  }
+  facadeCanvas.style.left = `${-ox * scale}px`
+  facadeCanvas.style.width = `${w * scale}px`
+  facadeCanvas.style.height = `${h * scale}px`
+  facadePainter.data.fill(0)
+  drawStreet(facadePainter, { shown: viewFloor, light, ox, bottom })
+  drawFacade(facadePainter, { shown: viewFloor, floors, sessions: sessions.values(), light, ox, bottom })
+  facadeCtx.putImageData(new ImageData(facadePainter.data, w, h), 0, 0)
+}
+
 // The only time the sky is drawn per frame: the city follows the slide of the building.
 function followSky(): void {
   paintSky()
   if (city.moving(performance.now())) requestAnimationFrame(followSky)
   else skyRun = false
 }
-function moveSky(slide: boolean): void {
+// The shown floor changed: the facade and the street are redrawn at once, and the city of the sky slides with the building, or jumps when nothing slides.
+function floorChanged(slide: boolean): void {
+  paintFacade()
   city.set(viewFloor, performance.now(), slide)
   if (!slide) {
     paintSky()
@@ -139,6 +172,7 @@ function resize(): void {
   wrap.style.width = `${CANVAS_W * scale}px`
   wrap.style.height = `${CANVAS_H * scale}px`
   paintSky()
+  paintFacade(true)
 }
 addEventListener('resize', resize)
 resize()
@@ -168,7 +202,7 @@ function showFloor(n: number, slide = true): void {
   viewRepo = repoOfFloor(n, floors)
   store.set(FLOOR_KEY, viewKey(viewRepo))
   scene.setView(n)
-  moveSky(slide && !reduced)
+  floorChanged(slide && !reduced)
   if (slide && !reduced) wrap.animate(slideFrames(dir), { duration: SLIDE_MS, easing: 'ease-out' })
 }
 
@@ -182,7 +216,7 @@ function setMeta(f: FloorInfo[], w: Weather | null): void {
   const renumbered = v.repo !== null // the same repo under another number: no slide, nobody snaps
   viewFloor = v.n
   scene.setView(v.n, !renumbered)
-  moveSky(false)
+  floorChanged(false)
 }
 
 function posOf(id: number): GridPt {
@@ -319,7 +353,7 @@ async function load(): Promise<boolean> {
     viewRepo = v.repo
     viewFloor = v.n
     scene.setView(viewFloor, !kept)
-    moveSky(false)
+    floorChanged(false)
     effects.prune(performance.now(), new Set(sessions.keys())) // nothing held for a session that left while the page was away
     rename()
     scene.sync(sessions.values(), true) // a snapshot (page load or reconnect) never animates
@@ -483,6 +517,7 @@ setInterval(() => {
   effects.prune(now)
   last = now
   tickLight()
+  paintFacade()
   tickPhase()
   tickWeather(now)
   painter.data.set(background)

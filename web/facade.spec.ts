@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { HALL_SEATS, SEATS, type FloorInfo } from '../shared/wire'
 import { lightAt } from './daycycle'
-import { ARM, bandTop, drawFacade, drawStreet, EDGES, facadeFloors, FLOOR_H, groundZ, lanePoint, laneLength, repoLabel, SIGN, SLAB, streetFits, windowCount, windowSlot, windowStates, type FacadeIn } from './facade'
+import { ARM, bandTop, drawFacade, drawStreet, EDGES, facadeFloors, facadeKey, FLOOR_H, groundZ, lanePoint, laneLength, repoLabel, SIGN, SLAB, streetFits, windowCount, windowSlot, windowStates, type FacadeIn } from './facade'
 import { sv } from './fixtures'
 import { CANVAS_H, CANVAS_W, RD, RW } from './layout'
 import { at } from './proj'
@@ -227,5 +227,27 @@ describe('street', () => {
     const corner = lanePoint(d, RW + d + ARM)
     expect([corner.gx, corner.gy]).toEqual([RW + d, RD + d])
     expect(lanePoint(d, laneLength(d))).toEqual({ gx: RW + d, gy: -ARM, dx: 0, dy: -1 })
+  })
+})
+
+describe('facadeKey', () => {
+  const key = (shown: number, sessions: { floor: number; seat: number | null; status: 'working' | 'waiting_perm' | 'idle' | 'stale' }[], floors = floorsOf(4)): string => facadeKey(shown, floors, sessions)
+  test('it changes when a window of a floor under the shown one changes state, arrives or leaves', () => {
+    const base = key(3, [{ floor: 1, seat: 0, status: 'idle' }])
+    expect(key(3, [{ floor: 1, seat: 0, status: 'working' }])).not.toBe(base)
+    expect(key(3, [{ floor: 1, seat: 0, status: 'stale' }])).not.toBe(base)
+    expect(key(3, [])).not.toBe(base)
+    expect(key(3, [{ floor: 1, seat: 0, status: 'idle' }, { floor: 0, seat: 2, status: 'idle' }])).not.toBe(base)
+  })
+  test('it does not change for what the facade does not show', () => {
+    const base = key(3, [{ floor: 1, seat: 0, status: 'working' }])
+    expect(key(3, [{ floor: 1, seat: 0, status: 'waiting_perm' }])).toBe(base) // lit either way
+    expect(key(3, [{ floor: 1, seat: 0, status: 'working' }, { floor: 3, seat: 1, status: 'working' }, { floor: 4, seat: 1, status: 'idle' }])).toBe(base)
+  })
+  test('it changes with the shown floor, a sleeping floor and a renamed repo', () => {
+    expect(key(2, [])).not.toBe(key(3, []))
+    expect(key(3, [], floorsOf(4, [2]))).not.toBe(key(3, []))
+    expect(key(3, [], floorsOf(4).map((f) => (f.n === 1 ? { ...f, repo: 'other' } : f)))).not.toBe(key(3, []))
+    expect(key(3, [], floorsOf(6))).toBe(key(3, []))
   })
 })

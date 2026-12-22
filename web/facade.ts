@@ -256,3 +256,10 @@ export function drawStreet(p: Painter, o: StreetIn): boolean {
   p.oy = keepY
   return true
 }
+
+// What the facade shows, as a string: the floors under the shown one (number, repo, asleep) and the state of each of their windows. The page draws the facade again when it changes, never per frame.
+export function facadeKey(shown: number, floors: readonly FloorInfo[], sessions: Iterable<FacadeSession>): string {
+  const list = [...sessions].filter((s) => s.floor < shown)
+  const below = floors.filter((f) => f.n < shown).sort((a, b) => a.n - b.n)
+  return `${shown}|${below.map((f) => `${f.n}:${f.repo ?? ''}:${f.asleep ? 1 : 0}:${windowStates(list, f.n).map((w) => w[0]).join('')}`).join(',')}`
+}
