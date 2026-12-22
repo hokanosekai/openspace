@@ -1,8 +1,42 @@
 # openspace
 
-Every Claude Code, Codex and Antigravity session on this machine, and its subagents, drawn live in a pixel-art isometric office in your browser. One desk per session, subagents walk in when they start and leave when they finish, messages between agents fly across the room as paper planes. Sessions get a stable pseudo, sit in islands by git repo on a rug, walk to the bookshelf, the windows or a whiteboard by the tool they use, and live a small life when idle: a stretch, a coffee, the window, the sofa, a chat, a game of ping-pong. Every repo with a live session gets its own floor above the hall, a floor goes dark when every session on it is stale, a session waiting on its subagents holds a meeting in a glass-walled room, and the sky shows how much of your usage quota is left.
+[![ci](https://github.com/hokanosekai/openspace/actions/workflows/ci.yml/badge.svg)](https://github.com/hokanosekai/openspace/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/hokanosekai/openspace)](https://github.com/hokanosekai/openspace/releases)
+[![license](https://img.shields.io/github/license/hokanosekai/openspace)](LICENSE)
 
-Two parts: a small mod in each Claude Code session (and, for Codex and Antigravity, one hook command, `openspace-hook`) that sends metadata to a local daemon (`openspaced`, Bun, 127.0.0.1:7477), and a page served by that daemon.
+Your Claude Code, Codex and Antigravity sessions, live in a pixel-art office in your browser. See who works, who is idle and who waits for you.
+
+![A floor of the office by day: six sessions of three tools, one waits for a permission, one is in a meeting with its subagents](docs/images/office-day.png)
+
+- One desk per session, one floor per repo. A colour per tool: orange for Claude Code, teal for Codex, violet for Antigravity.
+- An orange bubble when a session waits for your permission.
+- Subagents walk in when they start and leave when they finish. A session that waits for them holds a meeting.
+- Avatars move with the work: bookshelf to read, windows for the web, whiteboard to plan. When idle they get a coffee, sit on the sofa or play ping-pong.
+- The light follows your clock. The sky follows your Claude Code quota, from clear to storm.
+
+![Another floor at night in the rain, with the lit windows of the floor below](docs/images/office-night.png)
+
+Everything runs on your machine. The page is read only: it never acts on a session.
+
+## The detail panel
+
+Click an avatar to see its session.
+
+| Claude Code | Codex | Antigravity |
+|---|---|---|
+| ![Panel of a Claude Code session](docs/images/panel-claude.png) | ![Panel of a Codex session](docs/images/panel-codex.png) | ![Panel of an Antigravity session](docs/images/panel-antigravity.png) |
+
+Each tool gives what it can, and a value it does not give has no row:
+
+| | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| Session name, model | yes | yes | yes |
+| Repo, branch | yes | yes | with a workspace open |
+| Context | gauge | gauge | tokens only |
+| Plan quota | yes | yes | no |
+| Cost | dollars | "plan" | "plan" |
+| Effort | yes | yes | in the model name |
+| Permission mode | no | yes | no |
 
 ## Install
 
@@ -27,7 +61,9 @@ The script copies the daemon, builds the page into `~/.local/share/openspace`, w
 
 `CLAUDE_CONFIG_DIR` and `OPENSPACE_PORT`, if set when you run the script, are written into the unit and the `openspaced` wrapper so the daemon, `openspaced pair` and the mod agree. To change the port: set the plugin option `port` and re-run the script with `OPENSPACE_PORT=<n>`.
 
-## Codex
+## Other tools
+
+### Codex
 
 Needs the Codex CLI with plugin support (hooks recorded with 0.179.0). After the daemon is installed:
 
@@ -50,7 +86,7 @@ codex plugin remove openspace@openspace
 codex plugin marketplace remove openspace
 ```
 
-## Antigravity
+### Antigravity
 
 After the daemon is installed:
 
@@ -66,7 +102,18 @@ A conversation appears on its first event; with a workspace open it sits on the 
 
 To remove it: `rm ~/.gemini/config/plugins/openspace` (the link only) and restart Antigravity.
 
-What the panel shows depends on what each tool gives. Codex: session name, effort, context gauge and plan quota. Antigravity: session name and context tokens, with no gauge (it does not say how big the window is) and no quota. Both show "plan" as their cost. The weather follows the Claude Code plan limits only.
+## Usage
+
+- `openspaced pair` in a terminal prints a new link to the page.
+- `/openspace` in Claude Code says whether the session reaches the daemon.
+- The mouse wheel, PageUp and PageDown change floor, and so does a click on the small building on the right.
+- Hold Alt to see every name.
+
+[docs/room.md](docs/room.md) explains every detail of the room.
+
+## How it works
+
+A small mod in each Claude Code session sends metadata to a local daemon, `openspaced` (Bun, 127.0.0.1:7477). Codex and Antigravity do the same through one hook command, `openspace-hook`. The daemon keeps the state in memory and serves the page.
 
 ## What leaves the session
 
@@ -100,29 +147,6 @@ The progress text of a subagent is the model's own progress label. With the sess
 
 A `SendMessage` to a name that matches no session flies into the lift.
 
-## In the room
-
-- Avatar names: each session gets a first name and a surname ("Camille Moreau"), derived from its session id, so it stays the same across reloads. When two live sessions draw the same name, the second takes another surname.
-- Islands: three islands of four desks on a repo floor, two in the hall. A new session takes the lowest free seat of its floor, so the islands fill in order, and a session that leaves leaves a gap that nobody fills. Only the islands somebody sits in are drawn, and they fade in and out. The rug under an island takes its colour from the repo of the oldest session currently on that island. The front right corner is a lounge with a sofa; the hall also has a reception counter, a coffee bar, a ping-pong table, a table football and an arcade cabinet.
-- Moves: after 2 s of reading tools (Read, Grep, Glob, LS) an avatar goes to the bookshelf, after 2 s of web tools (WebFetch, WebSearch, browser MCP) to the windows, after 2 s of planning tools (TodoWrite, plan mode, tasks) to the whiteboard. It goes back to its desk 3 s after the last such tool. Subagents do the same with their own tool.
-- Idle life: a session idle for less than 2 minutes stays at its desk. After that, every 90 seconds on the wall clock, it draws what to do next, and the longer it has been idle the more it can do: at 2 minutes a stretch at the desk, the coffee machine or a window; at 10 minutes the sofa (a magazine, a phone, or a book fetched from the shelf and put back), watering a plant, a chat with another idle session, or a turn at the arcade cabinet in the hall; at 30 minutes a game of ping-pong or table football in the hall with a partner, or a visit to another floor. Two idle sessions that chat or play walk to their places on their own and the talk or the game starts when both are there. The draw only depends on the sessions and the wall clock, so a reload shows the same scene, with every avatar already in its place. A session that gets a prompt, waits on a permission or asks you a question runs back to its desk, from any floor. While its avatar is on another floor, its desk shows an empty chair, the screen in standby and a label saying where it is.
-- Naps: a stale session naps, at its desk with its head on its arms, or lying on two seats of the sofa, at the same place for its whole nap. A session that goes stale while away walks home first. It sits up with a start when it wakes.
-- Subagents appear at their desk when they start and leave when they finish; they walk out with their session when it leaves.
-- Subagent bubbles: above each subagent, the first 24 characters of its task.
-- Looks: each avatar has its own hair, skin, accessory (glasses, headphones, beanie, beard) and top (tee, hoodie, shirt), derived from its session id. The top takes the colour of the model family (Opus purple, Sonnet blue, Haiku green, GPT pink, Gemini yellow, other grey). Subagents wear their session's colour, with a small chest badge in the repo colour.
-- Agents: one colour per tool, orange for Claude Code, teal for Codex, violet for Antigravity. It is on the frame of the monitor, on the small mark beside the avatar's head and in the title bar of the panel. The name tag of a session ends with the name of its tool.
-- Walking and facing: avatars walk with a three-pose step, and turn their back to the room at the bookshelf, the windows and the whiteboard.
-- Light: the windows and a sky behind the room follow your local time (night 21 to 6, dawn, day, dusk), with shadows under the furniture and the avatars. A small sun or moon chip in the header shows the phase.
-- Desks: each desk keeps a few things on it (mug, plant, paper, sticky notes, lamp). The monitor shows code while a session edits, a terminal for Bash, a page for web tools, scrolling lines for other tools and a screensaver when idle. By night a typing avatar is lit by its screen and lamps turn on.
-- Effects: a sparkle when a turn ends, confetti when it ran 10 minutes or more, a puff of smoke when a tool call failed. Page loads do not trigger them.
-- Names: tags show on hover, for the selected session, for sessions waiting for permission, and for everyone while Alt is held. The selected session gets a light outline, its subagents a dimmer one.
-- Floors: floor 0 is the hall, where sessions with no repo sit. Every repo with at least one live session, stale ones included, has its own floor above it, ordered by arrival and numbered with no gap; the floor goes with the last session of its repo, and a floor that is renumbered keeps its running meeting. The floor key is the repo folder name, so two repos with the same folder name share a floor. A repo floor whose sessions are all stale falls asleep: it is drawn dark with its screens and lamps off, and wakes when one of them is back. A floor with an idle session stays lit, and its avatars live their idle life in the light. A small building on the right edge has one slab per floor (the hall at the bottom): the current one is yellow, a sleeping one is dark, a slab turns orange with a "!" when a session there waits on a permission or just had a failed tool call, hover shows the repo and the session count, click goes there. The mouse wheel, or PageUp and PageDown, move one floor. Sessions arrive and leave through the lift, and a session that changes floor walks to the lift and comes out on the new floor.
-- The building from outside: under the floor you look at, the floors below it show their facade, one window per seat (lit with a head in it for a working or waiting session, blue for an idle one, dark for a stale or empty seat), the repo name on a sign, and the hall with its door and the OPENSPACE sign. Around it stands a pixel-art city: two streets before us and two behind, neighbours with their shops and roof gardens, a square, a court and car parks, generated blocks as far as the page goes, and a hazy horizon. It follows the hour of your machine (dusk, lamps and shop windows at night, more lit flats in the evening than at 3am) and the sky's weather, and passers-by and cars walk and drive the four streets (umbrellas when it rains, few at night), hidden when a building or a tree stands before them; traffic lights run the four intersections, where cars queue at red and walkers wait at the kerb. Going up or down a floor moves the city, the facade and the room together. A new repo gets its floor built live: a crane on its slab in the mini building, and on the floor itself a scaffold, workers, rising walls and furniture that lands, while its sessions wait in the lift. When an island of desks fills or empties, two movers carry its tables in or out. A reload replays none of it, and reduced motion keeps only the still crane and an empty street.
-- Meetings: a session with live subagents and nothing running of its own (it ended its turn and waits, or it waits on the `Agent`, `Task` or Codex `collaborationwait_agent` tool) walks to a glass-walled meeting room and sits at the head, its subagents sit around it. A repo floor has one room and opens a second one while a second meeting runs; the hall has two. When both rooms of a floor are taken, the group takes the lift to a free room in the hall and rides back when the meeting ends. Sessions that wait are served in the order they arrived. A meeting also ends when its session goes stale, and the session goes back to its desk. A session that runs a tool of its own keeps its subagents beside it, at its desk.
-- Weather: the sky shows the quota of the most used window across the live Claude Code sessions: clear under 50 %, cloudy from 50, rain from 75, storm from 90 (rain falls, lightning flashes now and then; reduced motion turns lightning off and slows the rain). The numbers are in the panel of each session. A mod that cannot read the quota leaves the sky clear.
-- Panel: the title is the session name, else its folder, else the avatar's name. A value the tool does not give has no row, and the quota goes when the session has been idle for 10 minutes: its number would be old. "Here" counts the time, the turns and the main-thread tool calls since the daemon first saw the session. The detail panel opens top left, move it by its title bar (it stays on screen and remembers where you left it), double-click the title bar to put it back.
-- Debug: `?time=HH:MM` fixes the time of day (sky, light and wall clock), `?usage=<0..100>` forces the quota percentage of the weather, `?idle=<seconds>` (1 to 600) replaces the 2 minutes before an idle session starts to move, the other thresholds and the 90 second slot scale by the same ratio. They are page parameters only, the daemon never sees them.
-
 ## Security
 
 - The daemon listens on 127.0.0.1 only.
@@ -132,10 +156,6 @@ A `SendMessage` to a name that matches no session flies into the lift.
 - To renew the token: delete the token file, run `systemctl --user restart openspaced`, then pair the browser again. Open sessions read the new token within 15 seconds.
 - The Host header is checked. No CORS headers. The page ships with a CSP.
 - `/openspace` prints the daemon status and never the token, since command output can reach the model.
-
-## Usage
-
-`/openspace` shows whether the session reaches the daemon. To get a page link at any time, run `openspaced pair` in a terminal.
 
 ## Uninstall
 
@@ -155,3 +175,22 @@ Remove the Codex and Antigravity plugins as described in their sections.
 - Codex and Antigravity: one session per Codex `session_id` and per root Antigravity conversation. A Codex permission that is denied may keep the avatar waiting until the turn ends. Sessions behind one host process (`codex app-server`, `language_server`) all leave when that process dies.
 - 12 desks per floor, the rest go in a corridor list.
 - Read only: the page cannot act on a session.
+
+## Development
+
+```
+bun test --timeout 60000 daemon shared web adapters
+claude plugin test .
+bunx tsc --noEmit -p .
+bun scripts/screenshots.ts
+```
+
+The last one takes the pictures of this page again, with made-up sessions. The type check needs the mod API types, which Claude Code writes when it loads the mod.
+
+To release: set the version in the three `plugin.json` files, add its section to [CHANGELOG.md](CHANGELOG.md), push to `main`, then push the tag `v<version>`. The release workflow runs the CI again and publishes.
+
+[docs/ideas.md](docs/ideas.md) lists what comes next, and [docs/specs](docs/specs) how each version was designed.
+
+## License
+
+[MIT](LICENSE)
