@@ -75,6 +75,7 @@ async function describe($: any, c: Ctx): Promise<void> {
   const [name, branch] = await Promise.all([readName($, c.outbox.pid), readBranch($, gitRoot)])
   if (name !== undefined && c.sid === sid) c.tracker.named(name)
   if (branch) c.tracker.branch = branch
+  else if (gitRoot === null) c.tracker.branch = '' // no repo: a branch read for another folder goes, in the daemon too
   if (c.tracker.model) return
   // a reloaded mod starts empty, and the next model call may be far away
   try {

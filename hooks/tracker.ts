@@ -254,7 +254,7 @@ export class Tracker {
       ctxTokens: this.ctxTokens, ctxWindow: this.ctxWindow, cost: this.cost, cwdName: this.cwdName, ...(this.repo ? { repo: this.repo } : {}), model: this.model,
       ...(this.label ? { label: this.label } : {}),
       ...(this.limits.length > 0 ? { limits: this.limits.map((l) => ({ ...l })) } : {}),
-      ...(this.title === undefined ? {} : { title: this.title }), ...(this.branch ? { branch: this.branch } : {}), ...(this.effort ? { effort: this.effort } : {}),
+      ...(this.title === undefined ? {} : { title: this.title }), ...(this.branch === undefined ? {} : { branch: this.branch }), ...(this.effort ? { effort: this.effort } : {}),
     }
   }
 }
