@@ -347,3 +347,19 @@ describe('movers: drawing', () => {
     expect(p.data.some((v, i) => v !== q.data[i])).toBe(true)
   })
 })
+
+describe('movers: two tables of an island', () => {
+  test('the two movers never walk on the same spot: the second one leaves the lift a moment after the first', () => {
+    const { sc, m } = floor1()
+    m.set(1, sv(1, ISLAND_SIZE, { repo: 'r', floor: 1 }))
+    sc.sync(m.values())
+    run(sc, m, 100)
+    let apart = 0
+    for (let t = 0; t < 4000 && sc.movers.length === 2; t += 100) {
+      const [a, b] = sc.movers as [typeof sc.movers[0], typeof sc.movers[0]]
+      if (Math.hypot(a.pos.gx - b.pos.gx, a.pos.gy - b.pos.gy) > 0.5) apart++
+      run(sc, m, 100)
+    }
+    expect(apart).toBeGreaterThan(20)
+  })
+})

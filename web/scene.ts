@@ -18,6 +18,7 @@ export const BOOK_MS = 1500 // taking a book from the shelf, or putting it back,
 export const MOVER_DWELL_MS = 400 // putting a table down, or taking it up
 export const MOVER_SPEED = 5.5 // cells per second: the movers hurry, the farthest table of a floor is set within about 4.5 s of the arrival
 export const HOLD_CAP_MS = 5000 // no hold lasts longer than this, whatever asked for it
+export const MOVER_LAG_MS = 500 // the second mover of an island leaves the lift this long after the first, so the two are never one on top of the other
 export const MOVER_CAP_MS = 12_000 // the guard of a session that waits in the lift for its table: it comes out when the table is set, or at the latest then
 export const MEETING_GRACE_MS = 2000 // a meeting ends once its condition has been false this long (a parallel tool call must not break it)
 
@@ -27,7 +28,7 @@ export const tableKey = (floor: number, island: number, table: number): string =
 
 // A mover in overalls: he carries one table of an island into the floor or out of it. arrive: lift, stand (carrying), set down, lift. depart: lift, stand, take up, lift (carrying).
 // 'return' is a carrier that was asked to bring the table back.
-export type Mover = { floor: number; island: number; table: number; pos: GridPt; path: GridPt[]; kind: 'arrive' | 'depart'; phase: 'walk' | 'dwell' | 'back' | 'carry' | 'return'; wait: number; carrying: boolean }
+export type Mover = { lag?: number; floor: number; island: number; table: number; pos: GridPt; path: GridPt[]; kind: 'arrive' | 'depart'; phase: 'walk' | 'dwell' | 'back' | 'carry' | 'return'; wait: number; carrying: boolean }
 
 // Where a mover stands to set a table down or take it up: the ideal point is in front of the table, and the stand is the nearest floor cell to it that the lift can reach (on some floors the ideal point is a wall or a piece of furniture).
 const stands = new Map<string, GridPt>()
@@ -404,12 +405,16 @@ export class Scene {
   private startMover(floor: number, k: number, t: number, kind: 'arrive' | 'depart'): void {
     const carrying = kind === 'arrive'
     if (carrying) this.tables.set(tableKey(floor, k, t), 'in')
-    this.movers.push({ floor, island: k, table: t, pos: { ...LIFT_POS }, path: route(LIFT_POS, standOf(k, t, floor), floor), kind, phase: 'walk', wait: 0, carrying })
+    this.movers.push({ floor, island: k, table: t, pos: { ...LIFT_POS }, path: route(LIFT_POS, standOf(k, t, floor), floor), kind, phase: 'walk', wait: 0, carrying, lag: t * MOVER_LAG_MS })
   }
 
   private stepMovers(dtMs: number): void {
     const d = (MOVER_SPEED * dtMs) / 1000
     for (const m of [...this.movers]) {
+      if (m.lag !== undefined && m.lag > 0) {
+        m.lag -= dtMs
+        continue
+      }
       this.advance(m as unknown as Walker, d)
       if (m.path.length > 0) continue
       const key = tableKey(m.floor, m.island, m.table)
