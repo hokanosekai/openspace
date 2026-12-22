@@ -33,8 +33,12 @@ export function lasted(ms: number): string {
 const counted = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`
 const WINDOW: Readonly<Record<LimitKind, string>> = { five_hour: '5h', seven_day: '7d' }
 
-// "5h 31% · 7d 36%". A window whose reset has passed since the last reading is not known any more.
+export const QUOTA_MS = 10 * 60_000
+
+// "5h 31% · 7d 36%". The quota is the account's, but a session only reads it with its own answers: one that is stale, or idle for a while, would show an old number.
+// A window whose reset has passed since the last reading is not known any more.
 function quotaOf(s: SessionView, now: number): string {
+  if (s.status === 'stale' || (s.idleSince !== null && now - s.idleSince > QUOTA_MS)) return ''
   return s.limits.filter((l) => l.resetsAt === undefined || l.resetsAt > now).map((l) => `${WINDOW[l.kind]} ${Math.round(l.pct)}%`).join(' · ')
 }
 

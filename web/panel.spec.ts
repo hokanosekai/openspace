@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { sv } from './fixtures'
-import { detailsOf, headingOf, lasted, panelKey } from './panel'
+import { detailsOf, headingOf, lasted, panelKey, QUOTA_MS } from './panel'
 
 const T = 1_800_000_000_000
 const MIN = 60_000
@@ -43,6 +43,12 @@ describe('detailsOf', () => {
     expect(Object.keys(rowsOf({}))).toEqual(['Agent', 'Avatar', 'Status', 'Cost', 'Here'])
     expect(rowsOf({ cwdName: 'app', repo: 'app' })).not.toHaveProperty('Folder')
     expect(rowsOf({ limits: [{ kind: 'five_hour', pct: 90, resetsAt: T - 1 }] })).not.toHaveProperty('Quota')
+  })
+  test('an old quota is not shown: idle for more than 10 minutes, or stale', () => {
+    const limits = [{ kind: 'five_hour' as const, pct: 1 }]
+    expect(rowsOf({ limits, idleSince: T - QUOTA_MS }).Quota).toBe('5h 1%')
+    expect(rowsOf({ limits, idleSince: T - QUOTA_MS - 1 })).not.toHaveProperty('Quota')
+    expect(rowsOf({ limits, status: 'stale' })).not.toHaveProperty('Quota')
   })
   test('dollars for Claude Code only: the other tools run on a plan', () => {
     expect(rowsOf({ cost: 1.5 }).Cost).toBe('$1.50')
