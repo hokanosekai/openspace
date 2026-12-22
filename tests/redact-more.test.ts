@@ -26,6 +26,26 @@ describe('redact, wider', () => {
     const pem = '-----BEGIN ' + 'PRIVATE KEY-----\nMIIabc\ndef\n-----END ' + 'PRIVATE KEY-----'
     expect(redact('k ' + pem + ' done')).toBe('k *** done')
   })
+  test('a PEM block with no end is masked to the end', () => {
+    const begin = '-----BEGIN ' + 'PRIVATE KEY-----'
+    expect(redact('k ' + begin + '\nMIIabc')).toBe('k ***')
+    expect(redact('k ' + begin + ' ' + A(9000) + ' -----END ' + 'PRIVATE KEY-----')).toBe('k ***')
+  })
+  test('a quoted secret is masked whole, spaces included, and so is a JSON one', () => {
+    expect(redact('password="my long secret" then')).toBe('*** then')
+    expect(redact("secret: 'a b' then")).toBe('*** then')
+    expect(redact('{"password": "a b", "x": 1}')).toBe('{"***, "x": 1}')
+    expect(redact('password="never closed here')).toBe('***')
+  })
+  test('Basic credentials and temporary AWS keys are masked, the word basic is not', () => {
+    expect(redact('Authorization: Basic ' + 'dXNlcjpw' + 'YXNz')).toBe('Authorization: ***')
+    expect(redact('add basic authentication')).toBe('add basic authentication')
+    expect(redact('x ' + 'ASIA' + 'A1'.repeat(8) + ' y')).toBe('x *** y')
+  })
+  test('a Windows home is masked from WSL and with slashes', () => {
+    expect(redact('/mnt/c/Users/bob/src')).toBe('~/src')
+    expect(redact('C:/Users/bob/src')).toBe('~/src')
+  })
   test('URL userinfo without a colon is masked', () => expect(redact('https://' + A(12) + '@host.example/x')).toBe('https://***@host.example/x'))
   test('the cut is by code point, no lone surrogate', () => {
     const out = redact('😀'.repeat(20), 5)
