@@ -170,11 +170,11 @@ function follow(): void {
   if (slide.moving(performance.now())) requestAnimationFrame(follow)
   else sliding = false
 }
-// The shown floor changed: the new room and its facade replace the old ones at once, where the move starts from, then everything slides together, or jumps.
+// The shown floor changed: the new facade replaces the old one at once, where the move starts from, then everything slides together, or jumps.
+// The room canvas is the caller's: it draws it once the scene holds what it shows, in the same task, so no frame has the old room under the new facade.
 function floorChanged(animate: boolean): void {
   slide.set(viewFloor, performance.now(), animate)
   paintFacade()
-  renderRoom(performance.now())
   place()
   tickLife()
   if (slide.moving(performance.now()) && !sliding) {
@@ -228,6 +228,7 @@ function showFloor(n: number, animate = true): void {
   viewRepo = repoOfFloor(n, floors)
   store.set(FLOOR_KEY, viewKey(viewRepo))
   scene.setView(n)
+  renderRoom(performance.now())
   floorChanged(animate && !reduced)
 }
 
@@ -241,6 +242,7 @@ function setMeta(f: FloorInfo[], w: Weather | null): void {
   const renumbered = v.repo !== null // the same repo under another number: no slide, nobody snaps
   viewFloor = v.n
   scene.setView(v.n, !renumbered)
+  if (!renumbered) renderRoom(performance.now()) // a renumber keeps the pixels of the same room until the next tick
   floorChanged(false)
 }
 
@@ -391,6 +393,10 @@ async function load(): Promise<boolean> {
     scene.sync(sessions.values(), true) // a snapshot (page load or reconnect) never animates
     if (selected !== null && !sessions.has(selected)) select(null)
     for (const p of buffered) apply(p)
+    // The first draw of the room comes after a tick: it is the tick that knows the meetings, and a room drawn before would fade in.
+    const now = performance.now()
+    scene.tick(sessions, Date.now(), now)
+    renderRoom(now)
     return true
   } catch {
     return false
