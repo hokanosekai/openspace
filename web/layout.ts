@@ -6,6 +6,7 @@ import type { Pt } from './iso'
 export const RW = 16
 export const RD = 17
 export const WALL = 46
+export const WALL_T = 0.35 // the thickness of the walls of the room, in cells, outside its floor: the facade below is flush with their outer edge
 export const ORIGIN: Pt = { x: RD * 12 + 8, y: WALL + 14 }
 export const CANVAS_W = (RW + RD) * 12 + 16
 export const CANVAS_H = ORIGIN.y + (RW + RD) * 6 + 14

@@ -3,7 +3,7 @@
 import { HALL_SEATS, SEATS, type FloorInfo, type SessionView } from '../shared/wire'
 import { mixHex, type Light } from './daycycle'
 import { drawText, fitText, textWidth } from './font'
-import { RD, RW, WALL } from './layout'
+import { RD, RW, WALL, WALL_T } from './layout'
 import { at } from './proj'
 import { ASLEEP_MUL, INK, type Painter } from './sprites'
 
@@ -14,6 +14,8 @@ export type Face = 'left' | 'right'
 // The left face runs along the front edge of the slab on the left (RW cells), the right face along the one on the right (RD cells). A position on a face is counted in cells from its left end on the screen.
 export const FACE_LEN: Record<Face, number> = { left: RW, right: RD }
 const SLOPE: Record<Face, number> = { left: 0.5, right: -0.5 }
+// Where a face starts and ends: the thickness of the side wall is added at its outer end, so the building is flush with the walls of the room. The windows and the signs keep their place.
+const ENDS: Record<Face, readonly [number, number]> = { left: [-WALL_T, RW], right: [0, RD + WALL_T] }
 
 export type WindowState = 'lit' | 'blue' | 'dark'
 export type FacadeSession = Pick<SessionView, 'floor' | 'seat' | 'status'>
@@ -42,7 +44,7 @@ export const bandTop = (k: number): number => -SLAB - FLOOR_H * (k - 1)
 // How many floors under the shown one are drawn: those that start above the bottom of the page (their highest corner, on the right edge).
 export function facadeFloors(shown: number, bottom: number): number {
   let n = 0
-  while (n < shown && at(RW, 0, bandTop(n + 1))[1] < bottom) n++
+  while (n < shown && at(RW, -WALL_T, bandTop(n + 1))[1] < bottom) n++
   return n
 }
 
@@ -104,8 +106,8 @@ export function drawFacade(p: Painter, o: FacadeIn): number {
     const zf = -FLOOR_H * k // the floor of this level, seen from the shown floor
     for (const face of ['left', 'right'] as const) {
       const len = FACE_LEN[face]
-      quad(face, 0, len, zf + WALL, zf, mulHex(WALL_C[face], m))
-      quad(face, 0, len, zf, zf - SLAB, mulHex(SLAB_C[face], m))
+      quad(face, ...ENDS[face], zf + WALL, zf, mulHex(WALL_C[face], m))
+      quad(face, ...ENDS[face], zf, zf - SLAB, mulHex(SLAB_C[face], m))
       const wide = n === 0 ? 1.6 : 1.5
       wins.forEach((state, i) => {
         const w = windowSlot(i, n)
@@ -137,11 +139,11 @@ export function drawFacade(p: Painter, o: FacadeIn): number {
   }
   if (count > 0) {
     const top = bandTop(1), foot = bandTop(count) - FLOOR_H
-    for (let k = 1; k <= count; k++) for (const face of ['left', 'right'] as const) p.line(...P(face, 0, bandTop(k)), ...P(face, FACE_LEN[face], bandTop(k)), INK)
-    for (const face of ['left', 'right'] as const) p.line(...P(face, 0, foot), ...P(face, FACE_LEN[face], foot), INK)
-    p.line(...P('left', 0, top), ...P('left', 0, foot), INK)
+    for (let k = 1; k <= count; k++) for (const face of ['left', 'right'] as const) p.line(...P(face, ENDS[face][0], bandTop(k)), ...P(face, ENDS[face][1], bandTop(k)), INK)
+    for (const face of ['left', 'right'] as const) p.line(...P(face, ENDS[face][0], foot), ...P(face, ENDS[face][1], foot), INK)
+    p.line(...P('left', ENDS.left[0], top), ...P('left', ENDS.left[0], foot), INK)
     p.line(...P('left', RW, top), ...P('left', RW, foot), INK)
-    p.line(...P('right', RD, top), ...P('right', RD, foot), INK)
+    p.line(...P('right', ENDS.right[1], top), ...P('right', ENDS.right[1], foot), INK)
   }
   p.ox = keep
   return count

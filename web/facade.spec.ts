@@ -4,9 +4,9 @@ import { HALL_SEATS, SEATS, type FloorInfo } from '../shared/wire'
 import { lightAt } from './daycycle'
 import { bandTop, drawFacade, facadeFloors, facadeKey, FLOOR_H, repoLabel, SIGN, SLAB, windowCount, windowSlot, windowStates, type FacadeIn } from './facade'
 import { sv } from './fixtures'
-import { CANVAS_H, CANVAS_W, RD, RW } from './layout'
+import { CANVAS_H, CANVAS_W, RD, RW, WALL, WALL_T } from './layout'
 import { at } from './proj'
-import { drawRoom, Painter } from './sprites'
+import { drawRoom, INK, Painter } from './sprites'
 
 const DAY = lightAt(13 * 60)
 const NIGHT = lightAt(2 * 60)
@@ -70,7 +70,7 @@ describe('facade floors', () => {
     expect(facadeFloors(1, 1000)).toBe(1)
     expect(facadeFloors(5, 1000)).toBe(5)
     expect(facadeFloors(9, 1000)).toBe(9)
-    const top = (k: number) => at(RW, 0, bandTop(k))[1]
+    const top = (k: number) => at(RW, -WALL_T, bandTop(k))[1]
     expect(facadeFloors(9, top(4) + 1)).toBe(4)
     expect(facadeFloors(9, top(4))).toBe(3)
     expect(facadeFloors(2, top(4) + 1)).toBe(2)
@@ -109,12 +109,43 @@ describe('facade floors', () => {
       expect(topFacade(x)).toBeGreaterThanOrEqual(lowestRoom(x) - 1)
     }
   })
-  test('the facade is as wide as the room: it starts at its left edge and ends at its right edge', () => {
-    const { p } = layer({ shown: 3 })
-    let min = Infinity, max = -Infinity
-    for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if ((p.data[(y * p.w + x) * 4 + 3] as number) > 0) { min = Math.min(min, x); max = Math.max(max, x) }
-    expect(min).toBe(Math.round(at(0, RD)[0]) + OX)
-    expect(max).toBe(Math.round(at(RW, 0)[0]) + OX)
+  test('the facade is as wide as the room with its walls: flush with the outer edge of the wall ends, floor after floor', () => {
+    const room = new Painter(CANVAS_W, CANVAS_H)
+    drawRoom(room, DAY)
+    const left = at(-WALL_T, RD), right = at(RW, -WALL_T)
+    const columns = (p: Painter, ox: number, y0: number, y1: number): [number, number] => {
+      let min = Infinity, max = -Infinity
+      for (let y = Math.round(y0); y <= Math.round(y1); y++) for (let x = 0; x < p.w; x++) if ((p.data[(y * p.w + x) * 4 + 3] as number) > 0) { min = Math.min(min, x - ox); max = Math.max(max, x - ox) }
+      return [min, max]
+    }
+    const ends = columns(room, 0, left[1] - 30, left[1] - 10) // the wall ends alone reach that far out
+    expect(ends).toEqual([Math.round(left[0]), Math.round(right[0])])
+    for (const shown of [1, 3]) {
+      const { p } = layer({ shown }, 500)
+      expect(columns(p, OX, left[1] + 6, left[1] + 14)).toEqual(ends)
+      expect(columns(p, OX, 0, p.h - 1)).toEqual(ends)
+    }
+  })
+  test('one ink line runs from the top of the wall to the ground on each side, and none is left at the old corner', () => {
+    const room = new Painter(CANVAS_W, CANVAS_H)
+    drawRoom(room, DAY)
+    const ink = [1, 3, 5].map((i) => parseInt(INK.slice(i, i + 2), 16))
+    for (const shown of [1, 3]) {
+      const { p } = layer({ shown }, 500)
+      const inked = (x: number, y: number): boolean => {
+        const [d, i] = y < CANVAS_H && (room.data[(y * CANVAS_W + x) * 4 + 3] as number) > 0 ? [room.data, (y * CANVAS_W + x) * 4] : [p.data, (y * p.w + x + OX) * 4]
+        return d[i + 3] === 255 && ink.every((v, n) => d[i + n] === v)
+      }
+      const foot = bandTop(shown) - FLOOR_H
+      for (const [gx, gy] of [[-WALL_T, RD], [RW, -WALL_T]] as const) {
+        const x = Math.round(at(gx, gy)[0])
+        for (let y = Math.ceil(at(gx, gy, WALL)[1]) + 1; y < at(gx, gy, foot)[1] - 1; y++) expect([x, y, inked(x, y)]).toEqual([x, y, true])
+      }
+      for (const [gx, gy] of [[0, RD], [RW, 0]] as const) {
+        const [x, y] = at(gx, gy, -20).map(Math.round) as [number, number]
+        expect(inked(x, y)).toBe(false)
+      }
+    }
   })
 })
 

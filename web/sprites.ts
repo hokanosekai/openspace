@@ -11,7 +11,7 @@ import { islandOf, ISLAND_SIZE } from '../shared/wire'
 import { deskItem, deskItems, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
 import { drawEffect, type Effects } from './effects'
 import { glow, tint } from './light'
-import { BAR_MACHINE, BAR_TOP, CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, islandOnFloor, LOUNGE, ORIGIN, RD, RW, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, rugColor, rugRepos, seatSpots, TABLES, WALL, type Block, type GridPt } from './layout'
+import { BAR_MACHINE, BAR_TOP, CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, islandOnFloor, LOUNGE, ORIGIN, RD, RW, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, rugColor, rugRepos, seatSpots, TABLES, WALL, WALL_T, type Block, type GridPt } from './layout'
 import { meetingSpot, MEETING_SEATS, SPOTS } from './spots'
 import { facingOf } from './facing'
 import { lookOf, type Look } from './look'
@@ -261,11 +261,11 @@ export function drawRoom(p: Painter, light: Light = DAY_LIGHT): void {
   p.line(c[0], c[1], c[0] + Math.sin(hands.minute) * 3, c[1] - Math.cos(hands.minute) * 3, INK)
   p.line(c[0], c[1], c[0] + Math.sin(hands.hour) * 2, c[1] - Math.cos(hands.hour) * 2, '#c0392b')
 
-  p.fillPoly([at(0, 0, WALL), at(0, RD, WALL), at(-0.35, RD, WALL), at(-0.35, -0.35, WALL), at(0, -0.35, WALL)], C.trim)
-  p.fillPoly([at(0, 0, WALL), at(RW, 0, WALL), at(RW, -0.35, WALL), at(0, -0.35, WALL)], C.trim)
-  p.fillPoly([at(-0.35, RD, WALL), at(0, RD, WALL), at(0, RD, -6), at(-0.35, RD, -6)], C.trimd)
-  p.fillPoly([at(RW, -0.35, WALL), at(RW, 0, WALL), at(RW, 0, -6), at(RW, -0.35, -6)], C.trimd)
-  p.strokePoly([at(-0.35, -0.35, WALL), at(RW, -0.35, WALL), at(RW, -0.35, -6), at(RW, 0, -6), at(RW, RD, -6), at(0, RD, -6), at(-0.35, RD, -6), at(-0.35, RD, WALL)], INK)
+  p.fillPoly([at(0, 0, WALL), at(0, RD, WALL), at(-WALL_T, RD, WALL), at(-WALL_T, -WALL_T, WALL), at(0, -WALL_T, WALL)], C.trim)
+  p.fillPoly([at(0, 0, WALL), at(RW, 0, WALL), at(RW, -WALL_T, WALL), at(0, -WALL_T, WALL)], C.trim)
+  p.fillPoly([at(-WALL_T, RD, WALL), at(0, RD, WALL), at(0, RD, -6), at(-WALL_T, RD, -6)], C.trimd)
+  p.fillPoly([at(RW, -WALL_T, WALL), at(RW, 0, WALL), at(RW, 0, -6), at(RW, -WALL_T, -6)], C.trimd)
+  p.strokePoly([at(-WALL_T, -WALL_T, WALL), at(RW, -WALL_T, WALL), at(RW, -WALL_T, -6), at(RW, 0, -6), at(RW, RD, -6), at(0, RD, -6), at(-WALL_T, RD, -6), at(-WALL_T, RD, WALL)], INK)
   p.line(...at(RW, 0, WALL), ...at(RW, 0, -6), INK)
   p.line(...at(0, RD, WALL), ...at(0, RD, -6), INK)
   p.line(...at(0, 0, WALL), ...at(0, 0, 0), C.wallLd)
