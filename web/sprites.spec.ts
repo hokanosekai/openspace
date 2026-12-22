@@ -620,19 +620,11 @@ describe('fades', () => {
   test('on the first frame nothing animates: a floor drawn with fades is the floor drawn without', () => {
     expect(frame(two, 1000, new Fades()).data).toEqual(frame(two, 1000, undefined).data)
   })
-  test('a second island fades in over FADE_MS, then it is drawn as it is', () => {
+  test('an island is no longer faded: it is there at once when its session comes, and gone at once when it goes', () => {
     const f = new Fades()
     frame(one, 1000, f)
-    const mid = frame(two, 1000 + FADE_MS / 2, f)
-    expect(mid.data).not.toEqual(frame(two, 1000 + FADE_MS / 2, undefined).data)
-    expect(mid.data).not.toEqual(frame(one, 1000 + FADE_MS / 2, undefined).data)
-    expect(frame(two, 1000 + FADE_MS * 2, f).data).toEqual(frame(two, 1000 + FADE_MS * 2, undefined).data)
-  })
-  test('an island that goes fades out, then it is gone', () => {
-    const f = new Fades()
-    frame(two, 1000, f)
-    expect(frame(one, 1000 + FADE_MS / 2, f).data).not.toEqual(frame(one, 1000 + FADE_MS / 2, undefined).data)
-    expect(frame(one, 1000 + FADE_MS * 2, f).data).toEqual(frame(one, 1000 + FADE_MS * 2, undefined).data)
+    expect(frame(two, 1000 + FADE_MS / 2, f).data).toEqual(frame(two, 1000 + FADE_MS / 2, undefined).data)
+    expect(frame(one, 1000 + FADE_MS, f).data).toEqual(frame(one, 1000 + FADE_MS, undefined).data)
   })
   test('a reset floor (a reconnect) draws what it has at once', () => {
     const f = new Fades()
@@ -943,5 +935,58 @@ describe('the idle life in a frame', () => {
     sc.actors.get(1)!.run = false
     drawFrame(still, sc, m, 0)
     expect(sig(p.data)).not.toBe(sig(still.data))
+  })
+})
+
+describe('kept tables', () => {
+  const frame = (list: SessionView[], keep: (sc: Scene) => void = () => undefined): Painter => {
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    const sc = new Scene()
+    const m = new Map(list.map((x) => [x.id, x]))
+    sc.sync(m.values(), true)
+    keep(sc)
+    drawRoom(p)
+    drawFrame(p, sc, m, 0, new Map())
+    return p
+  }
+  const same = (a: Painter, b: Painter): boolean => a.data.every((v, i) => v === b.data[i])
+  const one = [sv(1, 0, { repo: 'r' })]
+  const none: SessionView[] = []
+  test('without a scene the state follows the data: set with a seated session, absent without', () => {
+    const sc = new Scene()
+    expect(sc.tableState(1, 0, 0, true)).toBe('set')
+    expect(sc.tableState(1, 0, 0, false)).toBe('absent')
+  })
+  test('a kept table wins over the data, until it is dropped', () => {
+    const sc = new Scene()
+    sc.keepTable(1, 0, 0, 'set')
+    expect(sc.tableState(1, 0, 0, false)).toBe('set')
+    expect(sc.tableState(1, 0, 1, false)).toBe('absent')
+    sc.keepTable(1, 0, 0, null)
+    expect(sc.tableState(1, 0, 0, false)).toBe('absent')
+  })
+  test('a table kept set on an empty island is drawn, with the rug of its island', () => {
+    const kept = frame(none, (sc) => sc.keepTable(0, 0, 0, 'set'))
+    expect(same(kept, frame(none))).toBe(false)
+    expect(same(kept, frame(one))).toBe(false) // one table, not the two of a used island
+  })
+  const gone = (state: 'absent' | 'in' | 'out') => frame(one, (sc) => { sc.keepTable(0, 0, 0, state); sc.keepTable(0, 0, 1, state) })
+  test('a table that is absent, carried in or carried away is not drawn, even on a used island: the three look the same, and not like the island set', () => {
+    expect(same(gone('absent'), gone('in'))).toBe(true)
+    expect(same(gone('absent'), gone('out'))).toBe(true)
+    expect(same(gone('absent'), frame(one))).toBe(false)
+  })
+  test('the rug goes with the last table: one table set keeps it, none removes it', () => {
+    const rug = rugColor('r')
+    const count = (p: Painter): number => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(rug.slice(i, i + 2), 16))
+      let n = 0
+      for (let i = 0; i < p.data.length; i += 4) if (p.data[i] === r && p.data[i + 1] === g && p.data[i + 2] === b) n++
+      return n
+    }
+    const half = frame(one, (sc) => sc.keepTable(0, 0, 1, 'absent'))
+    expect(count(frame(one))).toBeGreaterThan(200)
+    expect(count(half)).toBeGreaterThanOrEqual(count(frame(one))) // less desk on it
+    expect(count(gone('absent'))).toBe(0)
   })
 })

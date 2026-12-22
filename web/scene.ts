@@ -18,6 +18,10 @@ export const BOOK_MS = 1500 // taking a book from the shelf, or putting it back,
 export const HOLD_CAP_MS = 5000 // no hold lasts longer than this, whatever asked for it
 export const MEETING_GRACE_MS = 2000 // a meeting ends once its condition has been false this long (a parallel tool call must not break it)
 
+// The state of one table of an island (a desk row: two desks): not there, carried in by a mover, set down, carried away.
+export type TableState = 'absent' | 'in' | 'set' | 'out'
+export const tableKey = (floor: number, island: number, table: number): string => `${floor}:${island}:${table}`
+
 export type Walker = { pos: GridPt; path: GridPt[]; target: GridPt; home: GridPt; place: Place; spot: number | null; hyst: Hysteresis; floor: number; riding: number | null; repo: string }
 // key and family feed the look (see look.ts); they are kept here so an avatar that is walking out after its session is gone keeps its look.
 // The idle life: base is the floor of the session (home), whatever floor the avatar is on; act is what the plan gave it for this slot (null: its desk) and actRepo the repo of the floor of that act (null for the hall),
@@ -67,6 +71,7 @@ export class Scene {
   private metOff = new Map<number, number>() // id -> since when its meeting condition is false
   private metRepo = new Map<number, string>() // id -> the repo of the session when its meeting got a room: a floor change within it is a renumber
   private holds = new Map<number, number>() // id -> the clock time (mono) until which its avatar is not on the floor (it waits in the lift while the floor is built)
+  private tables = new Map<string, TableState>() // the tables a scene keeps in a state that is not the data's: a table set while its island is empty, absent while its island is used
   private snap = false // an instant sync is pending its first tick: the meetings and the idle places it finds are joined directly, with no walk and no ride
   private cfg: Config
   private planner = new Planner()
@@ -245,6 +250,16 @@ export class Scene {
   hold(ids: Iterable<number>, until: number, mono: number, cap = HOLD_CAP_MS): void {
     const end = Math.min(until, mono + cap)
     for (const id of ids) this.holds.set(id, end)
+  }
+
+  // The state of a table: what a scene keeps, and without one the data's (set when its island has a seated session).
+  tableState(floor: number, island: number, table: number, used: boolean): TableState {
+    return this.tables.get(tableKey(floor, island, table)) ?? (used ? 'set' : 'absent')
+  }
+
+  keepTable(floor: number, island: number, table: number, state: TableState | null): void {
+    if (state === null) this.tables.delete(tableKey(floor, island, table))
+    else this.tables.set(tableKey(floor, island, table), state)
   }
 
   held(id: number): boolean {

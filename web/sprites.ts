@@ -7,7 +7,7 @@ import { avatarRows, miniRows } from './art'
 import { handAngles } from './clock'
 import { DAY_LIGHT, lit, mixHex, moonT, sunT, type Light } from './daycycle'
 import { at, type P } from './proj'
-import { islandOf } from '../shared/wire'
+import { islandOf, ISLAND_SIZE } from '../shared/wire'
 import { deskItem, deskItems, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
 import { drawEffect, type Effects } from './effects'
 import { glow, tint } from './light'
@@ -976,19 +976,25 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const asleep = opts.asleep === true
   const here = [...sessions.values()].filter((s) => s.floor === floor)
   const repos = rugRepos(here)
-  // Only the islands somebody sits in are drawn; each fades in or out through `fades`.
+  // The second meeting room fades in and out through `fades`.
   const level = (key: string, on: boolean): number => (opts.fades ? opts.fades.level(`${floor}:${key}`, on, now) : on ? 1 : 0)
   const sat = new Set<number>()
   for (const s of here) if (s.seat !== null) sat.add(islandOf(s.seat))
-  const islands = ISLAND_ORIGINS.map((_, k) => level(`island:${k}`, sat.has(k) && islandOnFloor(floor, k)))
+  // The desks are drawn from the state of their table, which a scene keeps (movers carry the tables in and out) or the data gives at once. The rug goes with the first table set and the last carried away.
+  const tableSet = (i: number): boolean => {
+    const k = islandOf(i)
+    return scene.tableState(floor, k, Math.floor((i % ISLAND_SIZE) / 2), sat.has(k) && islandOnFloor(floor, k)) === 'set'
+  }
+  const setNow = DESKS.map((_, i) => tableSet(i))
+  const islands = ISLAND_ORIGINS.map((_, k) => (setNow.some((v, i) => v && islandOf(i) === k) ? 1 : 0))
   drawRugs(p, floor, repos, islands)
   // The hall shows both rooms; a repo floor the first, and the second only while a meeting is in it. The second room fades in and out like an island.
   const inUse = scene.roomsInUse(floor)
   const shut = scene.closedDoors(floor)
   const rooms = TABLES.map((_, r) => level(`room:${r}`, floor === 0 || r === 0 || inUse.has(r)))
   rooms.forEach((lv, r) => { if (lv > 0) meetingRug(p, r, lv) })
-  const feet = [...DECOR_FOOTPRINTS, ...LOUNGE_FOOTPRINTS, ...(floor === 0 ? HALL_FOOTPRINTS : []), ...DESK_FOOTPRINTS.filter((_, i) => (islands[islandOf(i)] as number) > 0), ...TABLE_FOOTPRINTS.filter((_, r) => (rooms[r] as number) > 0)]
-  const maskKey = `${floor === 0 ? 'h' : 'f'}:${islands.map((v) => (v > 0 ? 1 : 0)).join('')}:${rooms.map((v) => (v > 0 ? 1 : 0)).join('')}`
+  const feet = [...DECOR_FOOTPRINTS, ...LOUNGE_FOOTPRINTS, ...(floor === 0 ? HALL_FOOTPRINTS : []), ...DESK_FOOTPRINTS.filter((_, i) => setNow[i]), ...TABLE_FOOTPRINTS.filter((_, r) => (rooms[r] as number) > 0)]
+  const maskKey = `${floor === 0 ? 'h' : 'f'}:${setNow.map((v) => (v ? 1 : 0)).join('')}:${rooms.map((v) => (v > 0 ? 1 : 0)).join('')}`
   let mask = masks.get(maskKey)
   if (!mask) masks.set(maskKey, (mask = buildMask(CANVAS_W, CANVAS_H, feet)))
   applyMask(p, mask)
@@ -1005,8 +1011,8 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const night = asleep ? 0 : opts.light?.night ?? 0
   const away = opts.away ?? new Set<number>()
   DESKS.forEach((d, i) => {
-    const lv = islands[islandOf(i)] as number
-    if (lv <= 0) return
+    if (!setNow[i]) return
+    const lv = 1
     items.push({ depth: deskDepth(d), draw: () => {
       const typist = typists.get(i)
       const s = bySeat.get(i)
