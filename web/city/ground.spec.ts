@@ -1,0 +1,67 @@
+import { describe, expect, test } from 'bun:test'
+
+import { RD, RW } from '../layout'
+import { Brush, type Look } from './brush'
+import { CITY_END, CURB, ground, groundAt, HALF, Lights, ROADS_X, ROADS_Y } from './ground'
+import { HOUSES, PROPS, SHOPS } from './plan'
+
+const DAY: Look = { mul: [1, 1, 1], glow: 0, haze: [176, 222, 246], share: 0, shutters: false }
+const onRoad = (v: number, roads: readonly number[], half: number): boolean => roads.some((r) => Math.abs(v - r) < half)
+const boxes = [...HOUSES, ...SHOPS]
+
+describe('plan', () => {
+  test('no two buildings overlap', () => {
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i]!, b = boxes[j]!
+      expect(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0).toBe(true)
+    }
+  })
+  test('no building stands on a road or its kerb, or on our plot', () => {
+    for (const b of boxes) {
+      for (const r of ROADS_X) expect(b.x1 <= r - HALF - CURB || b.x0 >= r + HALF + CURB).toBe(true)
+      for (const r of ROADS_Y) expect(b.y1 <= r - HALF - CURB || b.y0 >= r + HALF + CURB).toBe(true)
+      expect(b.x1 <= 0 || b.x0 >= RW || b.y1 <= 0 || b.y0 >= RD).toBe(true)
+    }
+  })
+  test('nothing tall stands on the camera side', () => {
+    for (const h of HOUSES) expect(h.x0 > 18 || h.y0 > 19).toBe(false)
+  })
+  test('nothing of the plan stands on a road, and no car or person stays on the four streets around us', () => {
+    const streets = { x: [-5.175, 20.575], y: [-5.175, 21.575] }
+    for (const p of PROPS) {
+      expect(onRoad(p.x, ROADS_X, HALF) && p.t !== 'car').toBe(false)
+      expect(onRoad(p.y, ROADS_Y, HALF) && p.t !== 'car').toBe(false)
+      if (p.t === 'car') expect(onRoad(p.axis === 'y' ? p.x : p.y, p.axis === 'y' ? streets.x : streets.y, HALF)).toBe(false)
+      if (p.t === 'man') expect(p.x > 2 && p.x < 16 && p.y > 26).toBe(true) // only the one in the square
+    }
+  })
+})
+
+describe('ground', () => {
+  test('the two streets before us and the two behind are roads, our pavement is around the building', () => {
+    for (const [x, y] of [[20.575, 8], [8, 21.575], [-5.175, 8], [8, -5.175]] as const) expect(groundAt(x, y)).toMatch(/#4a4d5a|#e6dfb8/)
+    for (const [x, y] of [[8, 17.5], [16.5, 8], [-1, 8], [8, -1]] as const) expect(['#bfb9aa', '#c8c2b4']).toContain(groundAt(x, y))
+  })
+  test('the crossings are behind us only', () => {
+    const colours = (y: number) => new Set(Array.from({ length: 40 }, (_, i) => groundAt(-7 + i * 0.1, y)))
+    expect(colours(-2.4).has('#d6d3c8')).toBe(true)
+    expect(colours(19).has('#d6d3c8')).toBe(false)
+  })
+  test('the roads go on every 24 cells, on both sides', () => {
+    for (const roads of [ROADS_X, ROADS_Y]) for (let i = 1; i < roads.length; i++) expect(Math.abs(roads[i]! - roads[i - 1]! - 24)).toBeLessThan(2.8)
+    expect(groundAt(44.575, 60)).toMatch(/#4a4d5a|#e6dfb8/)
+  })
+  test('a lamp lights the ground under it and around it, a shop window the pavement before it', () => {
+    const l = new Lights([[0, 0]], [[10, 12, 0, 4]])
+    expect([l.at(0.2, 0.2, 0), l.at(2, 0, 0), l.at(2.6, 0, 1), l.at(2.6, 0, 0), l.at(4, 0, 1)]).toEqual([2, 1, 1, 0, 0])
+    expect([l.at(10.5, 2, 0), l.at(11.5, 2, 0), l.at(11.5, 2, 1), l.at(13, 2, 1)]).toEqual([1, 0, 1, 0])
+  })
+  test('the ground ends in the haze and covers every pixel nearer than that', () => {
+    const b = new Brush(300, 500, 150, 420, DAY)
+    ground(b, new Lights([], []))
+    const alpha = (y: number) => Array.from({ length: b.w }, (_, x) => b.buf[(y * b.w + x) * 4 + 3]!)
+    const end = b.oy + 6 + CITY_END * 6
+    expect(alpha(end - 45).every((a) => a === 0)).toBe(true)
+    for (const y of [end + 1, end + 80, 499]) expect(alpha(y).every((a) => a === 255)).toBe(true)
+  })
+})
