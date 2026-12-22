@@ -58,8 +58,8 @@ export class Brush {
   cover: Uint16Array | null = null // for each pixel, which thing covers it (0: the ground or nothing)
   hidden: ((i: number, x: number, y: number) => boolean) | null = null // a pixel that something in front covers is not drawn
 
-  constructor(readonly w: number, readonly h: number, readonly ox: number, readonly oy: number, readonly look: Look) {
-    this.buf = new Uint8ClampedArray(w * h * 4)
+  constructor(readonly w: number, readonly h: number, readonly ox: number, readonly oy: number, readonly look: Look, into?: Uint8ClampedArray) {
+    this.buf = into?.fill(0) ?? new Uint8ClampedArray(w * h * 4) // `into` must be w * h * 4 long
   }
 
   X(gx: number, gy: number): number {

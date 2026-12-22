@@ -20,6 +20,7 @@ export class Backdrop {
   private cover: Cover | null = null
   private view: View | null = null
   private streets = new StreetTick()
+  private street: ImageData | null = null // the street layer's buffer, reused: a page-sized one ten times a second would churn
 
   private fit(l: Layer, v: View, a: Area): void {
     if (l.canvas.width !== a.w || l.canvas.height !== a.h) {
@@ -79,8 +80,9 @@ export class Backdrop {
     }
     if (todo === 'clear') this.life.ctx.clearRect(0, 0, v.w, v.h)
     else {
-      const { buf } = drawLife({ area, city, look: lookOf(light, weather, minutes), t: Date.now(), minutes, weather })
-      this.life.ctx.putImageData(new ImageData(buf as Uint8ClampedArray<ArrayBuffer>, v.w, v.h), 0, 0)
+      if (this.street?.width !== v.w || this.street.height !== v.h) this.street = new ImageData(v.w, v.h)
+      drawLife({ area, city, look: lookOf(light, weather, minutes), t: Date.now(), minutes, weather, into: this.street.data })
+      this.life.ctx.putImageData(this.street, 0, 0)
     }
   }
 }

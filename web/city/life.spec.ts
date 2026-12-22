@@ -91,6 +91,15 @@ describe('street life', () => {
     expect(reachSlots(0.8, PEOPLE_SLOT_MS) * (PEOPLE_SLOT_MS / 1000)).toBeGreaterThanOrEqual((2 * LANE_END) / 0.8)
     expect(reachSlots(3, CAR_SLOT_MS) * (CAR_SLOT_MS / 1000)).toBeGreaterThanOrEqual((2 * LANE_END) / 3)
   })
+  test('a reused buffer gets the same bytes as a fresh one, whatever it held', () => {
+    const into = new Uint8ClampedArray(PAGE.w * PAGE.h * 4).fill(77)
+    const city = real()
+    for (const [t, m] of [[T0, DAY], [T0 + 20_000, NIGHT], [T0 + 40_000, DAY]] as const) {
+      const reused = drawLife({ area: PAGE, city, look: look(m), t, minutes: m, weather: 'rain', into })
+      expect(reused.buf).toBe(into)
+      expect(Buffer.compare(reused.buf, life(t, city, { minutes: m, weather: 'rain' }).buf)).toBe(0)
+    }
+  })
   test('the street is the same on a larger page', () => {
     const large: Area = { w: 700, h: 434, ox: 356, oy: 91 }
     const a = life(T0, none()).buf, b = life(T0, none(), { area: large }).buf

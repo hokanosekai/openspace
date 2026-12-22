@@ -108,12 +108,12 @@ function driven(b: Brush, c: Car, axis: 'x' | 'y'): void {
 
 // What the city drawing says covers each of its pixels: a walker or a car is not drawn where something in front of it stands.
 export type Cover = { area: Area; cover: Uint16Array; corners: Float32Array }
-export type LifeIn = { area: Area; city: Cover; look: Look; t: number; minutes: number; weather: WeatherKind }
+export type LifeIn = { area: Area; city: Cover; look: Look; t: number; minutes: number; weather: WeatherKind; into?: Uint8ClampedArray }
 
-// Draws the streets into a buffer as large as `area`, whose origin is the room's where the city stands now. Returns the buffer and how many it drew.
+// Draws the streets into a buffer as large as `area` (`into`, cleared first, or a new one), whose origin is the room's where the city stands now. Returns the buffer and how many it drew.
 export function drawLife(o: LifeIn): { buf: Uint8ClampedArray; count: number } {
   const st = streetAt(o.t, o.minutes, o.weather === 'rain' || o.weather === 'storm')
-  const b = new Brush(o.area.w, o.area.h, o.area.ox, o.area.oy, o.look)
+  const b = new Brush(o.area.w, o.area.h, o.area.ox, o.area.oy, o.look, o.into)
   const { area: c, cover, corners } = o.city
   const dx = c.ox - o.area.ox, dy = c.oy - o.area.oy
   let gx = 0, gy = 0
