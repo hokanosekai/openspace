@@ -62,6 +62,22 @@ describe('font', () => {
     expect(count(p)).toBe(3)
     expect([on(p, 0, 4), on(p, 2, 4), on(p, 4, 4)]).toEqual([true, true, true])
   })
+  test('the S keeps three full bars, so that it still reads once sheared along a wall, and stays in one piece', () => {
+    expect(glyphOf('S')).toEqual(['###', '#..', '###', '..#', '###'])
+    for (const slope of [0.5, -0.5]) {
+      const p = draw('S', slope)
+      const left = new Set<number>()
+      for (let i = 0; i < p.w * p.h; i++) if ((p.data[i * 4 + 3] as number) > 0) left.add(i)
+      const todo = [left.values().next().value as number]
+      left.delete(todo[0]!)
+      while (todo.length > 0) {
+        const at = todo.pop()!
+        for (const d of [-p.w - 1, -p.w, -p.w + 1, -1, 1, p.w - 1, p.w, p.w + 1]) if (left.delete(at + d)) todo.push(at + d)
+      }
+      expect(left.size).toBe(0)
+    }
+    expect(textWidth('S')).toBe(3)
+  })
   test('a slope shears the text: the right end sits lower for +1/2, higher for -1/2', () => {
     const rows = (p: Painter, x: number): number[] => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((y) => on(p, x, y))
     const flat = rows(draw('AAA'), 12)
