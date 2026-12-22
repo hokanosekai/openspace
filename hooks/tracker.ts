@@ -1,5 +1,5 @@
 // What the mod knows about its session, and the wire bodies each engine fact turns into. No engine calls here.
-import type { AgentSnap, Body, Limit } from '../shared/wire'
+import { TITLE_MAX, type AgentSnap, type Body, type Effort, type Limit } from '../shared/wire'
 import { lastSegment, redact } from '../shared/redact'
 import { isHome } from './repo'
 
@@ -26,6 +26,9 @@ export class Tracker {
   ctxTokens = 0
   ctxWindow = 0
   limits: Limit[] = []
+  title: string | undefined // unknown until the session file was read
+  branch: string | undefined
+  effort: Effort | undefined
   private costAtTurnStart = 0
   private agents = new Map<string, AgentSnap>()
   private pending = new Map<string, string | undefined>() // asks a person was shown (perm asked was emitted)
@@ -41,6 +44,10 @@ export class Tracker {
     this.label = label ? redact(label, 60) : undefined
     this.started = true
     return { kind: 'session', cwdName: this.cwdName, repo: this.repo, ...(this.model ? { model: this.model } : {}), ...(this.label ? { label: this.label } : {}) }
+  }
+
+  named(title: string): void {
+    this.title = redact(title, TITLE_MAX)
   }
 
   turnStart(cost: number): Body {
@@ -236,6 +243,7 @@ export class Tracker {
       this.calls.clear()
       this.ended.clear()
       this.turnActive = false
+      this.title = undefined
     }
     return { kind: 'bye', reason }
   }
@@ -246,6 +254,7 @@ export class Tracker {
       ctxTokens: this.ctxTokens, ctxWindow: this.ctxWindow, cost: this.cost, cwdName: this.cwdName, ...(this.repo ? { repo: this.repo } : {}), model: this.model,
       ...(this.label ? { label: this.label } : {}),
       ...(this.limits.length > 0 ? { limits: this.limits.map((l) => ({ ...l })) } : {}),
+      ...(this.title === undefined ? {} : { title: this.title }), ...(this.branch ? { branch: this.branch } : {}), ...(this.effort ? { effort: this.effort } : {}),
     }
   }
 }

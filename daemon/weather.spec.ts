@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { Limit } from '../shared/wire'
+import type { AgentKind, Limit } from '../shared/wire'
 import { READING_MS, weatherOf } from './weather'
 
-const s = (limits: Limit[], limitsAt = 1000, stale = false) => ({ limits, limitsAt, stale })
+const s = (limits: Limit[], limitsAt = 1000, stale = false, agent: AgentKind = 'claude-code') => ({ limits, limitsAt, stale, agent })
 
 describe('weatherOf', () => {
   test('null with no reading at all', () => {
@@ -25,6 +25,10 @@ describe('weatherOf', () => {
   test('a window whose reset has passed counts as 0 and drops its reset time', () => {
     expect(weatherOf([s([{ kind: 'five_hour', pct: 90, resetsAt: 1500 }])], 2000)).toEqual({ kind: 'five_hour', pct: 0 })
     expect(weatherOf([s([{ kind: 'five_hour', pct: 90, resetsAt: 1500 }]), s([{ kind: 'seven_day', pct: 10 }])], 2000)).toEqual({ kind: 'seven_day', pct: 10 })
+  })
+  test('the quota of another tool is another plan: it does not make the weather', () => {
+    expect(weatherOf([s([{ kind: 'five_hour', pct: 99 }], 1000, false, 'codex')], 2000)).toBeNull()
+    expect(weatherOf([s([{ kind: 'five_hour', pct: 99 }], 1000, false, 'codex'), s([{ kind: 'five_hour', pct: 12 }])], 2000)?.pct).toBe(12)
   })
   test('a tie goes to the 5 hour window', () => {
     expect(weatherOf([s([{ kind: 'seven_day', pct: 40 }, { kind: 'five_hour', pct: 40 }])], 2000)?.kind).toBe('five_hour')

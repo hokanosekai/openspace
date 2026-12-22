@@ -1,5 +1,5 @@
 // The daemon's state and the deterministic fold of wire events into it (no I/O, the clock is an argument).
-import { MAX_SESSIONS, HALL_SEATS, PID_MAX, SEATS, type AgentKind, type AgentView, type Flight, type Limit, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
+import { MAX_SESSIONS, HALL_SEATS, PID_MAX, SEATS, type AgentKind, type AgentView, type Details, type Effort, type Flight, type Limit, type Mode, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
 import { floorFor, floorsOf, repoKey, type FloorSession } from './floors'
 
 export type Session = {
@@ -17,6 +17,8 @@ export type Session = {
   recent: RecentEvent[]
   limits: Limit[]
   limitsAt: number
+  title: string; branch: string; effort?: Effort; mode?: Mode
+  turnStartedAt: number | null; turns: number; toolCalls: number
 }
 export type Outbound = { from: number; to: string; at: number }
 export type State = { sessions: Map<number, Session>; byKey: Map<string, number>; nextId: number; outbound: Outbound[]; floorBorn: Map<string, number> }
@@ -44,6 +46,8 @@ export function view(s: Session): SessionView {
     agents: [...s.agents.values()].map((a) => ({ ...a })), ...(s.tool ? { tool: s.tool } : {}),
     ctxTokens: s.ctxTokens, ctxWindow: s.ctxWindow, cost: s.cost, arrivedAt: s.arrivedAt,
     idleSince: status === 'idle' ? s.idleSince : null, lastToolFailedAt: s.failedAt, recent: [...s.recent],
+    title: s.title, branch: s.branch, ...(s.effort ? { effort: s.effort } : {}), ...(s.mode ? { mode: s.mode } : {}), limits: s.limits.map((l) => ({ ...l })),
+    turnStartedAt: s.turnActive ? s.turnStartedAt : null, turns: s.turns, toolCalls: s.toolCalls,
   }
 }
 
@@ -75,6 +79,7 @@ function create(state: State, e: WireEvent, now: number): Session {
     id, pid: e.pid, agent, key: agent === 'claude-code' ? null : keyOf(agent, e.sid), sid: '', epoch: Number.NaN, lastSeq: -1, label: '', cwdName: '', repo: '', displayName: '', named: false,
     model: '', seat: null, floor: 0, floorKey: '', placed: false, arrivedAt: now, idleSince: now, failedAt: null, agents: new Map(), tools: new Map(), ctxTokens: 0, ctxWindow: 0, cost: 0,
     pendingPerms: new Set(), turnActive: false, stale: false, staleSince: null, lastSeen: now, recent: [], limits: [], limitsAt: 0,
+    title: '', branch: '', turnStartedAt: null, turns: 0, toolCalls: 0,
   }
   s.displayName = nameFor(state, agent === 'claude-code' ? `pid ${e.pid}` : agent, id)
   state.sessions.set(id, s)
@@ -93,6 +98,18 @@ function identify(state: State, s: Session, cwdName: string, label: string | und
   if (!s.named && (s.label || s.cwdName)) {
     s.displayName = nameFor(state, s.label || s.cwdName, s.id)
     s.named = true
+  }
+}
+
+// A missing field keeps the last value: a log read that found nothing must not blank the panel.
+function describe(s: Session, e: Details & { limits?: Limit[] }, now: number): void {
+  if (e.title !== undefined) s.title = e.title
+  if (e.branch !== undefined) s.branch = e.branch
+  if (e.effort) s.effort = e.effort
+  if (e.mode) s.mode = e.mode
+  if (e.limits) {
+    s.limits = e.limits
+    s.limitsAt = now
   }
 }
 
@@ -152,7 +169,7 @@ export function remove(state: State, id: number, fx: Effects): void {
 export function resolveTo(state: State, from: number, to: string): number | null {
   const t = to.trim().toLowerCase()
   const others = [...state.sessions.values()].filter((s) => s.id !== from)
-  for (const key of ['displayName', 'label', 'cwdName'] as const) {
+  for (const key of ['title', 'displayName', 'label', 'cwdName'] as const) {
     const hit = others.find((s) => s[key] !== '' && s[key].toLowerCase() === t)
     if (hit) return hit.id
   }
@@ -190,14 +207,18 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
     case 'session':
       identify(state, s, e.cwdName, e.label, e.repo)
       if (e.model) s.model = e.model
+      describe(s, e, now)
       break
     case 'turn':
       if (e.phase === 'start') {
         s.turnActive = true
+        s.turnStartedAt = now
+        s.turns++
         s.failedAt = null
         note(s, now, 'turn started')
       } else {
         s.turnActive = false
+        s.turnStartedAt = null
         s.failedAt = null
         // Claude Code background agents can still ask after the main turn ends; the other agents have no such case and may lose the settle
         if (s.agent !== 'claude-code') s.pendingPerms.clear()
@@ -238,6 +259,7 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
       if (e.phase === 'start') {
         if (a) a.tool = e.tool
         else if (!e.agentId) {
+          if (!s.tools.has(e.id)) s.toolCalls++
           s.tools.delete(e.id)
           if (s.tools.size < CAP) s.tools.set(e.id, e.tool)
           syncTool(s)
@@ -272,7 +294,11 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
         s.agents.clear()
         s.pendingPerms.clear()
         s.turnActive = false
+        s.turnStartedAt = null
         s.failedAt = null
+        s.title = '' // the next heartbeat brings the new one
+        s.turns = 0
+        s.toolCalls = 0
         clearTools(s)
         note(s, now, '/clear')
       } else remove(state, s.id, fx)
@@ -281,15 +307,15 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
       identify(state, s, e.cwdName, e.label, e.repo)
       if (e.model) s.model = e.model
       s.turnActive = e.turnActive
-      if (!e.turnActive) clearTools(s)
+      if (!e.turnActive) {
+        s.turnStartedAt = null
+        clearTools(s)
+      }
       s.pendingPerms = new Set(e.pendingPerms.slice(0, CAP))
       s.ctxTokens = e.ctxTokens
       if (e.ctxWindow) s.ctxWindow = e.ctxWindow
       s.cost = e.cost
-      if (e.limits) {
-        s.limits = e.limits
-        s.limitsAt = now
-      }
+      describe(s, e, now)
       const prev = s.agents
       s.agents = new Map(e.agents.slice(0, CAP).map((a) => {
         const task = a.task ?? prev.get(a.agentId)?.task

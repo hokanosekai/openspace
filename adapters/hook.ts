@@ -3,6 +3,8 @@
 import type { WireEvent } from '../shared/wire'
 import { mapAntigravity } from './antigravity'
 import { mapCodex } from './codex'
+import { repoFromDir, type Reader } from './common'
+import { logs } from './logs'
 import { portOf, post, tokenOf } from './send'
 
 export const MAX_STDIN = 1024 * 1024
@@ -24,15 +26,15 @@ export async function readCapped(stream: AsyncIterable<Uint8Array>, max = MAX_ST
   return Buffer.concat(chunks).toString('utf8')
 }
 
-export function eventsFor(agent: string, event: string, raw: string, ppid: number): WireEvent[] {
+export function eventsFor(agent: string, event: string, raw: string, ppid: number, reader: Reader = logs()): WireEvent[] {
   let payload: unknown
   try {
     payload = JSON.parse(raw)
   } catch {
     return []
   }
-  if (agent === 'codex') return mapCodex(event, payload, ppid)
-  if (agent === 'antigravity') return mapAntigravity(event, payload, ppid)
+  if (agent === 'codex') return mapCodex(event, payload, ppid, repoFromDir, reader)
+  if (agent === 'antigravity') return mapAntigravity(event, payload, ppid, repoFromDir, reader)
   return []
 }
 

@@ -1,14 +1,14 @@
-// The weather of the page: the most used quota window across the live sessions. Pure, the clock is an argument.
-import type { Limit, Weather } from '../shared/wire'
+// The weather of the page: the most used quota window across the live Claude Code sessions (another tool runs on another plan: mixing them would say nothing true). Pure, the clock is an argument.
+import type { AgentKind, Limit, Weather } from '../shared/wire'
 
 export const READING_MS = 10 * 60_000 // a reading this old (or older) is ignored
 
-export type Reading = { limits: readonly Limit[]; limitsAt: number; stale: boolean }
+export type Reading = { limits: readonly Limit[]; limitsAt: number; stale: boolean; agent: AgentKind }
 
 export function weatherOf(sessions: Iterable<Reading>, now: number): Weather | null {
   let best: Weather | null = null
   for (const s of sessions) {
-    if (s.stale || now - s.limitsAt > READING_MS) continue
+    if (s.agent !== 'claude-code' || s.stale || now - s.limitsAt > READING_MS) continue
     for (const l of s.limits) {
       const over = l.resetsAt !== undefined && l.resetsAt <= now
       const pct = over ? 0 : l.pct

@@ -176,3 +176,17 @@ describe('agent field', () => {
     expect(parseEvent({ ...bye, pid: PID_MAX + 1 })).toBeNull()
   })
 })
+
+describe('session details', () => {
+  const at = { pid: 1, sid: 's', epoch: 0, seq: 0 }
+  test('known values pass, on a session and on a heartbeat', () => {
+    const d = { title: 'Fix the lift', branch: 'feat/x', effort: 'xhigh', mode: 'acceptEdits' }
+    for (const kind of ['session', 'hb']) expect(parseEvent({ ...at, kind, cwdName: 'a', ...d })).toMatchObject(d)
+    expect(parseEvent({ ...at, kind: 'session', cwdName: 'a', limits: [{ kind: 'five_hour', pct: 3 }] })).toMatchObject({ limits: [{ kind: 'five_hour', pct: 3 }] })
+  })
+  test('unknown words and wrong types are dropped, long texts are cut', () => {
+    const e = parseEvent({ ...at, kind: 'session', cwdName: 'a', title: 't'.repeat(200), branch: 7, effort: 'huge', mode: 'root', limits: 'x' }) as unknown as Record<string, unknown>
+    expect(e.title).toBe('t'.repeat(80))
+    for (const k of ['branch', 'effort', 'mode', 'limits']) expect(e).not.toHaveProperty(k)
+  })
+})

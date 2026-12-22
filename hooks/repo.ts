@@ -19,23 +19,30 @@ export function isHome(dir: string, home: string): boolean {
   return home !== '' && bare(dir) === bare(home)
 }
 
-// `exists` is `$.fs.exists`; a probe that rejects (refused path, missing API) counts as a miss. Falls back to the folder name.
-// A .git at the home folder (a dotfiles repo) is not a session's repo: the walk stops there and the folder name stands in; cwd = home has no repo at all ('').
-export async function repoName(exists: (path: string) => Promise<boolean>, cwd: string, home = ''): Promise<string> {
-  if (isHome(cwd, home)) return ''
+// The folder that holds the .git, null when there is none below the home folder.
+// `exists` is `$.fs.exists`; a probe that rejects (refused path, missing API) counts as a miss.
+// A .git at the home folder (a dotfiles repo) is not a session's repo: the walk stops there and the folder name stands in; cwd = home has no repo at all.
+export async function repoRoot(exists: (path: string) => Promise<boolean>, cwd: string, home = ''): Promise<string | null> {
   let dir: string | null = cwd
   let steps = 0
   while (dir !== null && steps < MAX_UP) {
-    if (isHome(dir, home)) return lastSegment(cwd)
+    if (isHome(dir, home)) return null
     let found = false
     try {
       found = await exists(`${dir.replace(/[\\/]+$/, '')}/.git`)
     } catch {
       found = false
     }
-    if (found) return lastSegment(dir) || lastSegment(cwd)
+    if (found) return dir
     dir = parentOf(dir)
     steps++
   }
-  return lastSegment(cwd)
+  return null
+}
+
+// The name of the repo: its root folder, else the session's folder, '' for the home folder.
+export const nameOfRoot = (root: string | null, cwd: string, home = ''): string => (isHome(cwd, home) ? '' : (root && lastSegment(root)) || lastSegment(cwd))
+
+export async function repoName(exists: (path: string) => Promise<boolean>, cwd: string, home = ''): Promise<string> {
+  return nameOfRoot(await repoRoot(exists, cwd, home), cwd, home)
 }

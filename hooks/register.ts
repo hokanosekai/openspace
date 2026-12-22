@@ -1,11 +1,12 @@
 // openspace: report this session's activity to the local openspaced daemon. Observes only: every event goes on untouched.
 import type { Register } from 'claude-code'
 
-import type { Body, Limit } from '../shared/wire'
+import { branchOf, gitDirOf } from '../shared/git'
+import { effortOf, type Body, type Limit } from '../shared/wire'
 import { commandText } from './command'
 import { limitsOf } from './limits'
 import { flush, Outbox, type Ctx } from './send'
-import { repoName } from './repo'
+import { nameOfRoot, repoRoot } from './repo'
 import { Tracker } from './tracker'
 
 const FLUSH_MS = 250
@@ -14,6 +15,7 @@ const REPO_BUDGET_MS = 300 // how long the .git walk may take before the session
 export const ASK_GRACE_MS = 1200 // how long a checked ask may stay silent before it counts as a dialog
 
 let ctx: Ctx | null = null
+let gitRoot: string | null = null // the folder that holds the .git of this session
 let commandRegistered = false
 const graceTimers = new Map<string, { cancel: () => void }>()
 const looked = new Set<string>() // agent ids already looked up in $.agent.list(), once each
@@ -31,13 +33,47 @@ async function guard(f: () => Promise<void>): Promise<void> {
   }
 }
 
+const configDir = async ($: any): Promise<string> => (await $.env.get('CLAUDE_CONFIG_DIR')) || `${await $.env.get('HOME')}/.claude`
+
 async function readToken($: any): Promise<string> {
   try {
-    const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${await $.env.get('HOME')}/.claude`
-    return String(await $.fs.read(`${dir}/openspace/token`)).trim()
+    return String(await $.fs.read(`${await configDir($)}/openspace/token`)).trim()
   } catch {
     return ''
   }
+}
+
+// The name Claude Code keeps for the session (given with /rename, or made from the conversation). Only that field is taken from its file.
+async function readName($: any, pid: number): Promise<string | undefined> {
+  try {
+    const name = JSON.parse(String(await $.fs.read(`${await configDir($)}/sessions/${pid}.json`)))?.name
+    return typeof name === 'string' ? name : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function readBranch($: any, root: string | null): Promise<string | undefined> {
+  if (root === null) return undefined
+  const git = `${root.replace(/[\\/]+$/, '')}/.git`
+  try {
+    return branchOf(String(await $.fs.read(`${git}/HEAD`)))
+  } catch {
+    // a worktree: .git is a file
+  }
+  try {
+    const real = gitDirOf(String(await $.fs.read(git)), root)
+    return real ? branchOf(String(await $.fs.read(`${real}/HEAD`))) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function describe($: any, c: Ctx): Promise<void> {
+  const sid = c.sid
+  const [name, branch] = await Promise.all([readName($, c.outbox.pid), readBranch($, gitRoot)])
+  if (name !== undefined && c.sid === sid) c.tracker.named(name)
+  if (branch) c.tracker.branch = branch
 }
 
 async function sidOf($: any): Promise<string> {
@@ -103,6 +139,8 @@ async function heartbeat($: any): Promise<void> {
   } catch {
     // the agent set stays as it was
   }
+  await describe($, ctx)
+  if (!ctx) return
   // before start() the empty folder would read as the home folder, and the daemon would seat the session in the hall
   if (ctx.tracker.started) emit([ctx.tracker.heartbeat()])
 }
@@ -154,11 +192,15 @@ async function announce($: any, cwd: string, label: string | undefined): Promise
     } catch {
       // no timer: the walk alone decides
     }
-    const repo = await repoName((p) => $.fs.exists(p), cwd, c.tracker.home)
+    const root = await repoRoot((p) => $.fs.exists(p), cwd, c.tracker.home)
+    const repo = nameOfRoot(root, cwd, c.tracker.home)
     if (sent) {
       // late: the folder fallback went out, the real repo follows as a second session body
       if (ctx === c && repo && repo !== c.tracker.repo) emit([c.tracker.start(cwd, label, repo)])
     } else send(repo)
+    gitRoot = root
+    await describe($, c)
+    if (ctx === c) emit([c.tracker.heartbeat()])
   } catch {
     send()
   }
@@ -205,6 +247,7 @@ function stepStarted(e: any): void {
 
 async function step($: any, e: any): Promise<void> {
   if (!ctx || e.agentId) return
+  ctx.tracker.effort = effortOf(e.effort) ?? ctx.tracker.effort
   const u = await usageOf($)
   emit([ctx.tracker.step(undefined, e.model ? String(e.model) : undefined, u.ctxTokens, u.ctxWindow)])
 }

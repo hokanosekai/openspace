@@ -802,3 +802,39 @@ describe('turn end and permissions', () => {
     expect(s.seat).toBe(0)
   })
 })
+
+describe('what the panel tells of a session', () => {
+  const session = (over: Record<string, unknown> = {}) => ev({ kind: 'session', cwdName: 'app', repo: 'app', ...over } as Body)
+  const hb = (over: Record<string, unknown> = {}) => ev({ kind: 'hb', agents: [], turnActive: false, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'app', model: '', ...over } as Body)
+
+  test('name, branch, effort, mode and quota are kept until another value comes', () => {
+    const st = emptyState()
+    const limits = [{ kind: 'five_hour' as const, pct: 31 }]
+    feed(st, session({ title: 'Fix the lift', branch: 'main', effort: 'high', mode: 'plan', limits }), session(), hb())
+    expect(view(one(st))).toMatchObject({ title: 'Fix the lift', branch: 'main', effort: 'high', mode: 'plan', limits })
+    feed(st, hb({ title: 'Renamed', branch: 'feat/x' }))
+    expect(view(one(st))).toMatchObject({ title: 'Renamed', branch: 'feat/x', effort: 'high' })
+  })
+  test('turns, main-thread tools and the start of the running turn', () => {
+    const st = emptyState()
+    feed(st, session(), ev({ kind: 'turn', phase: 'start' }), ev({ kind: 'tool', phase: 'start', id: 'a', tool: 'Bash' }), ev({ kind: 'tool', phase: 'start', id: 'a', tool: 'Bash' }), ev({ kind: 'tool', phase: 'start', id: 'b', tool: 'Read', agentId: 'x' }))
+    expect(view(one(st))).toMatchObject({ turns: 1, toolCalls: 1, turnStartedAt: 1000 })
+    feed(st, ev({ kind: 'turn', phase: 'end' }))
+    expect(view(one(st))).toMatchObject({ turns: 1, toolCalls: 1, turnStartedAt: null })
+  })
+  test('a turn the daemon did not see start has no start time', () => {
+    const st = emptyState()
+    feed(st, hb({ turnActive: true }))
+    expect(view(one(st))).toMatchObject({ status: 'working', turnStartedAt: null })
+  })
+  test('/clear forgets the name and the counters', () => {
+    const st = emptyState()
+    feed(st, session({ title: 'Fix the lift', branch: 'main' }), ev({ kind: 'turn', phase: 'start' }), ev({ kind: 'bye', reason: 'clear' }))
+    expect(view(one(st))).toMatchObject({ title: '', branch: 'main', turns: 0, toolCalls: 0, turnStartedAt: null })
+  })
+  test('a message finds its target by session name first', () => {
+    const st = emptyState()
+    feed(st, session(), { ...session({ title: 'api' }), pid: 43 } as WireEvent, { ...session({ cwdName: 'api', repo: 'api' }), pid: 44 } as WireEvent)
+    expect(resolveTo(st, 42, 'API')).toBe(43)
+  })
+})

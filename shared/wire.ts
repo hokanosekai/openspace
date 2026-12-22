@@ -15,10 +15,21 @@ export type AgentKind = (typeof AGENT_KINDS)[number]
 export const AGENT_NAMES: Readonly<Record<AgentKind, string>> = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' }
 const isAgentKind = (v: unknown): v is AgentKind => AGENT_KINDS.some((k) => k === v)
 
+export const TITLE_MAX = 80
+export const BRANCH_MAX = 60
+export const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+export type Effort = (typeof EFFORTS)[number]
+export const MODES = ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions'] as const
+export type Mode = (typeof MODES)[number]
+export const effortOf = (v: unknown): Effort | undefined => EFFORTS.find((x) => x === v)
+export const modeOf = (v: unknown): Mode | undefined => MODES.find((x) => x === v)
+// What a tool says of its session beyond its folder. All optional: a missing field keeps the value the daemon has.
+export type Details = { title?: string; branch?: string; effort?: Effort; mode?: Mode }
+
 // agent missing means claude-code, so an older mod keeps working. pid is the process the hook saw: the session's own for Claude Code, the tool's host process for the others.
 export type Base = { pid: number; sid: string; epoch: number; seq: number; agent?: AgentKind }
 export type Body =
-  | { kind: 'session'; cwdName: string; repo?: string; model?: string; label?: string }
+  | ({ kind: 'session'; cwdName: string; repo?: string; model?: string; label?: string; limits?: Limit[] } & Details)
   | { kind: 'turn'; phase: 'start' }
   | { kind: 'turn'; phase: 'end'; reason?: string; costAdded?: number; cost?: number }
   | { kind: 'step'; agentId?: string; ctxTokens?: number; ctxWindow?: number; model?: string }
@@ -30,7 +41,7 @@ export type Body =
   | { kind: 'tool'; phase: 'start' | 'end'; id: string; tool: string; agentId?: string; to?: string; ok?: false } // ok is sent only when the call failed or was refused
   | { kind: 'msg'; phase: 'in'; agentId?: string }
   | { kind: 'bye'; reason: string }
-  | { kind: 'hb'; agents: AgentSnap[]; turnActive: boolean; pendingPerms: string[]; ctxTokens: number; ctxWindow: number; cost: number; cwdName: string; repo?: string; model: string; label?: string; limits?: Limit[] }
+  | ({ kind: 'hb'; agents: AgentSnap[]; turnActive: boolean; pendingPerms: string[]; ctxTokens: number; ctxWindow: number; cost: number; cwdName: string; repo?: string; model: string; label?: string; limits?: Limit[] } & Details)
 export type WireEvent = Base & Body
 
 export type LimitKind = 'five_hour' | 'seven_day'
@@ -50,6 +61,12 @@ export type SessionView = {
   idleSince: number | null // ms epoch of the last turn end (or arrival) while the session is idle, null otherwise
   lastToolFailedAt: number | null // ms epoch of the last failed or refused main-thread tool call of the running turn, null otherwise: a flag, never an error text
   recent: RecentEvent[]
+  title: string // the name the tool gives the session, '' when it gives none
+  branch: string
+  effort?: Effort; mode?: Mode
+  limits: Limit[] // the plan quota this session last read
+  turnStartedAt: number | null // null when no turn runs, or when the daemon did not see it start
+  turns: number; toolCalls: number // main thread, since the daemon first saw the session
 }
 export type Flight = { from: number; to: number | null; at: number }
 export type Patch =
@@ -95,11 +112,14 @@ export function limitsOf(v: unknown): Limit[] {
   return out
 }
 
+const detailsOf = (o: Record<string, unknown>): Record<string, unknown> => ({ ...opt('title', str(o.title, TITLE_MAX)), ...opt('branch', str(o.branch, BRANCH_MAX)), ...opt('effort', effortOf(o.effort)), ...opt('mode', modeOf(o.mode)) })
+
 function bodyOf(o: Record<string, unknown>): Record<string, unknown> | null {
   switch (o.kind) {
     case 'session': {
       const cwdName = str(o.cwdName)
-      return cwdName === undefined ? null : { kind: 'session', cwdName, ...opt('repo', str(o.repo, REPO_MAX)), ...opt('model', str(o.model)), ...opt('label', str(o.label)) }
+      const limits = limitsOf(o.limits)
+      return cwdName === undefined ? null : { kind: 'session', cwdName, ...opt('repo', str(o.repo, REPO_MAX)), ...opt('model', str(o.model)), ...opt('label', str(o.label)), ...opt('limits', limits.length > 0 ? limits : undefined), ...detailsOf(o) }
     }
     case 'turn':
       if (o.phase === 'start') return { kind: 'turn', phase: 'start' }
@@ -142,7 +162,7 @@ function bodyOf(o: Record<string, unknown>): Record<string, unknown> | null {
         kind: 'hb', agents: agentsOf(o.agents), turnActive: o.turnActive === true, pendingPerms,
         ctxTokens: nonNeg(o.ctxTokens) ?? 0, ctxWindow: nonNeg(o.ctxWindow) ?? 0, cost: nonNeg(o.cost) ?? 0,
         cwdName: str(o.cwdName) ?? '', ...opt('repo', str(o.repo, REPO_MAX)), model: str(o.model) ?? '', ...opt('label', str(o.label)),
-        ...opt('limits', limits.length > 0 ? limits : undefined),
+        ...opt('limits', limits.length > 0 ? limits : undefined), ...detailsOf(o),
       }
     }
     default:

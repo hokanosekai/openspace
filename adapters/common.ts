@@ -3,10 +3,17 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 
 import { lastSegment } from '../shared/redact'
-import type { AgentKind, Body, WireEvent } from '../shared/wire'
+import type { AgentKind, Body, Details, Limit, WireEvent } from '../shared/wire'
 
 export type RepoOf = (dir: string) => string
-export type Mapper = (event: string, payload: unknown, ppid: number, repoOf?: RepoOf) => WireEvent[]
+// What the local logs of a tool add to its hook payload. The mappers stay pure: hook.ts hands them the real one (logs.ts), the specs a fake one or none.
+export type LogFacts = Pick<Details, 'title' | 'effort'> & { limits?: Limit[]; ctxTokens?: number; ctxWindow?: number }
+export type Reader = {
+  branch: (dir: string) => string | undefined
+  codex: (sid: string, transcript: string | undefined) => LogFacts
+  antigravity: (conversation: string, transcript: string | undefined) => LogFacts
+}
+export type Mapper = (event: string, payload: unknown, ppid: number, repoOf?: RepoOf, reader?: Reader) => WireEvent[]
 
 const MAX_UP = 64
 
@@ -33,23 +40,29 @@ export function isHome(dir: string, home: string = homedir()): boolean {
   return home !== '' && bare(dir) === bare(home)
 }
 
-// The base name of the nearest ancestor of dir that holds a .git, else of dir itself. Same rule as the Claude Code mod, so one repo is one floor.
-// A .git at the home folder is not a repo: the walk stops there and the folder name stands in; dir = home has no repo ('').
-export function repoFromDir(dir: string, exists: (path: string) => boolean = existsSync, home: string = homedir()): string {
-  if (isHome(dir, home)) return ''
+// The nearest ancestor of dir that holds a .git, null when there is none below the home folder. Same rule as the Claude Code mod, so one repo is one floor.
+// A .git at the home folder is not a repo: the walk stops there and the folder name stands in.
+export function rootOf(dir: string, exists: (path: string) => boolean = existsSync, home: string = homedir()): string | null {
   let cur = bare(dir)
   for (let i = 0; i < MAX_UP && cur !== ''; i++) {
-    if (isHome(cur, home)) return lastSegment(dir)
+    if (isHome(cur, home)) return null
     let found = false
     try {
       found = exists(`${cur}/.git`)
     } catch {
       found = false
     }
-    if (found) return lastSegment(cur) || lastSegment(dir)
+    if (found) return cur
     const cut = Math.max(cur.lastIndexOf('/'), cur.lastIndexOf('\\'))
     if (cut <= 0) break
     cur = cur.slice(0, cut)
   }
-  return lastSegment(dir)
+  return null
+}
+
+// The name of the repo of dir: its root folder, else dir itself; dir = home has no repo ('').
+export function repoFromDir(dir: string, exists: (path: string) => boolean = existsSync, home: string = homedir()): string {
+  if (isHome(dir, home)) return ''
+  const root = rootOf(dir, exists, home)
+  return (root && lastSegment(root)) || lastSegment(dir)
 }

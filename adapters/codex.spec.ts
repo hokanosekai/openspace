@@ -11,6 +11,7 @@ const repoOf = (d: string) => d.split('/').pop() as string
 const run = (r: Rec, over: Record<string, unknown> = {}) => mapCodex(r.event, { ...r.payload, ...over }, PPID, repoOf)
 const stamped = (sid: unknown) => ({ agent: 'codex', pid: PPID, sid, epoch: 0, seq: 0 })
 const SESSION = { kind: 'session', cwdName: 'openspace', repo: 'openspace', model: 'gpt-6-luna' }
+const MODE = { mode: 'default' } // PostModelRequest is the one event with no permission_mode
 const sidOf = (r: Rec) => r.payload.session_id as string
 const noAgent = (p: Record<string, unknown>) => p.agent_id === undefined
 const withAgent = (p: Record<string, unknown>) => typeof p.agent_id === 'string'
@@ -18,11 +19,11 @@ const withAgent = (p: Record<string, unknown>) => typeof p.agent_id === 'string'
 describe('mapCodex, one test per row', () => {
   test('SessionStart gives the session body', () => {
     const r = find(recs, 'SessionStart')
-    expect(run(r)).toEqual([{ ...SESSION, ...stamped(sidOf(r)) }])
+    expect(run(r)).toEqual([{ ...SESSION, ...MODE, ...stamped(sidOf(r)) }])
   })
   test('UserPromptSubmit gives session then turn start', () => {
     const r = find(recs, 'UserPromptSubmit')
-    expect(run(r)).toEqual([{ ...SESSION, ...stamped(sidOf(r)) }, { kind: 'turn', phase: 'start', ...stamped(sidOf(r)) }])
+    expect(run(r)).toEqual([{ ...SESSION, ...MODE, ...stamped(sidOf(r)) }, { kind: 'turn', phase: 'start', ...stamped(sidOf(r)) }])
   })
   test('a failed PostModelRequest ends the turn with reason failed', () => {
     const r = find(recs, 'PostModelRequest', (p) => p.status === 'failed')
@@ -32,13 +33,13 @@ describe('mapCodex, one test per row', () => {
     const r = find(recs, 'PostModelRequest', withAgent)
     expect(run(r, { status: 'failed' })).toEqual([])
   })
-  test('a completed PostModelRequest only refreshes the session', () => {
+  test('a completed PostModelRequest refreshes the session and its context', () => {
     const r = find(recs, 'PostModelRequest', (p) => p.status === 'completed' && noAgent(p))
-    expect(run(r)).toEqual([{ ...SESSION, ...stamped(sidOf(r)) }])
+    expect(run(r)).toEqual([{ ...SESSION, ...stamped(sidOf(r)) }, { kind: 'step', ctxTokens: (r.payload.token_usage as { total_tokens: number }).total_tokens, ...stamped(sidOf(r)) }])
   })
   test('Stop gives session then turn end', () => {
     const r = find(recs, 'Stop')
-    expect(run(r)).toEqual([{ ...SESSION, ...stamped(sidOf(r)) }, { kind: 'turn', phase: 'end', ...stamped(sidOf(r)) }])
+    expect(run(r)).toEqual([{ ...SESSION, ...MODE, ...stamped(sidOf(r)) }, { kind: 'turn', phase: 'end', ...stamped(sidOf(r)) }])
   })
   test('PreToolUse of the main thread gives a tool start without agentId', () => {
     const r = find(recs, 'PreToolUse', noAgent)

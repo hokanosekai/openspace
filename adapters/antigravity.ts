@@ -1,7 +1,7 @@
-// Antigravity hook payload to wire events. It reads only the fields named below and never a text field (lastUserInput, toolCall.args, result, error, transcriptPath, artifactDirectoryPath).
+// Antigravity hook payload to wire events. It reads only the fields named below and never a text field (lastUserInput, toolCall.args, result, error, artifactDirectoryPath). The transcript path only goes to the reader, never into an event.
 import { lastSegment, redact } from '../shared/redact'
 import type { Body, WireEvent } from '../shared/wire'
-import { isHome, nonEmpty, rec, repoFromDir, stamp, str, type RepoOf } from './common'
+import { isHome, nonEmpty, rec, repoFromDir, stamp, str, type LogFacts, type Reader, type RepoOf } from './common'
 
 const SCRATCH = /[\\/]antigravity[\\/]brain[\\/]/ // the per-conversation folder Antigravity uses when no workspace is open
 
@@ -13,21 +13,25 @@ function dirOf(p: Record<string, unknown>): string | undefined {
   return cwd && !SCRATCH.test(cwd) ? cwd : undefined
 }
 
-function sessionBody(p: Record<string, unknown>, repoOf: RepoOf): Body[] {
+function sessionBody(p: Record<string, unknown>, repoOf: RepoOf, facts: LogFacts, reader: Reader | undefined): Body[] {
   const found = dirOf(p)
   const dir = found && !isHome(found) ? found : undefined // the home folder is no workspace: the session is a scratch one
   const model = str(p.modelName)
+  const branch = dir ? reader?.branch(dir) : undefined
+  const { ctxTokens, ctxWindow: _, ...rest } = facts
   return [{
     kind: 'session',
     cwdName: dir ? redact(lastSegment(dir), 60) : '',
     ...(dir ? {} : { label: 'antigravity' }), // no folder: no repo floor, the name comes from the label
     ...(dir ? { repo: redact(repoOf(dir), 60) } : {}),
     ...(model ? { model: redact(model, 60) } : {}),
-  }]
+    ...(branch ? { branch } : {}),
+    ...rest,
+  }, ...(ctxTokens === undefined ? [] : [{ kind: 'step' as const, ctxTokens }])]
 }
 
 // Events are stamped with the root conversation id: a child conversation is a subagent of its root, never a session of its own.
-export function mapAntigravity(event: string, payload: unknown, ppid: number, repoOf: RepoOf = repoFromDir): WireEvent[] {
+export function mapAntigravity(event: string, payload: unknown, ppid: number, repoOf: RepoOf = repoFromDir, reader?: Reader): WireEvent[] {
   const p = rec(payload)
   const conv = p ? str(p.conversationId) : undefined
   if (!p || !conv) return []
@@ -57,6 +61,8 @@ export function mapAntigravity(event: string, payload: unknown, ppid: number, re
     default:
       return []
   }
-  const all = [...(isRoot ? sessionBody(p, repoOf) : []), ...bodies]
+  // PreInvocation comes before every model call: from the second one of a turn, the log holds the numbers of the call before
+  const read = isRoot && (event === 'PreInvocation' || event === 'Stop') ? reader : undefined
+  const all = [...(isRoot ? sessionBody(p, repoOf, read?.antigravity(root, str(p.transcriptPath)) ?? {}, read) : []), ...bodies]
   return all.length === 0 ? [] : stamp('antigravity', root, ppid, all)
 }
