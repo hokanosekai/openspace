@@ -4,7 +4,7 @@ import { lightAt } from '../daycycle'
 import { SLIDE_MS } from '../floors'
 import { skyColours } from '../sky'
 import { rgb } from './brush'
-import { cityArea, cityKey, cssTop, horizonArea, lookOf, offsets, Slide, viewOf, windowShare, windowStep } from './view'
+import { anchored, cityArea, cityKey, cssTop, horizonArea, lookOf, offsets, Slide, viewOf, windowShare, windowStep } from './view'
 
 const PAGE = viewOf(1500, 1000, 132, 92, 3)
 
@@ -34,6 +34,21 @@ describe('view', () => {
     const page = v.w * v.h * 4, city = cityArea(v), far = horizonArea(v)
     const facade = (v.w + 2) * (v.h - v.oy + 60 + 52 * 30) * 4 // a jump of thirty floors
     expect(3 * page + 2 * city.w * city.h * 4 + far.w * far.h * 4 + facade).toBeLessThan(60e6)
+  })
+})
+
+describe('a drawing kept while the page is resized', () => {
+  test('it stays on the grid of the room, at its new corner and scale, with the same buffer', () => {
+    for (const [left, top, scale] of [[132, 92, 3], [382, 217, 3], [20, -4, 2], [600.5, 300, 4]] as const) {
+      const v = anchored(PAGE, left, top, scale)
+      expect(v.scale).toBe(scale)
+      expect([v.w, v.h, v.ox, v.oy]).toEqual([PAGE.w, PAGE.h, PAGE.ox, PAGE.oy])
+      expect(v.left + v.ox * scale).toBeCloseTo(left + 212 * scale)
+      expect(v.top + v.oy * scale).toBeCloseTo(top + 60 * scale)
+    }
+  })
+  test('on the page it was drawn for, it does not move', () => {
+    expect(anchored(PAGE, 132, 92, 3)).toEqual(PAGE)
   })
 })
 

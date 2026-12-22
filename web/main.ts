@@ -127,9 +127,22 @@ function paintSky(): void {
 // Where the room's corner is on the page.
 const roomCorner = (): { left: number; top: number } => ({ left: (stage.clientWidth - CANVAS_W * scale) / 2, top: (stage.clientHeight - CANVAS_H * scale) / 2 })
 // The still layers of the city: nothing is done while their key is the same, whatever the floor.
+// Drawing them takes long, so a resize waits for the page to stop moving: meanwhile the old drawing follows the room.
+const CITY_WAIT = 150
+let cityTimer: ReturnType<typeof setTimeout> | null = null
 function paintCity(): void {
   const { left, top } = roomCorner()
-  backdrop.paint(viewOf(stage.clientWidth, stage.clientHeight, left, top, scale), light, skyKind, minutesNow())
+  if (cityTimer !== null) backdrop.anchor(left, top, scale)
+  else backdrop.paint(viewOf(stage.clientWidth, stage.clientHeight, left, top, scale), light, skyKind, minutesNow())
+}
+function deferCity(): void {
+  if (cityTimer !== null) clearTimeout(cityTimer)
+  cityTimer = setTimeout(() => {
+    cityTimer = null
+    paintCity() // for the page, the light and the weather of now
+    place()
+    tickLife()
+  }, CITY_WAIT)
 }
 // Redrawn when the shown floor, the light, the page or a window of a floor under the shown one changes: never per frame, and nothing is done when the picture would be the same.
 function paintFacade(force = false): void {
@@ -203,7 +216,10 @@ function resize(): void {
   place()
   tickLife()
 }
-addEventListener('resize', resize)
+addEventListener('resize', () => {
+  deferCity()
+  resize()
+})
 
 function tickLight(): void {
   const m = minutesNow()

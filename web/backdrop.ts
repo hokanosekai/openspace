@@ -1,7 +1,7 @@
 // The canvases of the city on the page: the horizon, the neighbours, the life of the streets and the camera side. The still ones are drawn when their key changes, and only moved otherwise.
 import type { Light } from './daycycle'
 import { drawCity, drawFront, drawHorizon, type Area } from './city/layers'
-import { cityArea, cityKey, cssTop, horizonArea, lookOf, offsets, type View } from './city/view'
+import { anchored, cityArea, cityKey, cssTop, horizonArea, lookOf, offsets, type View } from './city/view'
 import { drawLife, StreetTick, streetActive, type Cover } from './city/life'
 import type { WeatherKind } from './weather'
 
@@ -35,19 +35,30 @@ export class Backdrop {
     l.ctx.putImageData(new ImageData(buf as Uint8ClampedArray<ArrayBuffer>, a.w, a.h), 0, 0)
   }
 
+  private refit(v: View): void {
+    const city = cityArea(v)
+    this.fit(this.horizon, v, horizonArea(v))
+    this.fit(this.city, v, city)
+    this.fit(this.front, v, city)
+  }
+
+  // Keeps what is drawn on the room without drawing it again, for a page being resized. The life follows at its next tick.
+  anchor(roomLeft: number, roomTop: number, scale: number): void {
+    if (!this.view) return
+    this.view = anchored(this.view, roomLeft, roomTop, scale)
+    this.refit(this.view)
+  }
+
   // Draws the still layers for this page, light, weather and hour, unless they already show it. The buffers are dropped once copied; only what covers what is kept.
   paint(v: View, light: Light, weather: WeatherKind, minutes: number): void {
     this.view = v
     const key = cityKey(v, weather, minutes)
-    const city = cityArea(v), far = horizonArea(v)
     if (key === this.key) {
-      // the same picture, maybe half a pixel further
-      this.fit(this.horizon, v, far)
-      this.fit(this.city, v, city)
-      this.fit(this.front, v, city)
+      this.refit(v) // the same picture, maybe half a pixel further
       return
     }
     this.key = key
+    const city = cityArea(v), far = horizonArea(v)
     const look = lookOf(light, weather, minutes)
     this.show(this.horizon, v, far, drawHorizon(far, look))
     const drawn = drawCity(city, look)

@@ -17,6 +17,9 @@ export function viewOf(pageW: number, pageH: number, roomLeft: number, roomTop: 
   return { scale, left: roomLeft - kx * scale, top: roomTop - ky * scale, ox: kx + ORIGIN.x, oy: ky + ORIGIN.y, w: kx + Math.ceil((pageW - roomLeft) / scale), h: ky + Math.ceil((pageH - roomTop) / scale) }
 }
 
+// A drawing kept while the page is resized: the same buffer, put back on the room at its new corner and scale. It may not reach the edges of a page that grew.
+export const anchored = (v: View, roomLeft: number, roomTop: number, scale: number): View => ({ ...v, scale, left: roomLeft - (v.ox - ORIGIN.x) * scale, top: roomTop - (v.oy - ORIGIN.y) * scale })
+
 // The buffer of a layer: as wide as the page, from `from` px above the room's origin (negative) down to the bottom of the page on the hall. Going up only moves it down.
 const areaOf = (v: View, from: number): Area => ({ w: v.w, h: v.h - v.oy - from, ox: v.ox, oy: -from })
 export const cityArea = (v: View): Area => areaOf(v, CITY_TOP)
