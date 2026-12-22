@@ -51,6 +51,7 @@ Layers, back to front:
   - only the four streets around our building have life. The others may have parked cars.
 - **Far away** the ground fades into the haze and ends in a dithered edge, over the horizon and the sky.
 - The plan is fixed: same city for every user, every day and every reload. It is not linked to sessions or repos.
+- Every intersection of the grid has its four pedestrian crossings, each drawn whole.
 - Shop signs use `web/font.ts`. The names are generic trades, never brands.
 
 ## 4. Light
@@ -73,6 +74,9 @@ With the hall or a low floor shown, hardly any sky is left on the page. The time
 - The lanes have a fixed length, longer than the largest page and than the end of the city in the haze. Walkers and cars enter and leave there, never in the open, and the state does not depend on the size of the page. Far ones take the haze of their place.
 - The new car (about 2.9 cells long) replaces the three current models everywhere, in the existing colours. Its lights show the red end or the white end depending on the way it drives. The same drawing serves the parked cars of the city and the moving ones.
 - The parked cars of the mockups that stand on those four streets are removed, since real ones drive there. Cars parked elsewhere stay.
+- The four intersections around the building have traffic lights (`web/city/signals.ts`): a 30 s cycle of the real clock (10 s green, 2 s amber, 3 s all red, then the other way), shifted from one intersection to the next. A post has a face for each of the two streets. Posts are drawn in the life canvas, sorted and hidden like the cars.
+- A car stops before the crossing at red, and at amber unless it is at the line. It queues behind the car ahead, starts after it, and only goes in if it is out before the other way gets green. A lane has one speed. Walkers wait at the kerb and start only if they are over before the other way gets green.
+- The street stays a pure function of the time (`web/city/traffic.ts`): a way is a straight line capped by stops. A queue clears in one green, so following a lane from a few minutes back gives the same result as following it for ever.
 - The life canvas is as large as the page. It is drawn at the existing 10 Hz while one of the four streets is on the page, and at every frame during a slide, so it moves with the city. With reduced motion it is empty and the city is still.
 
 ## 6. What goes away
