@@ -26,6 +26,7 @@ import { at, drawFrame, drawRoom, Painter, type Hit } from './sprites'
 import { drawSky } from './sky'
 import { clip } from './text'
 import { chipOf, drawRain, Lightning, usageParam, weatherOf, type WeatherKind } from './weather'
+import { FloorWheel } from './wheel'
 
 const sessions = new Map<number, SessionView>()
 const pseudos = new Pseudos()
@@ -529,6 +530,13 @@ addEventListener('keydown', (ev) => {
     showFloor(stepFloor(viewFloor, floors, ev.key === 'PageUp' ? 1 : -1))
   }
 })
+// The wheel moves between floors anywhere on the page but over the panel, which scrolls.
+const wheel = new FloorWheel()
+addEventListener('wheel', (ev) => {
+  if (panel.contains(ev.target as Node)) return
+  const dir = wheel.read(ev, performance.now())
+  if (dir !== 0) showFloor(stepFloor(viewFloor, floors, dir))
+}, { passive: true })
 addEventListener('keyup', (ev) => { if (ev.key === 'Alt') alt = false })
 addEventListener('blur', () => { alt = false })
 
