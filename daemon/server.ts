@@ -8,7 +8,7 @@ import { floorInfos, floorsOf } from './floors'
 import { emptyState, floorSession, noEffects, patches, reduce, view, type State } from './reduce'
 import { Hub } from './sse'
 import { isAlive, sweep, type Alive } from './sweep'
-import { sameToken } from './token'
+import { PairCodes, pageSecret, sameToken } from './token'
 import { weatherOf } from './weather'
 
 export type Options = { port: number; token: string; publicDir: string; now?: () => number; alive?: Alive; sweepMs?: number; pingMs?: number }
@@ -19,6 +19,8 @@ export function startServer(o: Options) {
   const now = o.now ?? Date.now
   const state: State = emptyState()
   const hub = new Hub()
+  const page = pageSecret(o.token)
+  const codes = new PairCodes()
   const meta = () => ({ floors: floorInfos(floorsOf(state.sessions.values(), new Map(state.floorBorn)), [...state.sessions.values()].map(floorSession)), weather: weatherOf(state.sessions.values(), now()) })
   let lastMeta = JSON.stringify(meta())
   const root = normalize(o.publicDir)
@@ -117,12 +119,21 @@ export function startServer(o: Options) {
       if (!hostOk(req, server.port)) return text(421, 'misdirected request')
       const url = new URL(req.url)
       if (url.pathname === '/ingest') return ingest(req)
-      if (req.method !== 'GET') return text(405)
-      if (url.pathname === '/pair') {
-        if (!sameToken(url.searchParams.get('t'), o.token)) return text(401, 'bad pairing link')
-        return new Response(null, { status: 303, headers: headers({ Location: '/', 'Set-Cookie': `openspace=${o.token}; HttpOnly; SameSite=Strict; Path=/` }) })
+      if (url.pathname === '/pair-code') {
+        // `openspaced pair` asks here for the code of a link
+        if (req.method !== 'POST') return text(405)
+        if (!sameToken(req.headers.get('x-openspace-token'), o.token)) return text(401)
+        if (req.headers.get('origin') !== null) return text(403)
+        return text(200, codes.create(now()))
       }
-      if (!sameToken(cookieToken(req), o.token)) {
+      if (req.method !== 'GET') return text(405)
+      const paired = sameToken(cookieToken(req), page)
+      if (url.pathname === '/pair') {
+        // a used link opened again in a paired browser just shows the page
+        if (!paired && !codes.use(url.searchParams.get('c'), now())) return text(401, 'This pairing link was used or is too old. Run "openspaced pair" for a new one.')
+        return new Response(null, { status: 303, headers: headers({ Location: '/', 'Set-Cookie': `openspace=${page}; HttpOnly; SameSite=Strict; Path=/` }) })
+      }
+      if (!paired) {
         return url.pathname === '/' ? new Response(HELP, { status: 401, headers: headers({ 'Content-Type': 'text/html; charset=utf-8' }) }) : text(401)
       }
       if (url.pathname === '/state') return Response.json({ sessions: [...state.sessions.values()].map(view), ...meta() }, { headers: headers() })

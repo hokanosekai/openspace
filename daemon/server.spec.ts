@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { startServer } from './server'
+import { PAIR_TTL_MS, pageSecret } from './token'
 
 const TOKEN = 'a'.repeat(64)
 let srv: ReturnType<typeof startServer>
@@ -23,7 +24,9 @@ afterEach(() => srv.stop())
 const ev = (o: object) => ({ pid: 42, sid: 's', epoch: 1, seq: seq++, ...o })
 const post = (body: unknown, h: Record<string, string> = {}) =>
   fetch(`${base}/ingest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Openspace-Token': TOKEN, ...h }, body: JSON.stringify(body) })
-const cookie = { Cookie: `openspace=${TOKEN}` }
+const cookie = { Cookie: `openspace=${pageSecret(TOKEN)}` }
+const pairCode = async (url = base) => (await fetch(`${url}/pair-code`, { method: 'POST', headers: { 'X-Openspace-Token': TOKEN } })).text()
+const pair = (code: string, url = base, h: Record<string, string> = {}) => fetch(`${url}/pair?c=${code}`, { redirect: 'manual', headers: h })
 
 async function readUntil(reader: ReadableStreamDefaultReader<Uint8Array>, needle: string, ms = 2000): Promise<string> {
   const dec = new TextDecoder()
@@ -76,11 +79,45 @@ describe('page routes', () => {
     expect((await fetch(`${base}/`)).status).toBe(401)
   })
   test('pair sets an HttpOnly SameSite=Strict cookie and redirects', async () => {
-    const r = await fetch(`${base}/pair?t=${TOKEN}`, { redirect: 'manual' })
+    const r = await pair(await pairCode())
     expect(r.status).toBe(303)
     expect(r.headers.get('set-cookie')).toContain('HttpOnly')
     expect(r.headers.get('set-cookie')).toContain('SameSite=Strict')
-    expect((await fetch(`${base}/pair?t=nope`, { redirect: 'manual' })).status).toBe(401)
+    expect((await fetch(`${base}/state`, { headers: { Cookie: (r.headers.get('set-cookie') ?? '').split(';')[0]! } })).status).toBe(200)
+    expect((await pair('nope')).status).toBe(401)
+    expect((await fetch(`${base}/pair?t=${TOKEN}`, { redirect: 'manual' })).status).toBe(401)
+  })
+  test('the cookie is not the token: neither opens the routes of the other', async () => {
+    const set = (await pair(await pairCode())).headers.get('set-cookie') ?? ''
+    expect(set).not.toContain(TOKEN)
+    expect((await post([], { 'X-Openspace-Token': pageSecret(TOKEN) })).status).toBe(401)
+    expect((await fetch(`${base}/pair-code`, { method: 'POST', headers: { 'X-Openspace-Token': pageSecret(TOKEN) } })).status).toBe(401)
+    expect((await fetch(`${base}/state`, { headers: { Cookie: `openspace=${TOKEN}` } })).status).toBe(401)
+  })
+  test('a pairing code works once, and a used link still opens the page of a paired browser', async () => {
+    const code = await pairCode()
+    expect((await pair(code)).status).toBe(303)
+    expect((await pair(code)).status).toBe(401)
+    expect((await pair(code, base, cookie)).status).toBe(303)
+  })
+  test('a pairing code ends after PAIR_TTL_MS', async () => {
+    let t = 1_000_000
+    const clocked = startServer({ port: 0, token: TOKEN, publicDir: pubDir, alive: () => true, now: () => t })
+    const url = `http://127.0.0.1:${clocked.server.port}`
+    try {
+      const [a, b] = [await pairCode(url), await pairCode(url)]
+      t += PAIR_TTL_MS - 1
+      expect((await pair(a, url)).status).toBe(303)
+      t += 1
+      expect((await pair(b, url)).status).toBe(401)
+    } finally {
+      clocked.stop()
+    }
+  })
+  test('a page cannot ask for a pairing code', async () => {
+    expect((await fetch(`${base}/pair-code`)).status).toBe(405)
+    expect((await fetch(`${base}/pair-code`, { method: 'POST' })).status).toBe(401)
+    expect((await fetch(`${base}/pair-code`, { method: 'POST', headers: { 'X-Openspace-Token': TOKEN, Origin: 'https://evil.example' } })).status).toBe(403)
   })
   test('the page is served with a CSP', async () => {
     const r = await fetch(`${base}/`, { headers: cookie })

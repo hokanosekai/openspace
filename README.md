@@ -23,7 +23,7 @@ bash ~/.claude/plugins/cache/openspace/openspace/<version>/install.sh
 
 On a machine without Claude Code, clone the repo and run `./install.sh` from it.
 
-The script copies the daemon, builds the page into `~/.local/share/openspace`, writes `~/.local/bin/openspaced` and a user unit, starts it, and prints a pairing link. Open that link once in your browser. Run the script again after a mod update or a Bun upgrade.
+The script copies the daemon, builds the page into `~/.local/share/openspace`, writes `~/.local/bin/openspaced` and a user unit, starts it, and prints a pairing link. Open that link in your browser: it works once, for 10 minutes. Run the script again after a mod update or a Bun upgrade.
 
 `CLAUDE_CONFIG_DIR` and `OPENSPACE_PORT`, if set when you run the script, are written into the unit and the `openspaced` wrapper so the daemon, `openspaced pair` and the mod agree. To change the port: set the plugin option `port` and re-run the script with `OPENSPACE_PORT=<n>`.
 
@@ -121,7 +121,8 @@ A `SendMessage` to a name that matches no session flies into the lift.
 - The daemon listens on 127.0.0.1 only.
 - The token lives in `~/.claude/openspace/token` (`CLAUDE_CONFIG_DIR` if set), mode 0600.
 - `openspace-hook` holds the path of the token file and the port, never the token itself, and posts to 127.0.0.1 only, with a 500 ms timeout. It never fails a tool: the hook answer is always given and the exit code is 0, even with the daemon down.
-- Pairing swaps the token for a cookie: HttpOnly, SameSite=Strict.
+- The pairing link carries a code that works once, for 10 minutes, never the token. It gives the browser a cookie (HttpOnly, SameSite=Strict) that opens the page and its data, and cannot send events.
+- To renew the token: delete the token file, run `systemctl --user restart openspaced`, then pair the browser again. Open sessions read the new token within 15 seconds.
 - The Host header is checked. No CORS headers. The page ships with a CSP.
 - `/openspace` prints the daemon status and never the token, since command output can reach the model.
 
