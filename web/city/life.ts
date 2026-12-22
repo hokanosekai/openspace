@@ -102,8 +102,10 @@ function walker(b: Brush, who: Person): void {
 function driven(b: Brush, c: Car, axis: 'x' | 'y'): void {
   car(b, c.gx - (axis === 'x' ? CAR_LEN : CAR_WID) / 2, c.gy - (axis === 'x' ? CAR_WID : CAR_LEN) / 2, axis, c.color, c.dir)
   if (c.dir !== 1) return // the headlights show when it comes our way
+  const beam = 0.25 * Math.max(0, (b.look.glow - 0.75) * 4) // only once it is dark: fainter, over a road still in the light of dusk, the pool reads as a stain
+  if (beam === 0) return
   const x = b.X(c.gx + (axis === 'x' ? 2.1 : 0), c.gy + (axis === 'y' ? 2.1 : 0)), y = b.Y(c.gx + (axis === 'x' ? 2.1 : 0), c.gy + (axis === 'y' ? 2.1 : 0), -6)
-  for (let dy = -5; dy <= 5; dy++) for (let dx = -9; dx <= 9; dx++) if ((dx / 9) ** 2 + (dy / 5) ** 2 <= 1) b.halo(x + dx, y + dy, '#fff3a0', 0.25)
+  for (let dy = -5; dy <= 5; dy++) for (let dx = -9; dx <= 9; dx++) if ((dx / 9) ** 2 + (dy / 5) ** 2 <= 1) b.halo(x + dx, y + dy, '#fff3a0', beam)
 }
 
 // What the city drawing says covers each of its pixels: a walker or a car is not drawn where something in front of it stands.

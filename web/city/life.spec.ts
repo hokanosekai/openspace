@@ -115,6 +115,20 @@ describe('street life', () => {
     expect(opaque(life(T0, { area: CITY, cover, corners: Float32Array.of(0, 0, 999, 999) }).buf)).toBe(0)
     expect(opaque(life(T0, { area: CITY, cover, corners: Float32Array.of(0, 0, -999, -999) }).buf)).toBe(all)
   })
+  test('the headlights light the road once it is dark: at dusk a faint pool would read as a stain', () => {
+    const glowing = (m: number): number => {
+      let n = 0
+      for (let i = 0; i < 120; i++) {
+        const { buf } = life(T0 + i * 4_000, none(), { minutes: m })
+        for (let k = 3; k < buf.length; k += 4) if ((buf[k] as number) > 0 && (buf[k] as number) < 255) n++
+      }
+      return n
+    }
+    expect(look(19 * 60 + 30).glow).toBeGreaterThan(0.3)
+    expect(look(19 * 60 + 30).glow).toBeLessThan(0.75)
+    expect(glowing(19 * 60 + 30)).toBe(0)
+    expect(glowing(23 * 60)).toBeGreaterThan(100)
+  })
   test('in the city a neighbour hides part of what passes behind it', () => {
     const city = real()
     let hidden = 0, shown = 0

@@ -63,6 +63,15 @@ describe('brush', () => {
     expect(px(b, 1, 1)).toEqual([100, 100, 100, 255])
     expect(b.cover[1 * b.w + 1]).toBe(3)
   })
+  test('a halo never darkens what is under it', () => {
+    const b = brush({ glow: 0.7 })
+    b.put(1, 1, '#f0f0f0')
+    b.halo(1, 1, '#d9a352')
+    expect(px(b, 1, 1)).toEqual([240, 240, 240, 255])
+    b.put(2, 1, '#202020')
+    b.halo(2, 1, '#d9a352')
+    expect(px(b, 2, 1)[0]).toBeGreaterThan(32)
+  })
   test('a hidden pixel is not drawn, and nothing is drawn outside the buffer', () => {
     const b = brush()
     b.hidden = (_, x) => x > 5

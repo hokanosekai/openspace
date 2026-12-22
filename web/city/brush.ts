@@ -127,9 +127,20 @@ export class Brush {
     const v = rgb(c), h = this.hz * 0.55, haze = this.look.haze
     const i = at * 4, B = this.buf
     const under = B[i + 3] as number
-    for (let n = 0; n < 3; n++) {
-      const lit = (v[n] as number) + ((haze[n] as number) - (v[n] as number)) * h
-      B[i + n] = under === 0 ? lit : (B[i + n] as number) + (lit - (B[i + n] as number)) * k
+    const at3 = (n: number): number => (v[n] as number) + ((haze[n] as number) - (v[n] as number)) * h
+    const [r, g, bl] = [at3(0), at3(1), at3(2)]
+    if (under === 0) {
+      B[i] = r
+      B[i + 1] = g
+      B[i + 2] = bl
+    } else {
+      const ur = B[i] as number, ug = B[i + 1] as number, ub = B[i + 2] as number
+      const nr = ur + (r - ur) * k, ng = ug + (g - ug) * k, nb = ub + (bl - ub) * k
+      if (lum(nr, ng, nb) >= lum(ur, ug, ub)) { // light never darkens: a lamp before a brighter wall leaves it as it is
+        B[i] = nr
+        B[i + 1] = ng
+        B[i + 2] = nb
+      }
     }
     B[i + 3] = Math.max(under, Math.round(255 * k))
   }
