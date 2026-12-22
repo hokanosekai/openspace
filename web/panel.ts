@@ -27,6 +27,9 @@ export function detailsOf(s: SessionView, pseudo: string): [string, string][] {
   ]
 }
 
+// All the panel shows: drawn again only when this changes, so a patch about something else leaves a text selection alone.
+export const panelKey = (s: SessionView, pseudo: string): string => JSON.stringify([pseudo, s])
+
 export function renderPanel(root: HTMLElement, s: SessionView | null, pseudo: string, onClose: () => void): void {
   root.replaceChildren()
   root.hidden = s === null

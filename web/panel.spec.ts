@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import { sv } from './fixtures'
-import { detailsOf, headingOf } from './panel'
+import { detailsOf, headingOf, panelKey } from './panel'
+
+test('the panel key changes with the session or its pseudo, not with a copy of the same data', () => {
+  const s = sv(1, 0, { repo: 'a' })
+  expect(panelKey(structuredClone(s), 'x')).toBe(panelKey(s, 'x'))
+  expect(panelKey({ ...s, cost: s.cost + 1 }, 'x')).not.toBe(panelKey(s, 'x'))
+  expect(panelKey(s, 'y')).not.toBe(panelKey(s, 'x'))
+})
 
 describe('headingOf', () => {
   test('the session name when it has a folder or a label, else the pseudo', () => {

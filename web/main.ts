@@ -19,7 +19,7 @@ import { fitScale } from './iso'
 import { CANVAS_H, CANVAS_W, DESKS, LIFT_POS, seatSpots, type GridPt } from './layout'
 import { PANEL_KEY, clampPanel, endSave, onHeadEl, resetPos, startPos, type Pos } from './drag'
 import { scaled } from './idle'
-import { renderPanel } from './panel'
+import { panelKey, renderPanel } from './panel'
 import { Scene } from './scene'
 import { placeBubbles, type Rect } from './place'
 import { at, drawFrame, drawRoom, Painter, type Hit } from './sprites'
@@ -36,6 +36,7 @@ const idleSec = Number(new URLSearchParams(location.search).get('idle'))
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const scene = new Scene({ ...(idleSec >= 1 && idleSec <= 600 ? { idle: scaled(idleSec) } : {}), still: reduced })
 let selected: number | null = null
+let panelShown = '' // the key of what the panel shows
 let scale = 3
 let hits: Hit[] = []
 let awayNow = new Map<number, number>() // the sessions whose avatar is on another floor, with that floor: their desks show it
@@ -273,6 +274,10 @@ function posOf(id: number): GridPt {
 
 function select(id: number | null): void {
   const same = id !== null && id === selected
+  const s = id === null ? undefined : sessions.get(id)
+  const key = id === null || s === undefined ? '' : panelKey(s, nameOf(id))
+  if (same && key !== '' && key === panelShown) return
+  panelShown = key
   const top = panel.scrollTop
   const wasHidden = panel.hidden
   selected = id
@@ -379,18 +384,23 @@ function apply(p: Patch): void {
 }
 
 let loading = false
+let loads = 0 // a reconnect can start a load while one is running: only the last one counts
 let buffered: Patch[] = []
 let unpaired = false
 
 // Snapshot first, then the patches that arrived while it was loading.
-async function load(): Promise<boolean> {
+// null: a later load took over.
+async function load(): Promise<boolean | null> {
+  const n = ++loads
   loading = true
   buffered = []
   try {
     const r = await fetch('/state')
+    if (n !== loads) return null
     unpaired = r.status === 401
     if (!r.ok) return false
     const j = (await r.json()) as { sessions: SessionView[]; floors?: FloorInfo[]; weather?: Weather | null }
+    if (n !== loads) return null
     sessions.clear()
     for (const s of j.sessions) sessions.set(s.id, s)
     lastFloor.rebuild(j.sessions)
@@ -417,10 +427,12 @@ async function load(): Promise<boolean> {
     renderRoom(now)
     return true
   } catch {
-    return false
+    return n === loads ? false : null
   } finally {
-    loading = false
-    buffered = []
+    if (n === loads) {
+      loading = false
+      buffered = []
+    }
   }
 }
 
@@ -428,9 +440,24 @@ let delay = 1000
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 function connect(): void {
   const es = new EventSource('/events')
+  // Closes this link and opens a new one later, with a new snapshot.
+  const again = (): void => {
+    es.close()
+    if (retryTimer !== null) return
+    hud(unpaired ? 'unpaired' : 'retrying')
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      connect()
+    }, delay)
+    delay = Math.min(delay * 2, 15000)
+  }
   es.addEventListener('open', () => {
-    delay = 1000
-    void load().then((ok) => hud(ok ? 'up' : unpaired ? 'unpaired' : 'down'))
+    void load().then((ok) => {
+      if (ok === null) return
+      if (!ok) return again() // patches with no snapshot under them would show a half empty office
+      delay = 1000
+      hud('up')
+    })
   })
   es.addEventListener('patch', (ev) => {
     let p: Patch
@@ -450,14 +477,7 @@ function connect(): void {
       hud('retrying')
       return
     }
-    es.close()
-    if (retryTimer !== null) return
-    hud(unpaired ? 'unpaired' : 'retrying')
-    retryTimer = setTimeout(() => {
-      retryTimer = null
-      connect()
-    }, delay)
-    delay = Math.min(delay * 2, 15000)
+    again()
   })
 }
 
