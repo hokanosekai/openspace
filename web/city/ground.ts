@@ -34,12 +34,6 @@ function parking(gx: number, gy: number): string {
   return chess(gx, gy) ? '#76a857' : '#7eb05d'
 }
 
-// Crossings are behind us only. Each is judged as a whole band, from its far edge, so that none is cut partway: it goes across the road centred on (rx, ry), which runs along y when `alongY`, on the `side` of the other road.
-function crossed(rx: number, ry: number, alongY: boolean, side: number): boolean {
-  const edge = side > 0 ? HALF + CURB + 1.5 : -(HALF + CURB + 0.1)
-  return (alongY ? rx + HALF : rx + edge) <= 17 && (alongY ? ry + edge : ry + HALF) <= 18
-}
-
 // The colour of the ground at a place. `block` gives the ground of a generated block, null on the authored plan.
 export function groundAt(gx: number, gy: number, block: (gx: number, gy: number) => string | null = () => null): string {
   const dx = near(gx, AT_X, MID_X), dy = near(gy, AT_Y, MID_Y), ax = Math.abs(dx), ay = Math.abs(dy)
@@ -48,7 +42,7 @@ export function groundAt(gx: number, gy: number, block: (gx: number, gy: number)
   if (inX || inY) {
     if (inX && inY) return '#4a4d5a'
     const d = inX ? dx : dy, t = inX ? gy : gx, o = inX ? ay : ax
-    if (o > HALF + CURB + 0.1 && o < HALF + CURB + 1.5 && crossed(gx - dx, gy - dy, inX, inX ? dy : dx)) return Math.floor((d + 9) * 2.2) & 1 ? '#d6d3c8' : '#4a4d5a' // a crossing
+    if (o > HALF + CURB + 0.1 && o < HALF + CURB + 1.5) return Math.floor((d + 9) * 2.2) & 1 ? '#d6d3c8' : '#4a4d5a' // a crossing
     if (Math.abs(d) < 0.085 && o > HALF + 2 && (((t + 100.1) % 2) + 2) % 2 < 1.1) return '#e6dfb8'
     return '#4a4d5a'
   }

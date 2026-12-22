@@ -44,11 +44,6 @@ describe('ground', () => {
     for (const [x, y] of [[20.575, 8], [8, 21.575], [-5.175, 8], [8, -5.175]] as const) expect(groundAt(x, y)).toMatch(/#4a4d5a|#e6dfb8/)
     for (const [x, y] of [[8, 17.5], [16.5, 8], [-1, 8], [8, -1]] as const) expect(['#bfb9aa', '#c8c2b4']).toContain(groundAt(x, y))
   })
-  test('the crossings are behind us only', () => {
-    const colours = (y: number) => new Set(Array.from({ length: 40 }, (_, i) => groundAt(-7 + i * 0.1, y)))
-    expect(colours(-2.4).has('#d6d3c8')).toBe(true)
-    expect(colours(19).has('#d6d3c8')).toBe(false)
-  })
   test('a crossing is drawn whole or not at all, at every road of the grid', () => {
     const lo = HALF + CURB + 0.1, hi = HALF + CURB + 1.5
     const stripe = (c: string): boolean => c === '#d6d3c8'
@@ -65,8 +60,9 @@ describe('ground', () => {
       else if (hits.some((h) => h)) cut.push(name)
     }
     expect(cut.slice(0, 5)).toEqual([])
-    // those of the four streets around us, behind, stay
-    for (const name of ['-5.175,-5.175 x1', '-5.175,-5.175 y1', '-5.175,-5.175 x-1', '-5.175,-5.175 y-1']) expect(painted).toContain(name)
+    // the four intersections around us have their four crossings, and so does every other one
+    for (const rx of [-5.175, 20.575]) for (const ry of [-5.175, 21.575]) for (const name of ['x1', 'y1', 'x-1', 'y-1']) expect(painted).toContain(`${rx},${ry} ${name}`)
+    expect(painted.length).toBe(ROADS_X.length * ROADS_Y.length * 4)
   })
   test('the roads go on every 24 cells, on both sides', () => {
     for (const roads of [ROADS_X, ROADS_Y]) for (let i = 1; i < roads.length; i++) expect(Math.abs(roads[i]! - roads[i - 1]! - 24)).toBeLessThan(2.8)
