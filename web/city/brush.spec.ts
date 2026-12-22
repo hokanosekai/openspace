@@ -4,6 +4,9 @@ import { FLOOR_H } from '../facade'
 import { ORIGIN } from '../layout'
 import { at } from '../proj'
 import { Brush, draw, FLOOR, hazeAt, rgb, shade, type Look } from './brush'
+import { generate } from './generate'
+import { ROADS_X, ROADS_Y } from './ground'
+import { HOUSES, SHOPS } from './plan'
 
 const LOOK: Look = { mul: [1, 1, 1], glow: 0, haze: [200, 100, 0], share: 0.36, shutters: false }
 const brush = (o: Partial<Look> = {}) => new Brush(40, 40, 20, 20, { ...LOOK, ...o })
@@ -70,6 +73,25 @@ describe('brush', () => {
     expect(px(b, 5, 1)[3]).toBe(255)
     expect(px(b, 6, 1)[3]).toBe(0)
     expect(b.buf.filter((_, i) => i % 4 === 3).filter((a) => a > 0).length).toBe(1)
+  })
+  test('the two front faces of a box meet, whatever its coordinates: no column is left open at the front corner', () => {
+    const houses = [...HOUSES, ...SHOPS, ...ROADS_X.slice(1).flatMap((_, i) => ROADS_Y.slice(1).map((_, j) => generate(i, j))).flatMap((k) => [...k.houses, ...k.shops])]
+    const fractions = [0, 0.04, 0.2, 0.33, 0.46, 0.5, 0.71, 0.96]
+    const boxes = [...houses, ...fractions.flatMap((a) => fractions.map((c) => ({ x0: -5 + a, x1: 5.2 + c, y0: -4 + c, y1: 3.4 + a })))]
+    expect(houses.length).toBeGreaterThan(80)
+    const open: string[] = []
+    for (const h of boxes) {
+      const probe = new Brush(1, 1, 0, 0, brush().look)
+      const b = new Brush(probe.X(h.x1, h.y0) - probe.X(h.x0, h.y1) + 8, 400, 4 - probe.X(h.x0, h.y1), 200 - probe.Y(h.x1, h.y1, 0), brush().look)
+      b.faceL(h.x0, h.x1, h.y1, 0, 20, '#ff0000')
+      b.faceR(h.x1, h.y0, h.y1, 0, 20, '#00ff00')
+      for (let x = b.X(h.x0, h.y1); x < b.X(h.x1, h.y0); x++) {
+        let n = 0
+        for (let y = 0; y < b.h; y++) if ((b.buf[(y * b.w + x) * 4 + 3] as number) > 0) n++
+        if (n !== 20) open.push(`${h.x0},${h.x1},${h.y0},${h.y1} column ${x}: ${n}`)
+      }
+    }
+    expect(open.slice(0, 5)).toEqual([])
   })
   test('a box has a top and its two front faces, each in its own shade', () => {
     const b = brush()

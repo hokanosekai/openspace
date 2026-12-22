@@ -121,16 +121,17 @@ export class Brush {
     B[i + 3] = Math.max(under, Math.round(255 * k))
   }
 
+  // Both faces take their width from the columns of their two ends, not from their length: rounded on its own, a length can come out a column short of the corner the other face starts at.
   // The front left face of a box (the plane at gy): the texture is sheared down to the right.
   faceL(gx0: number, gx1: number, gy: number, z0: number, z1: number, tex: Tex): void {
-    const X0 = this.X(gx0, gy), W = Math.round((gx1 - gx0) * 12), Y0 = this.Y(gx0, gy, z0)
+    const X0 = this.X(gx0, gy), W = this.X(gx1, gy) - X0, Y0 = this.Y(gx0, gy, z0)
     if (X0 >= this.w || X0 + W <= 0) return
     for (let u = 0; u < W; u++) for (let v = 0; v < z1 - z0; v++) this.tx(X0 + u, Y0 + (u >> 1) - 1 - v, tex, u, v, W)
   }
 
   // The front right face (the plane at gx), sheared up to the right.
   faceR(gx: number, gy0: number, gy1: number, z0: number, z1: number, tex: Tex): void {
-    const X0 = this.X(gx, gy1), W = Math.round((gy1 - gy0) * 12), Y0 = this.Y(gx, gy1, z0)
+    const X0 = this.X(gx, gy1), W = this.X(gx, gy0) - X0, Y0 = this.Y(gx, gy1, z0)
     if (X0 >= this.w || X0 + W <= 0) return
     for (let u = 0; u < W; u++) for (let v = 0; v < z1 - z0; v++) this.tx(X0 + u, Y0 - (u >> 1) - 1 - v, tex, u, v, W)
   }
