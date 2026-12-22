@@ -47,6 +47,25 @@ describe('ground', () => {
     expect(colours(-2.4).has('#d6d3c8')).toBe(true)
     expect(colours(19).has('#d6d3c8')).toBe(false)
   })
+  test('a crossing is drawn whole or not at all, at every road of the grid', () => {
+    const lo = HALF + CURB + 0.1, hi = HALF + CURB + 1.5
+    const stripe = (c: string): boolean => c === '#d6d3c8'
+    const painted: string[] = [], cut: string[] = []
+    for (const rx of ROADS_X) for (const ry of ROADS_Y) for (const side of [-1, 1]) for (const along of ['x', 'y'] as const) {
+      // the band across one road, `side` of the other: one point in the middle of each stripe, at places all along the band
+      const hits: boolean[] = []
+      for (let k = -HALF + 0.02; k < HALF; k += 0.05) {
+        if ((Math.floor((k + 9) * 2.2) & 1) !== 1) continue
+        for (let o = lo + 0.02; o < hi; o += 0.1) hits.push(stripe(along === 'x' ? groundAt(rx + k, ry + side * o) : groundAt(rx + side * o, ry + k)))
+      }
+      const name = `${rx},${ry} ${along}${side}`
+      if (hits.every((h) => h)) painted.push(name)
+      else if (hits.some((h) => h)) cut.push(name)
+    }
+    expect(cut.slice(0, 5)).toEqual([])
+    // those of the four streets around us, behind, stay
+    for (const name of ['-5.175,-5.175 x1', '-5.175,-5.175 y1', '-5.175,-5.175 x-1', '-5.175,-5.175 y-1']) expect(painted).toContain(name)
+  })
   test('the roads go on every 24 cells, on both sides', () => {
     for (const roads of [ROADS_X, ROADS_Y]) for (let i = 1; i < roads.length; i++) expect(Math.abs(roads[i]! - roads[i - 1]! - 24)).toBeLessThan(2.8)
     expect(groundAt(44.575, 60)).toMatch(/#4a4d5a|#e6dfb8/)
