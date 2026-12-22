@@ -2,9 +2,10 @@ body { margin: 0; background: #0f121b; color: #e9e6f2; font-family: system-ui, s
 #sky { position: fixed; top: 0; left: 0; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
 #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
 #room-wrap { position: relative; flex-shrink: 0; }
-#facade, #street { position: absolute; top: 0; display: block; pointer-events: none; image-rendering: pixelated; image-rendering: crisp-edges; }
+#facade { position: absolute; top: 0; display: block; pointer-events: none; image-rendering: pixelated; image-rendering: crisp-edges; }
+.city { position: fixed; display: block; pointer-events: none; image-rendering: pixelated; image-rendering: crisp-edges; }
 #room { position: relative; width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: pointer; }
-#labels { position: absolute; inset: 0; pointer-events: none; }
+#labels { position: fixed; pointer-events: none; }
 .tag { position: absolute; transform: translate(-100%, -100%); white-space: nowrap; font: 600 14px ui-monospace, monospace; line-height: 1; padding: 4px 7px; border: 2px solid #07080d; border-radius: 4px; background: rgba(28, 26, 36, 0.88); color: #fff; }
 .tag.agent { font-size: 11px; padding: 3px 6px; background: rgba(255, 255, 255, 0.92); color: #1c1a24; }
 .tag.picked { background: #f4c430; color: #1c1a24; }

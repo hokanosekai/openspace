@@ -3,17 +3,18 @@ import { Pseudos } from '../shared/pseudo'
 import type { FloorInfo, Patch, SessionView, Weather } from '../shared/wire'
 import { labelText } from './agents'
 import { renderBuilding } from './building'
-import { awayLabel, FLOOR_KEY, FloorMemory, flightFloors, repoChoice, repoOfFloor, resolveView, slabsOf, SLIDE_MS, slideFrames, stepFloor, viewKey } from './floors'
+import { awayLabel, FLOOR_KEY, FloorMemory, flightFloors, repoChoice, repoOfFloor, resolveView, slabsOf, stepFloor, viewKey } from './floors'
 import { minutesOf, parseTimeParam } from './clock'
 import { lightAt, lightKey, phaseNow, type Phase } from './daycycle'
 import { Effects } from './effects'
 import { Fades } from './fade'
-import { drawFacade, drawStreet, facadeFloors, facadeKey, SLIDE_PAD } from './facade'
+import { Backdrop } from './backdrop'
+import { offsets, Slide, viewOf } from './city/view'
+import { drawFacade, facadeFloors, facadeKey } from './facade'
 import { drawIcon, iconFor } from './icons'
 import { labelVisible, pickHit } from './labels'
 import { Births, BUILD_MS } from './births'
 import { clipWalls, stepAt } from './construction'
-import { drawLife, streetActive, StreetTick } from './street'
 import { fitScale } from './iso'
 import { CANVAS_H, CANVAS_W, DESKS, LIFT_POS, seatSpots, type GridPt } from './layout'
 import { PANEL_KEY, clampPanel, endSave, onHeadEl, resetPos, startPos, type Pos } from './drag'
@@ -22,7 +23,7 @@ import { renderPanel } from './panel'
 import { Scene } from './scene'
 import { placeBubbles, type Rect } from './place'
 import { at, drawFrame, drawRoom, Painter, type Hit } from './sprites'
-import { CityDrop, cityDrop, drawSky, groundLine } from './sky'
+import { drawSky } from './sky'
 import { clip } from './text'
 import { chipOf, drawRain, Lightning, usageParam, weatherOf, type WeatherKind } from './weather'
 
@@ -73,19 +74,15 @@ const background = new Uint8ClampedArray(painter.data.length)
 const skyCanvas = $<HTMLCanvasElement>('sky')
 const skyCtx = skyCanvas.getContext('2d')!
 let skyPainter = new Painter(1, 1)
-const city = new CityDrop() // how far the city of the sky sits below its place on the hall: it follows the shown floor
-let skyRun = false
-// The facade and the street are drawn in the room's own pixels into a layer under the room, as wide as the page and as tall as its bottom: `ox` is where the room starts in it.
+// The city around the building, and the one value that moves it, the facade and the room between floors.
+const backdrop = new Backdrop()
+const slide = new Slide()
+let sliding = false
+// The facade is drawn in the room's own pixels into a layer under the room, as wide as the page and as tall as its bottom: `ox` is where the room starts in it.
 const facadeCanvas = $<HTMLCanvasElement>('facade')
 const facadeCtx = facadeCanvas.getContext('2d')!
 let facadePainter = new Painter(1, 1)
 let facadeLast = ''
-// The street life (passers-by, cars) has its own layer of the same size, between the facade and the room.
-const streetCanvas = $<HTMLCanvasElement>('street')
-const streetCtx = streetCanvas.getContext('2d')!
-let streetPainter = new Painter(1, 1)
-const streetTick = new StreetTick()
-let layer = { w: 1, h: 1, ox: 0, bottom: 0 } // the size of the two layers, where the room starts in them and where the page ends
 const rainCanvas = $<HTMLCanvasElement>('rain')
 const rainCtx = rainCanvas.getContext('2d')!
 const chipEl = $<HTMLElement>('c-weather')
@@ -109,9 +106,7 @@ let light = lightAt(minutesNow())
 let lightK = lightKey(minutesNow())
 let lastMinute = minutesNow()
 
-// Where the city of the sky stands for the shown floor: its base follows the ground behind the building (room pixels, moved down by the top of the room in the page) while that is on the page.
-const cityTarget = () => cityDrop((stage.clientHeight - CANVAS_H * scale) / 2 / scale + groundLine(viewFloor), Math.ceil(innerHeight / scale))
-// The sky behind the room is as big as the page, in the room's own pixels, and is drawn only when the light changes, the page is resized or the shown floor changes.
+// The sky behind everything is as big as the page, in the room's own pixels, and is drawn only when the light, the weather or the page changes.
 function paintSky(): void {
   const w = Math.ceil(innerWidth / scale), h = Math.ceil(innerHeight / scale)
   if (skyPainter.w !== w || skyPainter.h !== h) {
@@ -125,68 +120,66 @@ function paintSky(): void {
     rainCanvas.style.width = `${w * scale}px`
     rainCanvas.style.height = `${h * scale}px`
   }
-  drawSky(skyPainter, light, skyKind, city.at(performance.now()))
+  drawSky(skyPainter, light, skyKind)
   skyCtx.putImageData(new ImageData(skyPainter.data, w, h), 0, 0)
+}
+// Where the room's corner is on the page.
+const roomCorner = (): { left: number; top: number } => ({ left: (stage.clientWidth - CANVAS_W * scale) / 2, top: (stage.clientHeight - CANVAS_H * scale) / 2 })
+// The still layers of the city: nothing is done while their key is the same, whatever the floor.
+function paintCity(): void {
+  const { left, top } = roomCorner()
+  backdrop.paint(viewOf(stage.clientWidth, stage.clientHeight, left, top, scale), light, skyKind, minutesNow())
 }
 // Redrawn when the shown floor, the light, the page or a window of a floor under the shown one changes: never per frame, and nothing is done when the picture would be the same.
 function paintFacade(force = false): void {
   const sw = stage.clientWidth, sh = stage.clientHeight
-  const left = (sw - CANVAS_W * scale) / 2, top = (sh - CANVAS_H * scale) / 2
+  const { left, top } = roomCorner()
   const ox = Math.max(0, Math.ceil(left / scale)) + 1
   const w = ox + CANVAS_W + Math.max(0, Math.ceil((sw - left - CANVAS_W * scale) / scale)) + 1
-  const bottom = Math.floor((sh - top) / scale)
-  const h = Math.max(CANVAS_H, bottom) + SLIDE_PAD
+  const bottom = Math.floor((sh - top) / scale) + slide.reach(performance.now()) // further down while the building slides up
+  const h = Math.max(CANVAS_H, bottom) + 4
   const key = `${w}|${h}|${ox}|${bottom}|${lightK}|${facadeKey(viewFloor, floors, sessions.values(), facadeFloors(viewFloor, bottom))}`
   if (!force && key === facadeLast) return
   facadeLast = key
-  layer = { w, h, ox, bottom }
   if (facadePainter.w !== w || facadePainter.h !== h) {
     facadePainter = new Painter(w, h)
-    streetPainter = new Painter(w, h)
-    for (const c of [facadeCanvas, streetCanvas]) {
-      c.width = w
-      c.height = h
-    }
+    facadeCanvas.width = w
+    facadeCanvas.height = h
   }
-  for (const c of [facadeCanvas, streetCanvas]) {
-    c.style.left = `${-ox * scale}px`
-    c.style.width = `${w * scale}px`
-    c.style.height = `${h * scale}px`
-  }
+  facadeCanvas.style.left = `${-ox * scale}px`
+  facadeCanvas.style.width = `${w * scale}px`
+  facadeCanvas.style.height = `${h * scale}px`
   facadePainter.data.fill(0)
-  drawStreet(facadePainter, { shown: viewFloor, light, ox, bottom })
   drawFacade(facadePainter, { shown: viewFloor, floors, sessions: sessions.values(), light, ox, bottom })
   facadeCtx.putImageData(new ImageData(facadePainter.data, w, h), 0, 0)
-  tickStreet() // the street layer was cleared and moved with the facade: it is drawn again now, never a frame late
 }
+const tickLife = (): void => backdrop.tick(slide.pos(performance.now()), light, skyKind, minutesNow(), reduced)
 
-// The passers-by and the cars: drawn every tick while the street is on the page, cleared once when it leaves, never touched otherwise (and never drawn with reduced motion).
-function tickStreet(): void {
-  const todo = streetTick.next(streetActive(viewFloor, layer.bottom, reduced))
-  if (todo === 'idle') return
-  streetPainter.data.fill(0)
-  if (todo === 'draw') drawLife(streetPainter, { shown: viewFloor, light, ox: layer.ox, t: Date.now(), minutes: minutesNow(), weather: skyKind })
-  streetCtx.putImageData(new ImageData(streetPainter.data, layer.w, layer.h), 0, 0)
+// Puts the city, the room with its facade and the tags where the slide stands.
+function place(): void {
+  const pos = slide.pos(performance.now())
+  const lift = `translateY(${offsets(pos, viewFloor).room * scale}px)`
+  wrap.style.transform = lift
+  labels.style.transform = lift
+  backdrop.move(pos)
 }
-
-// The only time the sky is drawn per frame: the city follows the slide of the building.
-function followSky(): void {
-  paintSky()
-  if (city.moving(performance.now())) requestAnimationFrame(followSky)
-  else skyRun = false
+// The only thing drawn per frame: the life of the street moves with the city while it slides.
+function follow(): void {
+  place()
+  tickLife()
+  if (slide.moving(performance.now())) requestAnimationFrame(follow)
+  else sliding = false
 }
-// The shown floor changed: the facade and the street are redrawn at once, and the city of the sky slides with the building, or jumps when nothing slides.
-function floorChanged(slide: boolean): void {
+// The shown floor changed: the new room and its facade replace the old ones at once, where the move starts from, then everything slides together, or jumps.
+function floorChanged(animate: boolean): void {
+  slide.set(viewFloor, performance.now(), animate)
   paintFacade()
-  tickStreet() // the walkers are those of the new floor from the first frame, even when the facade picture did not change
-  city.set(cityTarget(), performance.now(), slide)
-  if (!slide) {
-    paintSky()
-    return
-  }
-  if (!skyRun) {
-    skyRun = true
-    followSky()
+  renderRoom(performance.now())
+  place()
+  tickLife()
+  if (slide.moving(performance.now()) && !sliding) {
+    sliding = true
+    requestAnimationFrame(follow)
   }
 }
 // The room's windows and clock are baked into `background`: redone when the light changes and at each minute, never per frame.
@@ -201,12 +194,15 @@ function resize(): void {
   scale = fitScale(stage.clientWidth, stage.clientHeight, CANVAS_W, CANVAS_H)
   wrap.style.width = `${CANVAS_W * scale}px`
   wrap.style.height = `${CANVAS_H * scale}px`
-  city.set(cityTarget(), performance.now(), false)
+  const { left, top } = roomCorner()
+  Object.assign(labels.style, { left: `${left}px`, top: `${top}px`, width: `${CANVAS_W * scale}px`, height: `${CANVAS_H * scale}px` })
   paintSky()
+  paintCity()
   paintFacade(true)
+  place()
+  tickLife()
 }
 addEventListener('resize', resize)
-resize()
 
 function tickLight(): void {
   const m = minutesNow()
@@ -226,15 +222,13 @@ const rename = (): void => {
   names = pseudos.assign(sessions.values())
 }
 
-function showFloor(n: number, slide = true): void {
+function showFloor(n: number, animate = true): void {
   if (n === viewFloor || !floors.some((f) => f.n === n)) return
-  const dir = n > viewFloor ? 1 : -1
   viewFloor = n
   viewRepo = repoOfFloor(n, floors)
   store.set(FLOOR_KEY, viewKey(viewRepo))
   scene.setView(n)
-  floorChanged(slide && !reduced)
-  if (slide && !reduced) wrap.animate(slideFrames(dir), { duration: SLIDE_MS, easing: 'ease-out' })
+  floorChanged(animate && !reduced)
 }
 
 // floors or weather changed: the page falls back to the hall when the one it shows is gone
@@ -531,6 +525,7 @@ function tickWeather(now: number): void {
   if (k !== skyKind) {
     skyKind = k
     paintSky()
+    paintCity()
   }
   const w = currentWeather()
   chipEl.hidden = w === null
@@ -546,19 +541,8 @@ function tickWeather(now: number): void {
   }
 }
 
-let last = performance.now()
-setInterval(() => {
-  const now = performance.now()
-  scene.tick(sessions, Date.now(), now)
-  scene.step(now - last)
-  scene.prune(now)
-  effects.prune(now)
-  last = now
-  tickLight()
-  paintFacade()
-  tickStreet()
-  tickPhase()
-  tickWeather(now)
+// The room, the mini building and the tags of the shown floor.
+function renderRoom(now: number): void {
   const underway = reduced ? [] : births.active(now) // the floors being built (the crane stays with reduced motion, nothing else)
   for (const b of underway) {
     const f = floors.find((x) => x.repo === b.repo)
@@ -574,7 +558,25 @@ setInterval(() => {
   building.hidden = floors.length < 2
   renderBuilding(building, slabsOf(floors, sessions.values(), viewFloor, Date.now(), new Set(births.active(now).map((b) => b.repo))), (n) => showFloor(n))
   renderLabels()
+}
+
+let last = performance.now()
+setInterval(() => {
+  const now = performance.now()
+  scene.tick(sessions, Date.now(), now)
+  scene.step(now - last)
+  scene.prune(now)
+  effects.prune(now)
+  last = now
+  tickLight()
+  paintCity()
+  paintFacade()
+  tickLife()
+  tickPhase()
+  tickWeather(now)
+  renderRoom(now)
 }, 100)
 
+resize()
 hud('down')
 connect()
