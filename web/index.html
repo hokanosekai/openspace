@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>openspace</title>
+<link rel="icon" id="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -29,9 +30,10 @@
   <span class="chip phase" id="c-phase" title="" hidden><canvas id="phase-icon" width="9" height="9" aria-hidden="true"></canvas><span id="phase-text"></span></span>
   <span class="chip" id="c-sessions">0 sessions</span>
   <span class="chip" id="c-agents">0 subagents</span>
-  <span class="chip alert" id="c-perms" hidden></span>
+  <button type="button" class="chip alert" id="c-perms" title="Show the session that waits, the next one at each click" hidden></button>
   <span class="chip" id="corridor" hidden></span>
   <span class="chip" id="daemon"><i class="dot"></i><span id="daemon-text">connecting</span></span>
+  <button type="button" class="chip" id="c-alerts" hidden></button>
 </header>
 <aside id="panel" aria-label="Session detail" hidden></aside>
 <script type="module" src="/main.js"></script>

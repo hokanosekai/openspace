@@ -19,7 +19,8 @@ import { fitScale } from './iso'
 import { CANVAS_H, CANVAS_W, DESKS, LIFT_POS, seatSpots, type GridPt } from './layout'
 import { PANEL_KEY, clampPanel, endSave, onHeadEl, resetPos, startPos, type Pos } from './drag'
 import { scaled } from './idle'
-import { panelKey, renderPanel } from './panel'
+import { ALERTS_KEY, alertsState, nextWaiting, Notifier, tabIcon, tabTitle } from './notify'
+import { headingOf, panelKey, renderPanel } from './panel'
 import { Scene } from './scene'
 import { placeBubbles, type Rect } from './place'
 import { at, drawFrame, drawRoom, Painter, type Hit } from './sprites'
@@ -336,6 +337,67 @@ addEventListener('resize', () => {
   if (!panel.hidden) movePanel(clampPanel({ x: panel.offsetLeft, y: panel.offsetTop }, panelSize(), panelView()))
 })
 
+// Shows a session wherever it is: its floor, then its panel.
+function openSession(id: number): void {
+  const s = sessions.get(id)
+  if (!s) return
+  showFloor(s.floor)
+  select(id)
+}
+
+const canNotify = 'Notification' in window
+const alertsNow = () => alertsState(store.get(ALERTS_KEY), Notification.permission)
+const notifier = new Notifier({
+  enabled: () => canNotify && alertsNow() === 'on',
+  looking: () => !document.hidden && document.hasFocus(),
+  now: () => Date.now(),
+  later: (f, ms) => {
+    const t = setTimeout(f, ms)
+    return () => clearTimeout(t)
+  },
+  show: ({ id, body }) => {
+    const s = sessions.get(id)
+    try {
+      const n = new Notification(s ? headingOf(s, nameOf(id)) : 'openspace', { body, tag: `openspace-${id}` })
+      n.onclick = () => {
+        window.focus()
+        openSession(id)
+        n.close()
+      }
+      return () => n.close()
+    } catch {
+      return () => {} // some mobile browsers have the class and refuse the call
+    }
+  },
+})
+const ALERTS_TIP = { on: 'Notifies when a session waits for you or ends a long turn. Click to turn off.', off: 'Click to be notified when a session waits for you or ends a long turn.', blocked: 'Your browser blocks the notifications of this page: allow them in its site settings.' }
+const alertsChip = $<HTMLButtonElement>('c-alerts')
+function showAlerts(): void {
+  if (!canNotify) return
+  const a = alertsNow()
+  alertsChip.hidden = false
+  alertsChip.textContent = `alerts ${a}`
+  alertsChip.title = ALERTS_TIP[a]
+}
+alertsChip.addEventListener('click', () => {
+  if (alertsNow() === 'on') store.set(ALERTS_KEY, 'off')
+  else if (Notification.permission === 'granted') store.set(ALERTS_KEY, 'on')
+  else {
+    void Notification.requestPermission().then((p) => {
+      if (p === 'granted') store.set(ALERTS_KEY, 'on')
+      showAlerts()
+    })
+  }
+  showAlerts()
+})
+addEventListener('focus', showAlerts) // the site settings may have changed meanwhile
+$('c-perms').addEventListener('click', () => {
+  const s = nextWaiting(sessions.values(), selected)
+  if (s) openSession(s.id)
+})
+const tabIconEl = $<HTMLLinkElement>('icon')
+let iconAlert: boolean | null = null
+
 type Link = 'up' | 'down' | 'retrying' | 'unpaired'
 function hud(link: Link): void {
   const all = [...sessions.values()]
@@ -346,6 +408,11 @@ function hud(link: Link): void {
   const pe = $('c-perms')
   pe.hidden = perms === 0
   pe.textContent = `${perms} waiting for permission`
+  document.title = tabTitle(perms)
+  if (iconAlert !== perms > 0) {
+    iconAlert = perms > 0
+    tabIconEl.href = tabIcon(iconAlert)
+  }
   const corridor = all.filter((s) => s.seat === null && s.floor === viewFloor).map((s) => nameOf(s.id))
   const ce = $('corridor')
   ce.hidden = corridor.length === 0
@@ -364,6 +431,7 @@ function apply(p: Patch): void {
   } else if (p.kind === 'removed') {
     sessions.delete(p.id)
     effects.forget(p.id)
+    notifier.gone(p.id)
     if (selected === p.id) select(null)
   } else if (p.kind === 'meta') {
     const floorRepos = p.floors.flatMap((f) => (f.repo === null ? [] : [f.repo]))
@@ -376,6 +444,7 @@ function apply(p: Patch): void {
     scene.addFlight(posOf(p.flight.from), p.flight.to === null ? LIFT_POS : posOf(p.flight.to), performance.now(), ff, tf)
   }
   rename()
+  if (p.kind === 'session') notifier.patch(p.session)
   scene.sync(sessions.values())
   if (selected !== null) select(selected)
 }
@@ -415,6 +484,7 @@ async function load(): Promise<boolean | null> {
     floorChanged(false)
     effects.prune(performance.now(), new Set(sessions.keys())) // nothing held for a session that left while the page was away
     rename()
+    notifier.snapshot(sessions.values())
     scene.sync(sessions.values(), true) // a snapshot (page load or reconnect) never animates
     if (selected !== null && !sessions.has(selected)) select(null)
     for (const p of buffered) apply(p)
@@ -621,5 +691,6 @@ setInterval(() => {
 setInterval(() => { if (selected !== null) select(selected) }, 1000) // the durations of the panel; redrawn only when one changes
 
 resize()
+showAlerts()
 hud('down')
 connect()
