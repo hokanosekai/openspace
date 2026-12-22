@@ -77,8 +77,9 @@ export function slabsOf(floors: readonly FloorInfo[], sessions: Iterable<Pick<Se
 export const slabTitle = (s: Pick<Slab, 'repo' | 'count' | 'asleep'>): string => `${s.repo ?? 'hall'} · ${s.count} session${s.count === 1 ? '' : 's'}${s.asleep ? ' · asleep' : ''}`
 
 // dir +1 when the viewer goes up (the new floor comes in from below), -1 when it goes down.
+export const SLIDE_PCT = 14 // the building starts this far (percent of the room) from its place and slides in
 export const slideFrames = (dir: 1 | -1): { transform: string; opacity: number }[] => [
-  { transform: `translateY(${dir * 14}%)`, opacity: 0.2 },
+  { transform: `translateY(${dir * SLIDE_PCT}%)`, opacity: 0.2 },
   { transform: 'none', opacity: 1 },
 ]
 

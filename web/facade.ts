@@ -4,16 +4,16 @@ import { HALL_SEATS, SEATS, type FloorInfo, type SessionView } from '../shared/w
 import { fnv1a } from '../shared/hash'
 import { mixHex, type Light } from './daycycle'
 import { drawText, fitText, textWidth } from './font'
-import { RD, RW, WALL } from './layout'
+import { CANVAS_H, ORIGIN, RD, RW, WALL } from './layout'
+import { SLIDE_PCT } from './floors'
 import { glow } from './light'
 import { at } from './proj'
 import { toGrid } from './iso'
-import { ORIGIN } from './layout'
 import { ASLEEP_MUL, INK, type Painter } from './sprites'
 
 export const SLAB = 6 // the thickness of the slab of a floor, as the room draws it
 export const FLOOR_H = WALL + SLAB // from the slab of a floor to the slab of the next
-export const SLIDE_PAD = 40 // the layer reaches this far under the page, so the slide of the building never shows a gap
+export const SLIDE_PAD = Math.ceil((CANVAS_H * SLIDE_PCT) / 100) + 4 // the layer reaches this far under the page: the slide of the building (SLIDE_PCT of the room) plus a margin, so it never shows a gap
 
 export type Face = 'left' | 'right'
 // The left face runs along the front edge of the slab on the left (RW cells), the right face along the one on the right (RD cells). A position on a face is counted in cells from its left end on the screen.
@@ -237,7 +237,7 @@ export function drawStreet(p: Painter, o: StreetIn): boolean {
     const shop = (gx: number, gy: number, key: string): void => {
       const [x, y] = g(gx, gy, b.h - 4)
       p.px(x, y, fnv1a(`win:${key}`) % 100 < 70 * night ? '#ffd76a' : city.window)
-      p.px(x + 1, y + 1 - (key.includes(':r') ? 1 : 0) * 0, fnv1a(`win:${key}`) % 100 < 70 * night ? '#ffd76a' : city.window)
+      p.px(x + 1, y + 1, fnv1a(`win:${key}`) % 100 < 70 * night ? '#ffd76a' : city.window)
     }
     for (let i = 0; i < b.w - 0.5; i += 1) shop(b.gx + i + 0.5, b.gy + b.d, `${b.gx}:${b.gy}:${i}`)
     for (let i = 0; i < b.d - 0.5; i += 1) shop(b.gx + b.w, b.gy + i + 0.5, `${b.gx}:${b.gy}:r${i}`)
@@ -257,9 +257,10 @@ export function drawStreet(p: Painter, o: StreetIn): boolean {
   return true
 }
 
-// What the facade shows, as a string: the floors under the shown one (number, repo, asleep) and the state of each of their windows. The page draws the facade again when it changes, never per frame.
-export function facadeKey(shown: number, floors: readonly FloorInfo[], sessions: Iterable<FacadeSession>): string {
-  const list = [...sessions].filter((s) => s.floor < shown)
-  const below = floors.filter((f) => f.n < shown).sort((a, b) => a.n - b.n)
+// What the facade shows, as a string: the floors it draws under the shown one (`count` of them, all by default) with their number, repo, asleep and the state of each window. The page draws the facade again when it changes, never per frame.
+export function facadeKey(shown: number, floors: readonly FloorInfo[], sessions: Iterable<FacadeSession>, count = shown): string {
+  const low = shown - count
+  const list = [...sessions].filter((s) => s.floor < shown && s.floor >= low)
+  const below = floors.filter((f) => f.n < shown && f.n >= low).sort((a, b) => a.n - b.n)
   return `${shown}|${below.map((f) => `${f.n}:${f.repo ?? ''}:${f.asleep ? 1 : 0}:${windowStates(list, f.n).map((w) => w[0]).join('')}`).join(',')}`
 }

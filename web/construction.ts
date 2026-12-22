@@ -46,8 +46,6 @@ export function moverItems(p: Painter, m: { pos: { gx: number; gy: number }; pat
   return out
 }
 
-export const building = (age: number): boolean => age >= 0 && age < BUILD_MS
-
 // The walls only reach this high (px above the floor edge): the foundation strip is always there.
 export const wallHeight = (rise: number): number => 3 + (WALL - 3) * rise
 

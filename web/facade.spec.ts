@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { HALL_SEATS, SEATS, type FloorInfo } from '../shared/wire'
 import { lightAt } from './daycycle'
-import { ARM, bandTop, drawFacade, drawStreet, EDGES, facadeFloors, facadeKey, FLOOR_H, groundZ, lanePoint, laneLength, repoLabel, SIGN, SLAB, streetFits, windowCount, windowSlot, windowStates, type FacadeIn } from './facade'
+import { ARM, bandTop, drawFacade, drawStreet, EDGES, facadeFloors, facadeKey, FLOOR_H, groundZ, lanePoint, laneLength, repoLabel, SIGN, SLAB, SLIDE_PAD, streetFits, windowCount, windowSlot, windowStates, type FacadeIn } from './facade'
+import { SLIDE_PCT } from './floors'
 import { sv } from './fixtures'
 import { CANVAS_H, CANVAS_W, RD, RW } from './layout'
 import { at } from './proj'
@@ -249,5 +250,18 @@ describe('facadeKey', () => {
     expect(key(3, [], floorsOf(4, [2]))).not.toBe(key(3, []))
     expect(key(3, [], floorsOf(4).map((f) => (f.n === 1 ? { ...f, repo: 'other' } : f)))).not.toBe(key(3, []))
     expect(key(3, [], floorsOf(6))).toBe(key(3, []))
+  })
+  test('it only keys the floors that are drawn', () => {
+    const fl = floorsOf(4), s = (floor: number, status: 'idle' | 'working' = 'idle') => [{ floor, seat: 0, status }]
+    expect(facadeKey(3, fl, s(0, 'idle'), 2)).toBe(facadeKey(3, fl, s(0, 'working'), 2)) // floor 0 is off the page
+    expect(facadeKey(3, fl, s(1, 'idle'), 2)).not.toBe(facadeKey(3, fl, s(1, 'working'), 2))
+    expect(facadeKey(3, fl, [], 2)).not.toBe(facadeKey(3, floorsOf(4, [0]), [], 3))
+    expect(facadeKey(3, floorsOf(4, [0]), [], 2)).toBe(facadeKey(3, fl, [], 2))
+  })
+  })
+
+describe('SLIDE_PAD', () => {
+  test('it covers the slide of the building with a margin', () => {
+    expect(SLIDE_PAD).toBeGreaterThan((CANVAS_H * SLIDE_PCT) / 100 + 1)
   })
 })

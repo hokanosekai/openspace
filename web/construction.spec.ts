@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { BUILD_MS } from './births'
-import { building, clipWalls, constructionItems, DROP_GAP_MS, DROP_H, DROP_MS, DROP_START_MS, GROUPS, LEAVE_MS, PRE_MS, RISE_END_MS, stepAt, wallHeight, workerItems } from './construction'
+import { clipWalls, constructionItems, DROP_GAP_MS, DROP_H, DROP_MS, DROP_START_MS, GROUPS, LEAVE_MS, PRE_MS, RISE_END_MS, stepAt, wallHeight, workerItems } from './construction'
 import { sv } from './fixtures'
 import { CANVAS_H, CANVAS_W, WALL } from './layout'
 import { Scene } from './scene'
@@ -36,12 +36,6 @@ describe('steps of a construction', () => {
     expect(DROP_START_MS + (GROUPS - 1) * DROP_GAP_MS + DROP_MS).toBeLessThanOrEqual(LEAVE_MS)
     expect(stepAt(LEAVE_MS - 1).leave).toBe(0)
     expect(stepAt(BUILD_MS).leave).toBe(1)
-  })
-  test('the construction lasts BUILD_MS', () => {
-    expect(building(0)).toBe(true)
-    expect(building(BUILD_MS - 1)).toBe(true)
-    expect(building(BUILD_MS)).toBe(false)
-    expect(building(-1)).toBe(false)
   })
 })
 

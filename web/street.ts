@@ -40,10 +40,12 @@ const pick = <T>(list: readonly T[], h: number): T => list[h % list.length] as T
 
 // Somebody born in a slot is there while their walk lasts: the slots before `t` that can still hold a walker are looked at, a walker is at its start plus its speed times its age.
 // The hour of the start is the hour of the page minus the age, so the rate a walker was born under never changes while they walk.
-function along<T>(t: number, minutes: number, slotMs: number, rate: (m: number) => number, salt: string, length: (d: number) => number, make: (k: number, h: (n: string) => number) => { d: number; v: number; dir: 1 | -1; extra: T }): { k: number; d: number; s: number; dir: 1 | -1; extra: T }[] {
+// The slots before `t` that can still hold a walker: the slowest one (0.8 cells per second) takes this many to cross the longest lane, `far` being its distance from the building.
+export const reachSlots = (far: number, slotMs: number): number => Math.ceil(laneLength(far) / 0.8 / (slotMs / 1000)) + 1
+function along<T>(t: number, minutes: number, slotMs: number, rate: (m: number) => number, salt: string, length: (d: number) => number, far: number, make: (k: number, h: (n: string) => number) => { d: number; v: number; dir: 1 | -1; extra: T }): { k: number; d: number; s: number; dir: 1 | -1; extra: T }[] {
   const out: { k: number; d: number; s: number; dir: 1 | -1; extra: T }[] = []
   const last = Math.floor(t / slotMs)
-  const reach = Math.ceil(length(0) / 0.8 / (slotMs / 1000)) + 1 // the slowest walker takes this many slots to cross
+  const reach = reachSlots(far, slotMs)
   for (let k = last; k > last - reach; k--) {
     const h = (n: string): number => fnv1a(`street:${salt}:${k}:${n}`)
     const born = k * slotMs
@@ -58,11 +60,11 @@ function along<T>(t: number, minutes: number, slotMs: number, rate: (m: number) 
 }
 
 export function streetAt(t: number, minutes: number, rainy: boolean): StreetState {
-  const people = along(t, minutes, PEOPLE_SLOT_MS, peopleRate, 'p', laneLength, (k, h) => {
+  const people = along(t, minutes, PEOPLE_SLOT_MS, peopleRate, 'p', laneLength, Math.max(...WALK_D), (k, h) => {
     const dir: 1 | -1 = h('dir') % 2 === 0 ? 1 : -1
     return { d: WALK_D[dir === 1 ? 0 : 1], v: 0.8 + unit(h('v')) * 0.7, dir, extra: { skin: pick(SKIN, h('skin')), hair: pick(HAIR, h('hair')), shirt: pick(SHIRT, h('shirt')), pants: pick(PANTS, h('pants')), umbrella: rainy ? pick(UMBRELLA, h('umb')) : null, phase: h('phase') % 4 } }
   }).map((w): Person => ({ id: w.k, d: w.d, s: w.s, dir: w.dir, skin: w.extra.skin, hair: w.extra.hair, shirt: w.extra.shirt, pants: w.extra.pants, umbrella: w.extra.umbrella, stride: Math.floor((w.s * 2 + w.extra.phase) % 2) }))
-  const cars = along(t, minutes, CAR_SLOT_MS, carRate, 'c', laneLength, (k, h) => {
+  const cars = along(t, minutes, CAR_SLOT_MS, carRate, 'c', laneLength, Math.max(...CAR_D), (k, h) => {
     const dir: 1 | -1 = h('dir') % 2 === 0 ? 1 : -1
     return { d: CAR_D[dir === 1 ? 0 : 1], v: 3 + unit(h('v')) * 1.5, dir, extra: { color: pick(CARS, h('color')), model: (h('model') % 3) as 0 | 1 | 2 } }
   }).map((w): Car => ({ id: w.k, d: w.d, s: w.s, dir: w.dir, color: w.extra.color, model: w.extra.model }))

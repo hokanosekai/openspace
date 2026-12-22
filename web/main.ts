@@ -8,7 +8,7 @@ import { minutesOf, parseTimeParam } from './clock'
 import { lightAt, lightKey, phaseNow, type Phase } from './daycycle'
 import { Effects } from './effects'
 import { Fades } from './fade'
-import { drawFacade, drawStreet, facadeKey, SLIDE_PAD } from './facade'
+import { drawFacade, drawStreet, facadeFloors, facadeKey, SLIDE_PAD } from './facade'
 import { drawIcon, iconFor } from './icons'
 import { labelVisible, pickHit } from './labels'
 import { Births, BUILD_MS } from './births'
@@ -134,7 +134,7 @@ function paintFacade(force = false): void {
   const w = ox + CANVAS_W + Math.max(0, Math.ceil((sw - left - CANVAS_W * scale) / scale)) + 1
   const bottom = Math.floor((sh - top) / scale)
   const h = Math.max(CANVAS_H, bottom) + SLIDE_PAD
-  const key = `${w}|${h}|${ox}|${bottom}|${lightK}|${facadeKey(viewFloor, floors, sessions.values())}`
+  const key = `${w}|${h}|${ox}|${bottom}|${lightK}|${facadeKey(viewFloor, floors, sessions.values(), facadeFloors(viewFloor, bottom))}`
   if (!force && key === facadeLast) return
   facadeLast = key
   layer = { w, h, ox, bottom }
@@ -155,6 +155,7 @@ function paintFacade(force = false): void {
   drawStreet(facadePainter, { shown: viewFloor, light, ox, bottom })
   drawFacade(facadePainter, { shown: viewFloor, floors, sessions: sessions.values(), light, ox, bottom })
   facadeCtx.putImageData(new ImageData(facadePainter.data, w, h), 0, 0)
+  tickStreet() // the street layer was cleared and moved with the facade: it is drawn again now, never a frame late
 }
 
 // The passers-by and the cars: drawn every tick while the street is on the page, cleared once when it leaves, never touched otherwise (and never drawn with reduced motion).
@@ -175,6 +176,7 @@ function followSky(): void {
 // The shown floor changed: the facade and the street are redrawn at once, and the city of the sky slides with the building, or jumps when nothing slides.
 function floorChanged(slide: boolean): void {
   paintFacade()
+  tickStreet() // the walkers are those of the new floor from the first frame, even when the facade picture did not change
   city.set(viewFloor, performance.now(), slide)
   if (!slide) {
     paintSky()

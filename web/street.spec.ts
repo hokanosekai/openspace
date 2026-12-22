@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { lightAt } from './daycycle'
 import { EDGES, laneLength } from './facade'
 import { CANVAS_H, CANVAS_W } from './layout'
-import { CAR_D, CAR_SLOT_MS, carRate, drawLife, PEOPLE_SLOT_MS, peopleRate, streetActive, StreetTick, streetAt, WALK_D } from './street'
+import { CAR_D, CAR_SLOT_MS, carRate, drawLife, PEOPLE_SLOT_MS, peopleRate, reachSlots, streetActive, StreetTick, streetAt, WALK_D } from './street'
 import { Painter } from './sprites'
 
 const T0 = 1_700_000_000_000
@@ -167,5 +167,13 @@ describe('street layer', () => {
     expect(t.next(false)).toBe('clear')
     expect(t.next(false)).toBe('idle')
     expect(t.next(true)).toBe('draw')
+  })
+})
+
+describe('reach', () => {
+  test('the slots looked at cover the whole walk of the slowest walker on the longest lane', () => {
+    for (const [slot, far, slowest] of [[PEOPLE_SLOT_MS, Math.max(...WALK_D), 0.8], [CAR_SLOT_MS, Math.max(...CAR_D), 3]] as const) {
+      expect(reachSlots(far, slot) * (slot / 1000)).toBeGreaterThanOrEqual(laneLength(far) / slowest)
+    }
   })
 })
