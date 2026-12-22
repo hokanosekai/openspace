@@ -113,12 +113,13 @@ function paintSky(): void {
     skyPainter = new Painter(w, h)
     skyCanvas.width = w
     skyCanvas.height = h
-    skyCanvas.style.width = `${w * scale}px`
-    skyCanvas.style.height = `${h * scale}px`
     rainCanvas.width = w
     rainCanvas.height = h
-    rainCanvas.style.width = `${w * scale}px`
-    rainCanvas.style.height = `${h * scale}px`
+  }
+  // the scale can change while the native size does not (1000x700 at x2, 1500x1050 at x3): the CSS size follows every time
+  for (const c of [skyCanvas, rainCanvas]) {
+    c.style.width = `${w * scale}px`
+    c.style.height = `${h * scale}px`
   }
   drawSky(skyPainter, light, skyKind)
   skyCtx.putImageData(new ImageData(skyPainter.data, w, h), 0, 0)
