@@ -999,10 +999,13 @@ describe('kept tables', () => {
     expect(same(kept, frame(one))).toBe(false) // one table, not the two of a used island
   })
   const gone = (state: 'absent' | 'in' | 'out') => frame(one, (sc) => { sc.keepTable(0, 0, 0, state); sc.keepTable(0, 0, 1, state) })
-  test('a table that is absent, carried in or carried away is not drawn, even on a used island: the three look the same, and not like the island set', () => {
+  test('a table that is absent or carried in is not drawn, even on a used island: both look the same, and not like the island set', () => {
     expect(same(gone('absent'), gone('in'))).toBe(true)
-    expect(same(gone('absent'), gone('out'))).toBe(true)
     expect(same(gone('absent'), frame(one))).toBe(false)
+  })
+  test('a table carried away is not drawn either, but its rug stays until the last one is gone (the rug counts it as present, the arrival does not)', () => {
+    expect(same(gone('out'), frame(one))).toBe(false)
+    expect(same(gone('out'), gone('absent'))).toBe(false) // the rug is still there
   })
   test('the rug goes with the last table: one table set keeps it, none removes it', () => {
     const keep = (a: 'set' | 'absent', b: 'set' | 'absent') => (sc: Scene) => { sc.keepTable(0, 0, 0, a); sc.keepTable(0, 0, 1, b) }

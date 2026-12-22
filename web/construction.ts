@@ -130,6 +130,9 @@ export function workerItems(p: Painter, age: number, leave: number): Item[] {
 export function constructionItems(p: Painter, age: number): Item[] {
   const s = stepAt(age)
   const out: Item[] = workerItems(p, age, s.leave)
-  if (s.leave < 1) out.push({ ...scaffold(p), draw: ((d) => () => { p.alpha = 1 - s.leave; d(); p.alpha = 1 })(scaffold(p).draw) })
+  if (s.leave < 1) {
+    const sc = scaffold(p)
+    out.push({ ...sc, draw: () => { p.alpha = 1 - s.leave; sc.draw(); p.alpha = 1 } })
+  }
   return out
 }

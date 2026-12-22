@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import { sv } from './fixtures'
-import { LIFT_POS } from './layout'
-import { MOVER_DWELL_MS, Scene, standOf } from './scene'
+import { ISLAND_ORIGINS, islandOnFloor, LIFT_POS, walkableOn } from './layout'
+import { MOVER_DWELL_MS, route, Scene, standOf } from './scene'
+import { ISLAND_SIZE } from '../shared/wire'
 import { drawFrame, drawRoom, Painter } from './sprites'
 import { CANVAS_H, CANVAS_W } from './layout'
 import type { SessionView } from '../shared/wire'
@@ -21,10 +22,10 @@ const until = (sc: Scene, m: Map<number, SessionView>, cond: () => boolean, limi
 }
 const tab = (sc: Scene, k: number, t: number, used: boolean, floor = 1): string => sc.tableState(floor, k, t, used)
 // a floor 1 with nobody, shown, and loaded (a load is an instant sync)
-const floor1 = (opts: ConstructorParameters<typeof Scene>[0] = {}): { sc: Scene; m: Map<number, SessionView> } => {
+const floor1 = (opts: ConstructorParameters<typeof Scene>[0] = {}, floor = 1): { sc: Scene; m: Map<number, SessionView> } => {
   const m = new Map<number, SessionView>()
   const sc = new Scene(opts)
-  sc.setView(1)
+  sc.setView(floor)
   sc.sync(m.values(), true)
   run(sc, m, 200)
   return { sc, m }
@@ -63,15 +64,50 @@ describe('movers: arrival', () => {
     join(sc, m, 1, 0)
     let t = 0
     while (sc.tableState(1, 0, 0, false) !== 'set' && t < 20_000) { run(sc, m, 100); t += 100 }
-    expect(t).toBeGreaterThan(2000)
-    expect(t).toBeLessThan(6000)
+    expect(t).toBeGreaterThan(1500)
+    expect(t).toBeLessThan(4500)
     expect(MOVER_DWELL_MS).toBeGreaterThan(0)
   })
+  for (const floor of [0, 1]) {
+    ISLAND_ORIGINS.forEach((_, k) => {
+      if (!islandOnFloor(floor, k)) return
+      test(`floor ${floor} island ${k}: both tables are set within 4.5 s and the session is held until then`, () => {
+        const { sc, m } = floor1({}, floor)
+        m.set(1, sv(1, k * ISLAND_SIZE, { repo: 'r', floor }))
+        sc.sync(m.values())
+        let t = 0
+        while (!(sc.tableState(floor, k, 0, false) === 'set' && sc.tableState(floor, k, 1, false) === 'set') && t < 20_000) {
+          run(sc, m, 100)
+          t += 100
+          if (!(sc.tableState(floor, k, 0, false) === 'set' && sc.tableState(floor, k, 1, false) === 'set')) expect(sc.held(1)).toBe(true)
+        }
+        expect(t).toBeLessThanOrEqual(4500)
+        until(sc, m, () => !sc.held(1))
+      })
+    })
+  }
   test('they stand in front of the table, on the side of the viewer', () => {
     const a = standOf(0, 0), b = standOf(0, 1)
     expect(b.gy - a.gy).toBeCloseTo(3)
     expect(a.gy).toBeGreaterThan(2 + 1)
   })
+})
+
+describe('movers: where they stand', () => {
+  for (const floor of [0, 1]) {
+    ISLAND_ORIGINS.forEach((_, k) => {
+      if (!islandOnFloor(floor, k)) return
+      for (const t of [0, 1]) {
+        test(`floor ${floor} island ${k} table ${t}: the stand is a floor cell and the way from the lift is a real path`, () => {
+          const s = standOf(k, t, floor)
+          expect(walkableOn(floor, Math.floor(s.gx), Math.floor(s.gy))).toBe(true)
+          const r = route(LIFT_POS, s, floor)
+          expect(r.length).toBeGreaterThan(1)
+          for (const q of r.slice(0, -1)) expect(walkableOn(floor, Math.floor(q.gx), Math.floor(q.gy))).toBe(true)
+        })
+      }
+    })
+  }
 })
 
 describe('movers: departure', () => {
@@ -228,6 +264,69 @@ describe('movers: when nothing is played', () => {
     join(sc, m, 1, 0)
     run(sc, m, 500)
     expect(sc.movers.length).toBe(0)
+  })
+})
+
+describe('movers: the rug', () => {
+  const frame = (sc: Scene): Uint8ClampedArray => {
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    drawRoom(p)
+    drawFrame(p, sc, new Map(), now, new Map(), { floor: 1 })
+    return p.data
+  }
+  const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray): boolean => a.some((v, i) => v !== b[i])
+  test('the rug stays while the last tables are carried away, and is not there while they are carried in', () => {
+    const sc = new Scene()
+    sc.setView(1)
+    // the rug remembers the colour of the last repo that sat there: the departure draws it with nobody on the island
+    const seed = new Painter(CANVAS_W, CANVAS_H)
+    drawFrame(seed, sc, new Map([[1, sv(1, 0, { repo: 'rug-repo', floor: 1 })]]), now, new Map(), { floor: 1 })
+    const bare = frame(sc)
+    for (const t of [0, 1]) sc.keepTable(1, 0, t, 'out')
+    expect(differs(frame(sc), bare)).toBe(true)
+    const withRug = frame(sc)
+    for (const t of [0, 1]) sc.keepTable(1, 0, t, 'absent')
+    expect(differs(frame(sc), withRug)).toBe(true)
+    expect(differs(frame(sc), bare)).toBe(false)
+    for (const t of [0, 1]) sc.keepTable(1, 0, t, 'in')
+    expect(differs(frame(sc), bare)).toBe(false)
+  })
+})
+
+describe('movers: bookkeeping and the end of a build', () => {
+  test('a session that leaves while it waits for its table is forgotten by the scene', () => {
+    const { sc, m } = floor1()
+    join(sc, m, 1, 0)
+    run(sc, m, 500)
+    expect(sc.held(1)).toBe(true)
+    expect((sc as unknown as { moverHeld: Set<number> }).moverHeld.has(1)).toBe(true)
+    leave(sc, m, 1)
+    run(sc, m, 100)
+    expect((sc as unknown as { moverHeld: Set<number> }).moverHeld.size).toBe(0)
+    expect(sc.held(1)).toBe(false)
+  })
+  test('the end of a build with nobody on the floor: the first island does not pop, the movers carry it away', () => {
+    const { sc, m } = floor1()
+    sc.build(1, now + 4000)
+    run(sc, m, 3900)
+    expect(tab(sc, 0, 0, false)).toBe('set')
+    let seen: string[] = []
+    for (let t = 0; t < 30_000 && sc.tableState(1, 0, 0, false) !== 'absent'; t += 100) {
+      run(sc, m, 100)
+      seen = [...seen, tab(sc, 0, 0, false)]
+    }
+    expect(seen[0]).toBe('set')
+    expect(seen).toContain('out')
+    expect(sc.tableState(1, 0, 0, false)).toBe('absent')
+  })
+  test('the end of a build with a session on the first island: nothing is carried', () => {
+    const { sc, m } = floor1()
+    sc.build(1, now + 4000)
+    join(sc, m, 1, 0)
+    run(sc, m, 4600)
+    expect(sc.movers.length).toBe(0)
+    expect(tab(sc, 0, 0, true)).toBe('set')
+    expect(sc.held(1)).toBe(false)
   })
 })
 

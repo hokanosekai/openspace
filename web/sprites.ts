@@ -15,7 +15,7 @@ import { BAR_MACHINE, BAR_TOP, CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, 
 import { meetingSpot, MEETING_SEATS, SPOTS } from './spots'
 import { facingOf } from './facing'
 import { lookOf, type Look } from './look'
-import { FLIGHT_MS, type Actor, type Scene } from './scene'
+import { FLIGHT_MS, type Actor, type Scene, type TableState } from './scene'
 import type { Fades } from './fade'
 import { constructionItems, moverItems, stepAt } from './construction'
 import { applyMask, avatarShadow, buildMask, DECOR_FOOTPRINTS, DESK_FOOTPRINTS, HALL_FOOTPRINTS, LOUNGE_FOOTPRINTS, TABLE_FOOTPRINTS, type Mask } from './shadows'
@@ -982,12 +982,14 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const sat = new Set<number>()
   for (const s of here) if (s.seat !== null) sat.add(islandOf(s.seat))
   // The desks are drawn from the state of their table, which a scene keeps (movers carry the tables in and out) or the data gives at once. The rug goes with the first table set and the last carried away.
-  const tableSet = (i: number): boolean => {
+  const tableOf = (i: number): TableState => {
     const k = islandOf(i)
-    return scene.tableState(floor, k, Math.floor((i % ISLAND_SIZE) / 2), sat.has(k) && islandOnFloor(floor, k)) === 'set'
+    return scene.tableState(floor, k, Math.floor((i % ISLAND_SIZE) / 2), sat.has(k) && islandOnFloor(floor, k))
   }
-  const setNow = DESKS.map((_, i) => tableSet(i))
-  const islands = ISLAND_ORIGINS.map((_, k) => (setNow.some((v, i) => v && islandOf(i) === k) ? 1 : 0))
+  const states = DESKS.map((_, i) => tableOf(i))
+  const setNow = states.map((v) => v === 'set')
+  // a table that is being carried away still has its rug under it: the rug goes when the last one is gone, and comes with the first one set (not with the first one carried in)
+  const islands = ISLAND_ORIGINS.map((_, k) => (states.some((v, i) => (v === 'set' || v === 'out') && islandOf(i) === k) ? 1 : 0))
   if (opts.build !== undefined && stepAt(opts.build).drops[0] === null) islands.fill(0) // the rug comes with the first island
   drawRugs(p, floor, repos, islands)
   // The hall shows both rooms; a repo floor the first, and the second only while a meeting is in it. The second room fades in and out like an island.
