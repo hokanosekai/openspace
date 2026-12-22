@@ -44,14 +44,16 @@ export class Painter {
   data: Uint8ClampedArray
   alpha = 1
   grey = false
+  ox = 0 // everything is drawn this far to the right and down: whole pixels, 0 by default
+  oy = 0
 
   constructor(readonly w: number, readonly h: number) {
     this.data = new Uint8ClampedArray(w * h * 4)
   }
 
   px(x: number, y: number, c: string): void {
-    x = Math.round(x)
-    y = Math.round(y)
+    x = Math.round(x) + this.ox
+    y = Math.round(y) + this.oy
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return
     let [r, g, b] = hex(c)
     if (this.grey) {

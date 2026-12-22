@@ -31,3 +31,24 @@ describe('Painter dim and rect', () => {
     expect(px(p, 4, 2)[3]).toBe(0)
   })
 })
+
+describe('Painter offset', () => {
+  test('ox and oy move everything that is drawn, whole pixels, and are 0 by default', () => {
+    const p = new Painter(10, 10)
+    expect([p.ox, p.oy]).toEqual([0, 0])
+    p.ox = 3
+    p.oy = 2
+    p.px(1, 1, '#ff0000')
+    p.rect(5, 5, 2, 2, '#00ff00')
+    expect(px(p, 4, 3)).toEqual([255, 0, 0, 255])
+    expect(px(p, 1, 1)[3]).toBe(0)
+    expect(px(p, 8, 7)).toEqual([0, 255, 0, 255])
+    expect(px(p, 5, 5)[3]).toBe(0)
+  })
+  test('what leaves the buffer after the move is dropped', () => {
+    const p = new Painter(4, 4)
+    p.ox = 3
+    p.px(1, 0, '#ff0000')
+    expect([...p.data].every((v) => v === 0)).toBe(true)
+  })
+})
