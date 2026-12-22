@@ -102,7 +102,8 @@ async function heartbeat($: any): Promise<void> {
   } catch {
     // the agent set stays as it was
   }
-  emit([ctx.tracker.heartbeat()])
+  // before start() the empty folder would read as the home folder, and the daemon would seat the session in the hall
+  if (ctx.tracker.started) emit([ctx.tracker.heartbeat()])
 }
 
 async function boot($: any, e: any, options: any): Promise<void> {

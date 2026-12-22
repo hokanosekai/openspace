@@ -15,6 +15,7 @@ function startOf(t: Tracker, a: ListedAgent): Body | null {
 }
 
 export class Tracker {
+  started = false // the folder is known: an empty cwdName and repo then mean the home folder
   cwdName = ''
   repo = ''
   home = '' // the user's home folder: a session there belongs to the hall
@@ -38,6 +39,7 @@ export class Tracker {
     this.cwdName = atHome ? '' : redact(lastSegment(cwd), 60)
     this.repo = atHome ? '' : redact(repo || lastSegment(cwd), 60)
     this.label = label ? redact(label, 60) : undefined
+    this.started = true
     return { kind: 'session', cwdName: this.cwdName, repo: this.repo, ...(this.model ? { model: this.model } : {}), ...(this.label ? { label: this.label } : {}) }
   }
 

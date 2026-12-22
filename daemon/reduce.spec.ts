@@ -397,13 +397,6 @@ describe('stale recovery and caps', () => {
 })
 
 describe('placement and bounds', () => {
-  test('a session with no repo and no folder is not placed until one arrives', () => {
-    const st = emptyState()
-    feed(st, ev({ kind: 'session', cwdName: '' }))
-    expect(one(st).seat).toBeNull()
-    feed(st, ev({ kind: 'hb', agents: [], turnActive: false, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'app', model: '' }))
-    expect(one(st).seat).toBe(0)
-  })
   test('a session whose repo changes moves to the floor of its new repo and takes a seat there', () => {
     const st = emptyState()
     for (const r of ['a', 'b', 'c']) feed(st, ev({ kind: 'session', cwdName: r, repo: r }, { pid: r.charCodeAt(0) - 96 }))
@@ -419,6 +412,52 @@ describe('placement and bounds', () => {
     for (let p = 1; p <= MAX_SESSIONS + 5; p++) feed(st, ev({ kind: 'session', cwdName: 'a' }, { pid: p }))
     expect(st.sessions.size).toBe(MAX_SESSIONS)
     expect(st.sessions.has(MAX_SESSIONS + 1)).toBe(false)
+  })
+})
+
+describe('sessions started from the home folder', () => {
+  const home: Body = { kind: 'session', cwdName: '', repo: '' }
+  const hb: Body = { kind: 'hb', agents: [], turnActive: false, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: '', model: '' }
+  test('a session body with no folder and no label takes a hall seat', () => {
+    const st = emptyState()
+    const fx = feed(st, ev(home))
+    expect(one(st)).toMatchObject({ placed: true, floor: 0, seat: 0 })
+    expect(patches(st, fx)).toMatchObject([{ kind: 'session', session: { floor: 0, seat: 0 } }])
+  })
+  test('a heartbeat alone places it too, as after a daemon restart', () => {
+    const st = emptyState()
+    feed(st, ev(hb))
+    expect(one(st)).toMatchObject({ floor: 0, seat: 0 })
+  })
+  test('an event that carries no identity does not place a session', () => {
+    const st = emptyState()
+    feed(st, ev({ kind: 'tool', phase: 'start', id: 't1', tool: 'Bash' }))
+    expect(one(st)).toMatchObject({ placed: false, seat: null })
+  })
+  test('two home sessions get seats 0 and 1', () => {
+    const st = emptyState()
+    feed(st, ev(home), ev(home, { pid: 43 }))
+    expect([one(st).seat, one(st, 43).seat]).toEqual([0, 1])
+  })
+  test('one that gets a repo afterwards moves to its floor and frees the hall seat', () => {
+    const st = emptyState()
+    feed(st, ev(home), ev(hb))
+    feed(st, ev({ kind: 'session', cwdName: 'app', repo: 'app' }))
+    expect(one(st)).toMatchObject({ floor: 1, seat: 0, displayName: 'app' })
+    feed(st, ev(home, { pid: 43 }))
+    expect(one(st, 43)).toMatchObject({ floor: 0, seat: 0 })
+  })
+  test('the session past a full hall waits without a seat, then takes the first freed one', () => {
+    const st = emptyState()
+    for (let p = 1; p <= HALL_SEATS + 1; p++) feed(st, ev(home, { pid: p }))
+    expect(one(st, HALL_SEATS + 1).seat).toBeNull()
+    feed(st, ev({ kind: 'bye', reason: 'exit' }, { pid: 3 }))
+    expect(one(st, HALL_SEATS + 1).seat).toBe(2)
+  })
+  test('a Codex session started from the home folder gets a hall seat', () => {
+    const st = emptyState()
+    feed(st, ev(home, { agent: 'codex', pid: 900, sid: 'c1' }))
+    expect([...st.sessions.values()][0]).toMatchObject({ floor: 0, seat: 0 })
   })
 })
 

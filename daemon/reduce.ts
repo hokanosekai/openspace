@@ -82,8 +82,10 @@ function create(state: State, e: WireEvent, now: number): Session {
   return s
 }
 
-// The display name is set once, from the first label or folder seen, and never recomputed. The repo is the mod's, else the folder.
+// Only a session or hb body comes here: the session is then placed, even with an empty identity (started from the home folder, it belongs to the hall).
+// Before that it waits, so a repo session never takes a hall seat first. The display name is set once, from the first label or folder seen, and never recomputed. The repo is the mod's, else the folder.
 function identify(state: State, s: Session, cwdName: string, label: string | undefined, repo?: string): void {
+  s.placed = true
   if (cwdName) s.cwdName = cwdName
   if (label !== undefined) s.label = label
   if (repo) s.repo = repo
@@ -296,7 +298,6 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
       break
     }
   }
-  if (!s.placed && s.named) s.placed = true
   relayout(state, fx)
   if ((wasBusy || wasStale) && !busy(s)) s.idleSince = now
   return fx
