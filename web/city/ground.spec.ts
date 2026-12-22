@@ -98,6 +98,14 @@ describe('ground', () => {
       }
     }
   })
+  test('a pool comes up with the darkness: faint while the light is still there, the lit colour itself at full night', () => {
+    const paint = { day: '#c8c2b4', lit: [196, 163, 112], pool: true } as const
+    const at = (m: number) => { const look = lookOf(lightAt(m), 'clear', m); const b = new Brush(2, 1, 0, 0, look); b.put(0, 0, paint); b.put(1, 0, paint.day); return [0, 4].map((i) => [...b.buf.slice(i, i + 3)]) as [number[], number[]] }
+    const [dusk, around] = at(19 * 60 + 30)
+    expect(dusk[0]! - around[0]!).toBeGreaterThan(0)
+    expect(dusk[0]! - around[0]!).toBeLessThan(around[0]! * 0.12)
+    expect(at(23 * 60)[0]).toEqual([...paint.lit])
+  })
   test('the ground ends in the haze and covers every pixel nearer than that', () => {
     const b = new Brush(300, 500, 150, 420, DAY)
     ground(b, new Lights([], []))

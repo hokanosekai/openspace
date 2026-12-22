@@ -84,10 +84,12 @@ export class Brush {
     let h = this.hz
     if (typeof c === 'object' && 'pool' in c) {
       const d = rgb(c.day), l = rgb(c.lit)
+      // a lamp shows as far as the light has gone, from day (not at all) to night (in full)
+      const gain = glow * Math.max(0, Math.min(1, (1 - lum(...mul)) / (1 - lum(...NIGHT))))
       // written so that at full night this is `lit` to the last bit
-      r = l[0] * glow + d[0] * (mul[0] - NIGHT[0] * glow)
-      g = l[1] * glow + d[1] * (mul[1] - NIGHT[1] * glow)
-      b = l[2] * glow + d[2] * (mul[2] - NIGHT[2] * glow)
+      r = l[0] * gain + d[0] * (mul[0] - NIGHT[0] * gain)
+      g = l[1] * gain + d[1] * (mul[1] - NIGHT[1] * gain)
+      b = l[2] * gain + d[2] * (mul[2] - NIGHT[2] * gain)
       // a lit place stays a little out of the haze, unless the haze is brighter than it: then less haze would darken it
       if (h && lum(...haze) < lum(r, g, b)) h *= 1 - 0.45 * glow
     } else if (typeof c === 'object' && 'lit' in c) {
