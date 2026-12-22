@@ -11,6 +11,7 @@ import { Fades } from './fade'
 import { drawFacade, drawStreet, facadeKey, SLIDE_PAD } from './facade'
 import { drawIcon, iconFor } from './icons'
 import { labelVisible, pickHit } from './labels'
+import { drawLife, streetActive, StreetTick } from './street'
 import { fitScale } from './iso'
 import { CANVAS_H, CANVAS_W, DESKS, LIFT_POS, seatSpots, type GridPt } from './layout'
 import { PANEL_KEY, clampPanel, endSave, onHeadEl, resetPos, startPos, type Pos } from './drag'
@@ -75,6 +76,12 @@ const facadeCanvas = $<HTMLCanvasElement>('facade')
 const facadeCtx = facadeCanvas.getContext('2d')!
 let facadePainter = new Painter(1, 1)
 let facadeLast = ''
+// The street life (passers-by, cars) has its own layer of the same size, between the facade and the room.
+const streetCanvas = $<HTMLCanvasElement>('street')
+const streetCtx = streetCanvas.getContext('2d')!
+let streetPainter = new Painter(1, 1)
+const streetTick = new StreetTick()
+let layer = { w: 1, h: 1, ox: 0, bottom: 0 } // the size of the two layers, where the room starts in them and where the page ends
 const rainCanvas = $<HTMLCanvasElement>('rain')
 const rainCtx = rainCanvas.getContext('2d')!
 const chipEl = $<HTMLElement>('c-weather')
@@ -126,18 +133,33 @@ function paintFacade(force = false): void {
   const key = `${w}|${h}|${ox}|${bottom}|${lightK}|${facadeKey(viewFloor, floors, sessions.values())}`
   if (!force && key === facadeLast) return
   facadeLast = key
+  layer = { w, h, ox, bottom }
   if (facadePainter.w !== w || facadePainter.h !== h) {
     facadePainter = new Painter(w, h)
-    facadeCanvas.width = w
-    facadeCanvas.height = h
+    streetPainter = new Painter(w, h)
+    for (const c of [facadeCanvas, streetCanvas]) {
+      c.width = w
+      c.height = h
+    }
   }
-  facadeCanvas.style.left = `${-ox * scale}px`
-  facadeCanvas.style.width = `${w * scale}px`
-  facadeCanvas.style.height = `${h * scale}px`
+  for (const c of [facadeCanvas, streetCanvas]) {
+    c.style.left = `${-ox * scale}px`
+    c.style.width = `${w * scale}px`
+    c.style.height = `${h * scale}px`
+  }
   facadePainter.data.fill(0)
   drawStreet(facadePainter, { shown: viewFloor, light, ox, bottom })
   drawFacade(facadePainter, { shown: viewFloor, floors, sessions: sessions.values(), light, ox, bottom })
   facadeCtx.putImageData(new ImageData(facadePainter.data, w, h), 0, 0)
+}
+
+// The passers-by and the cars: drawn every tick while the street is on the page, cleared once when it leaves, never touched otherwise (and never drawn with reduced motion).
+function tickStreet(): void {
+  const todo = streetTick.next(streetActive(viewFloor, layer.bottom, reduced))
+  if (todo === 'idle') return
+  streetPainter.data.fill(0)
+  if (todo === 'draw') drawLife(streetPainter, { shown: viewFloor, light, ox: layer.ox, t: Date.now(), minutes: minutesNow(), weather: skyKind })
+  streetCtx.putImageData(new ImageData(streetPainter.data, layer.w, layer.h), 0, 0)
 }
 
 // The only time the sky is drawn per frame: the city follows the slide of the building.
@@ -518,6 +540,7 @@ setInterval(() => {
   last = now
   tickLight()
   paintFacade()
+  tickStreet()
   tickPhase()
   tickWeather(now)
   painter.data.set(background)
