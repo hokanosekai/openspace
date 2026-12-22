@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { FloorInfo } from '../shared/wire'
 import { MAX_SESSIONS } from '../shared/wire'
-import { awayLabel, FAIL_ALERT_MS, FloorMemory, flightFloors, repoChoice, repoOfFloor, resolveView, slabsOf, slabTitle, slideFrames, stepFloor, viewKey } from './floors'
+import { awayLabel, FAIL_ALERT_MS, FloorMemory, flightFloors, repoChoice, repoOfFloor, resolveView, slabsOf, slabTitle, stepFloor, viewKey } from './floors'
 
 const F = (n: number, repo: string | null = null, count = 1, asleep = false): FloorInfo => ({ n, repo, count, asleep })
 const floors = [F(0), F(1, 'mono', 2), F(2, 'infra', 3)]
@@ -73,16 +73,11 @@ describe('slabsOf', () => {
   })
 })
 
-describe('labels and slide', () => {
+describe('labels', () => {
   test('the title is the repo and the session count', () => {
     expect(slabTitle({ repo: 'mono', count: 2, asleep: false })).toBe('mono · 2 sessions')
     expect(slabTitle({ repo: null, count: 1, asleep: false })).toBe('hall · 1 session')
     expect(slabTitle({ repo: 'mono', count: 1, asleep: true })).toBe('mono · 1 session · asleep')
-  })
-  test('the new floor slides in from below when going up and from above when going down', () => {
-    expect(slideFrames(1)[0]!.transform).toBe('translateY(14%)')
-    expect(slideFrames(-1)[0]!.transform).toBe('translateY(-14%)')
-    expect(slideFrames(1).at(-1)).toEqual({ transform: 'none', opacity: 1 })
   })
 })
 

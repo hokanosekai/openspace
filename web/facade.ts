@@ -1,19 +1,14 @@
-// The building seen from outside: the facade of the floors under the shown one, one window per desk, and the street at its foot. Pure: floors, sessions and a light in, pixels in a Painter out.
+// The building seen from outside: the facade of the floors under the shown one, one window per desk. Pure: floors, sessions and a light in, pixels in a Painter out.
 // The layer is drawn in the room's own pixels, with its left edge `ox` pixels before the left edge of the room, so a point of the building is `at(gx, gy, z)` shifted by `ox`.
 import { HALL_SEATS, SEATS, type FloorInfo, type SessionView } from '../shared/wire'
-import { fnv1a } from '../shared/hash'
 import { mixHex, type Light } from './daycycle'
 import { drawText, fitText, textWidth } from './font'
-import { CANVAS_H, ORIGIN, RD, RW, WALL } from './layout'
-import { SLIDE_PCT } from './floors'
-import { glow } from './light'
+import { RD, RW, WALL } from './layout'
 import { at } from './proj'
-import { toGrid } from './iso'
 import { ASLEEP_MUL, INK, type Painter } from './sprites'
 
 export const SLAB = 6 // the thickness of the slab of a floor, as the room draws it
 export const FLOOR_H = WALL + SLAB // from the slab of a floor to the slab of the next
-export const SLIDE_PAD = Math.ceil((CANVAS_H * SLIDE_PCT) / 100) + 4 // the layer reaches this far under the page: the slide of the building (SLIDE_PCT of the room) plus a margin, so it never shows a gap
 
 export type Face = 'left' | 'right'
 // The left face runs along the front edge of the slab on the left (RW cells), the right face along the one on the right (RD cells). A position on a face is counted in cells from its left end on the screen.
@@ -150,111 +145,6 @@ export function drawFacade(p: Painter, o: FacadeIn): number {
   }
   p.ox = keep
   return count
-}
-
-// ---------- the street ----------
-// A block of the city at the foot of the building, drawn as an L under its two faces: a pavement, a kerb, a road, a kerb and the pavement of the other side, where the bottoms of the opposite buildings stand.
-// Everything is counted in cells from the footprint of the building: a point is at distance d of it when d is the larger of its gap to the right face and to the left face.
-export const ARM = 3 // how far the two arms run past the ends of the building
-const PAV = 2.4
-const KERB = 0.3
-const ROAD = 3.6
-const FAR = 1.5
-export const EDGES = [0, PAV, PAV + KERB, PAV + KERB + ROAD, PAV + 2 * KERB + ROAD, PAV + 2 * KERB + ROAD + FAR] as const
-const DEPTH = EDGES[5]
-const THICK = 8 // the edge of the block, in pixels
-
-export const groundZ = (shown: number): number => -SLAB - FLOOR_H * shown
-export const STREET_MIN = 72 // the street is drawn when at least this many pixels of the page are left under its highest corner
-export const streetFits = (shown: number, bottom: number): boolean => at(RW, 0, groundZ(shown))[1] + STREET_MIN < bottom
-
-// A lane is a line at distance d from the building that goes along the left face, round the corner and along the right face: the way people walk and cars drive.
-export const laneLength = (d: number): number => RW + d + ARM + (RD + d + ARM)
-export function lanePoint(d: number, s: number): { gx: number; gy: number; dx: number; dy: number } {
-  const a = RW + d + ARM
-  if (s <= a) return { gx: -ARM + s, gy: RD + d, dx: 1, dy: 0 }
-  return { gx: RW + d, gy: RD + d - (s - a), dx: 0, dy: -1 }
-}
-
-const STREET = {
-  pav: ['#c8c2b4', '#bfb9aa'], kerb: '#e8e3d6', road: '#4a4d5a', mark: '#e6dfb8', edgeL: '#7d7869', edgeR: '#656155',
-  block: { top: '#6d7ba6', left: '#56658f', right: '#44527a' }, lamp: '#2b2e3a',
-}
-
-export type StreetIn = { shown: number; light: Light; ox: number; bottom: number }
-
-export function drawStreet(p: Painter, o: StreetIn): boolean {
-  if (!streetFits(o.shown, o.bottom)) return false
-  const zg = groundZ(o.shown)
-  const m = o.light.mul
-  const night = o.light.night
-  const keepX = p.ox, keepY = p.oy
-  p.ox = o.ox
-  const g = (gx: number, gy: number, z = zg): [number, number] => at(gx, gy, z)
-  // the L between distance a and distance b
-  const strip = (a: number, b: number, c: string | ((x: number, y: number) => string)): void => {
-    p.fillPoly([g(-ARM, RD + a), g(RW + a, RD + a), g(RW + a, -ARM), g(RW + b, -ARM), g(RW + b, RD + b), g(-ARM, RD + b)], c)
-  }
-  const checker = (base: readonly string[]): ((x: number, y: number) => string) => (x, y) => {
-    const q = toGrid(x - o.ox, y + zg, ORIGIN)
-    return mulHex(base[(Math.floor(q.gx) + Math.floor(q.gy)) & 1] as string, m)
-  }
-  // the edge of the block under the outer kerb
-  p.fillPoly([g(-ARM, RD + DEPTH), g(RW + DEPTH, RD + DEPTH), g(RW + DEPTH, RD + DEPTH, zg - THICK), g(-ARM, RD + DEPTH, zg - THICK)], mulHex(STREET.edgeL, m))
-  p.fillPoly([g(RW + DEPTH, RD + DEPTH), g(RW + DEPTH, -ARM), g(RW + DEPTH, -ARM, zg - THICK), g(RW + DEPTH, RD + DEPTH, zg - THICK)], mulHex(STREET.edgeR, m))
-  strip(EDGES[0], EDGES[1], checker(STREET.pav))
-  strip(EDGES[1], EDGES[2], mulHex(STREET.kerb, m))
-  strip(EDGES[2], EDGES[3], mulHex(STREET.road, m))
-  strip(EDGES[3], EDGES[4], mulHex(STREET.kerb, m))
-  strip(EDGES[4], EDGES[5], checker(STREET.pav))
-  // the dashes of the middle of the road, one cell in two, none in the crossing
-  const mid = (EDGES[2] + EDGES[3]) / 2
-  for (let x = -ARM + 1; x < RW + EDGES[2]; x += 2) p.fillPoly([g(x, RD + mid - 0.07), g(x + 1, RD + mid - 0.07), g(x + 1, RD + mid + 0.07), g(x, RD + mid + 0.07)], mulHex(STREET.mark, m))
-  for (let y = RD + EDGES[2] - 1; y > -ARM; y -= 2) p.fillPoly([g(RW + mid - 0.07, y), g(RW + mid + 0.07, y), g(RW + mid + 0.07, y - 1), g(RW + mid - 0.07, y - 1)], mulHex(STREET.mark, m))
-  p.line(...g(-ARM, RD + DEPTH), ...g(RW + DEPTH, RD + DEPTH), INK)
-  p.line(...g(RW + DEPTH, RD + DEPTH), ...g(RW + DEPTH, -ARM), INK)
-  p.line(...g(-ARM, RD), ...g(-ARM, RD + DEPTH), INK)
-  p.line(...g(RW, -ARM), ...g(RW + DEPTH, -ARM), INK)
-  // the bottoms of the opposite buildings, in the colour of the city, along the far pavement
-  const blocks: { gx: number; gy: number; w: number; d: number; h: number }[] = []
-  const y0 = RD + EDGES[4] + 0.15, y1 = RD + EDGES[5] - 0.15, x0 = RW + EDGES[4] + 0.15, x1 = RW + EDGES[5] - 0.15
-  for (let x = -ARM + 1, i = 0; x < RW + EDGES[4] - 3; i++) {
-    const h = fnv1a(`block:L:${i}`)
-    const w = 3 + (h % 3)
-    blocks.push({ gx: x, gy: y0, w, d: y1 - y0, h: 9 + ((h >>> 8) % 6) })
-    x += w + 0.3
-  }
-  for (let y = -ARM + 1, i = 0; y < RD + EDGES[4] - 3; i++) {
-    const h = fnv1a(`block:R:${i}`)
-    const w = 3 + (h % 3)
-    blocks.push({ gx: x0, gy: y, w: x1 - x0, d: w, h: 9 + ((h >>> 8) % 6) })
-    y += w + 0.3
-  }
-  blocks.push({ gx: x0, gy: y0, w: x1 - x0, d: y1 - y0, h: 12 })
-  const city = { top: mulHex(mixHex(STREET.block.top, '#1a2148', night * 0.8), m), left: mulHex(mixHex(STREET.block.left, '#0e1230', night * 0.8), m), right: mulHex(mixHex(STREET.block.right, '#0a0e26', night * 0.8), m), window: mulHex(mixHex('#37426a', '#0a0e26', night * 0.8), m) }
-  blocks.sort((a, b) => a.gx + a.gy - (b.gx + b.gy)).forEach((b) => {
-    p.box(b.gx, b.gy, b.w, b.d, 0, b.h, city.top, city.left, city.right)
-    const shop = (gx: number, gy: number, key: string): void => {
-      const [x, y] = g(gx, gy, b.h - 4)
-      p.px(x, y, fnv1a(`win:${key}`) % 100 < 70 * night ? '#ffd76a' : city.window)
-      p.px(x + 1, y + 1, fnv1a(`win:${key}`) % 100 < 70 * night ? '#ffd76a' : city.window)
-    }
-    for (let i = 0; i < b.w - 0.5; i += 1) shop(b.gx + i + 0.5, b.gy + b.d, `${b.gx}:${b.gy}:${i}`)
-    for (let i = 0; i < b.d - 0.5; i += 1) shop(b.gx + b.w, b.gy + i + 0.5, `${b.gx}:${b.gy}:r${i}`)
-  })
-  // the lamps stand on the pavement of the other side, in front of the opposite buildings
-  const lamp = (gx: number, gy: number): void => {
-    const [x0, y0] = g(gx, gy, zg), [x1, y1] = g(gx, gy, zg + 26)
-    p.line(x0, y0, x1, y1, mulHex(STREET.lamp, m))
-    p.rect(Math.round(x1) - 1, Math.round(y1) - 2, 3, 2, night > 0.3 ? '#ffe9a8' : mulHex('#8d96a8', m))
-    if (night > 0.3) glow(p, x1, y1 + 3, 10, 7, '#ffd27a', 0.32 * night)
-  }
-  const lampD = (EDGES[4] + EDGES[5]) / 2
-  for (const gx of [-2, 7, 16]) lamp(gx, RD + lampD)
-  for (const gy of [-2, 7, 16]) lamp(RW + lampD, gy)
-  p.ox = keepX
-  p.oy = keepY
-  return true
 }
 
 // What the facade shows, as a string: the floors it draws under the shown one (`count` of them, all by default) with their number, repo, asleep and the state of each window. The page draws the facade again when it changes, never per frame.

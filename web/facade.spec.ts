@@ -2,8 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { HALL_SEATS, SEATS, type FloorInfo } from '../shared/wire'
 import { lightAt } from './daycycle'
-import { ARM, bandTop, drawFacade, drawStreet, EDGES, facadeFloors, facadeKey, FLOOR_H, groundZ, lanePoint, laneLength, repoLabel, SIGN, SLAB, SLIDE_PAD, streetFits, windowCount, windowSlot, windowStates, type FacadeIn } from './facade'
-import { SLIDE_PCT } from './floors'
+import { bandTop, drawFacade, facadeFloors, facadeKey, FLOOR_H, repoLabel, SIGN, SLAB, windowCount, windowSlot, windowStates, type FacadeIn } from './facade'
 import { sv } from './fixtures'
 import { CANVAS_H, CANVAS_W, RD, RW } from './layout'
 import { at } from './proj'
@@ -177,57 +176,7 @@ describe('light', () => {
     p.ox = 5
     drawFacade(p, { shown: 3, floors: floorsOf(3), sessions: [], light: DAY, ox: OX, bottom: 360 })
     expect(p.ox).toBe(5)
-    drawStreet(p, { shown: 0, light: DAY, ox: OX, bottom: 360 })
-    expect([p.ox, p.oy]).toEqual([5, 0])
-  })
-})
-
-describe('street', () => {
-  const street = (shown: number, bottom: number, light = DAY): { p: Painter; drawn: boolean } => {
-    const p = new Painter(CANVAS_W + 2 * OX, 500)
-    return { p, drawn: drawStreet(p, { shown, light, ox: OX, bottom }) }
-  }
-  test('the street is drawn only when the shown floor is low enough for it to fit: always from the hall, sooner on a tall page', () => {
-    expect(streetFits(0, CANVAS_H)).toBe(true)
-    expect(streetFits(1, CANVAS_H + 44)).toBe(true)
-    expect(streetFits(2, CANVAS_H + 44)).toBe(false)
-    expect(streetFits(2, CANVAS_H + 134)).toBe(true)
-    expect(streetFits(5, CANVAS_H + 44)).toBe(false)
-    expect(streetFits(0, 100)).toBe(false)
-  })
-  test('a street that does not fit draws nothing', () => {
-    const a = street(3, CANVAS_H + 44)
-    expect(a.drawn).toBe(false)
-    expect(opaque(a.p)).toBe(0)
-    const b = street(0, CANVAS_H + 44)
-    expect(b.drawn).toBe(true)
-    expect(opaque(b.p)).toBeGreaterThan(5000)
-  })
-  test('the ground is under the slab of the hall', () => {
-    expect(groundZ(0)).toBe(-SLAB)
-    expect(groundZ(3)).toBe(-SLAB - 3 * FLOOR_H)
-    expect(groundZ(3)).toBe(bandTop(3) - FLOOR_H)
-  })
-  test('the street goes lower with the floor, and the hall facade stands on it', () => {
-    const top = (p: Painter): number => { for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if ((p.data[(y * p.w + x) * 4 + 3] as number) > 0) return y; return -1 }
-    expect(top(street(1, 400).p) - top(street(0, 400).p)).toBe(FLOOR_H)
-  })
-  test('the street is lit at night and the day and the night differ', () => {
-    expect(same(street(0, 360).p, street(0, 360, NIGHT).p)).toBe(false)
-    expect(same(street(0, 360).p, street(0, 360).p)).toBe(true)
-  })
-  test('the bands of the street: pavement, kerb, road, kerb, pavement of the other side', () => {
-    expect(EDGES.length).toBe(6)
-    for (let i = 1; i < EDGES.length; i++) expect(EDGES[i]).toBeGreaterThan(EDGES[i - 1] as number)
-    expect(EDGES[3] - EDGES[2]).toBeGreaterThan(3)
-  })
-  test('a lane runs along the left face, round the corner and along the right face', () => {
-    const d = 3.6
-    expect(laneLength(d)).toBe(RW + d + ARM + RD + d + ARM)
-    expect(lanePoint(d, 0)).toEqual({ gx: -ARM, gy: RD + d, dx: 1, dy: 0 })
-    const corner = lanePoint(d, RW + d + ARM)
-    expect([corner.gx, corner.gy]).toEqual([RW + d, RD + d])
-    expect(lanePoint(d, laneLength(d))).toEqual({ gx: RW + d, gy: -ARM, dx: 0, dy: -1 })
+    expect(p.oy).toBe(0)
   })
 })
 
@@ -259,9 +208,3 @@ describe('facadeKey', () => {
     expect(facadeKey(3, floorsOf(4, [0]), [], 2)).toBe(facadeKey(3, fl, [], 2))
   })
   })
-
-describe('SLIDE_PAD', () => {
-  test('it covers the slide of the building with a margin', () => {
-    expect(SLIDE_PAD).toBeGreaterThan((CANVAS_H * SLIDE_PCT) / 100 + 1)
-  })
-})
