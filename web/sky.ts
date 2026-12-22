@@ -92,11 +92,17 @@ function skyline(p: Painter, light: Light, near: boolean, drop: number): void {
   }
 }
 
+// The colours of the sky at its top and at its foot, weather included. The foot is also the haze of the city.
+export const skyColours = (light: Light, kind: WeatherKind): { top: string; bottom: string } => {
+  const k = WX[kind].dark * 0.5
+  return { top: mixHex(light.top, OVERCAST, k), bottom: mixHex(light.bottom, OVERCAST, k) }
+}
+
 export function drawSky(p: Painter, light: Light, kind: WeatherKind = 'clear', drop: Drop = { far: 0, near: 0 }): void {
   const keep = p.alpha // the caller's alpha is restored; the sky itself is drawn opaque
   p.alpha = 1
   const wx = WX[kind]
-  const top = mixHex(light.top, OVERCAST, wx.dark * 0.5), bottom = mixHex(light.bottom, OVERCAST, wx.dark * 0.5)
+  const { top, bottom } = skyColours(light, kind)
   for (let y = 0; y < p.h; y++) p.rect(0, y, p.w, 1, mixHex(top, bottom, Math.min(1, (y / p.h) * 1.15)))
   if (light.night > 0.3) {
     const n = Math.floor(light.night * (1 - wx.dark) * (p.w * p.h) / 900) // a storm hides the stars
