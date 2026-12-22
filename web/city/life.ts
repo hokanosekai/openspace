@@ -4,12 +4,12 @@ import { fnv1a } from '../../shared/hash'
 import type { WeatherKind } from '../weather'
 import { Brush, hazeAt, INK, type Look } from './brush'
 import { CITY_END } from './ground'
-import type { Area } from './layers'
-import { car, CAR_LEN, CAR_WID, signalPost } from './props'
-import { CYCLE, JUNCTIONS, signalAt } from './signals'
+import { sortIso, type Area } from './layers'
+import { car, CAR_LEN, CAR_WID, signalArm, signalMast } from './props'
+import { CYCLE, JUNCTIONS, LANE_OFF, signalAt } from './signals'
 import { carAt, carStops, LANE_END, lanes, position, waiting, walkStops, type Stop } from './traffic'
 
-export { LANE_END }
+export { LANE_END, LANE_OFF }
 
 export const PEOPLE_SLOT_MS = 3000 // a passer-by may start every slot, on each street
 export const CAR_SLOT_MS = 6000
@@ -22,7 +22,6 @@ export const STREETS: readonly Street[] = [
   { axis: 'x', at: -5.175, walk: [-8.6, -7.7] }, // behind us: the far pavement, ours is hidden by the building
   { axis: 'y', at: -5.175, walk: [-8.6, -7.7] },
 ]
-export const LANE_OFF = 0.9 // a car drives this far from the middle of the road
 
 // The share of slots that start somebody, by the hour: a passer-by every few seconds by day, almost nobody in the middle of the night. Linear between the hours.
 const PEOPLE_BY_HOUR = [0.03, 0.02, 0.02, 0.02, 0.03, 0.08, 0.25, 0.6, 0.8, 0.85, 0.85, 0.85, 0.9, 0.85, 0.85, 0.85, 0.85, 0.85, 0.7, 0.5, 0.35, 0.25, 0.12, 0.06]
@@ -82,7 +81,7 @@ export function streetAt(t: number, minutes: number, rainy: boolean, warm = WARM
     births(t, minutes, PEOPLE_SLOT_MS, reachSlots(WALK_SLOW, PEOPLE_SLOT_MS), peopleRate, `p${n}`, ({ id, dir, born, h }) => {
       const v = WALK_SLOW + unit(h('v')) * 0.7
       if (v * (now - born) - LANE_END > LANE_END + 2 * CYCLE * v) return
-      const stops = walkStops(born, v, st.axis, crossed[dir], ((Number(id.slice(id.indexOf(':') + 1)) * 3) % SPOTS) * 0.22)
+      const stops = walkStops(born, v, st.axis, crossed[dir], ((Number(id.slice(id.indexOf(':') + 1)) * 3) % SPOTS) * 0.5)
       const s = position(born, v, stops, now)
       if (s > LANE_END) return
       const still = waiting(born, v, stops, now)
@@ -143,25 +142,31 @@ export function drawLife(o: LifeIn): { buf: Uint8ClampedArray; count: number } {
     const k = cover[cy * c.w + cx] as number
     return k > 0 && (corners[k * 2] as number) > gx && (corners[k * 2 + 1] as number) > gy
   }
-  const posts = JUNCTIONS.map(({ post }, j) => {
-    const m = { gx: post[0], gy: post[1] }
-    return { m, paint: () => signalPost(b, m.gx, m.gy, signalAt(j, 'x', o.t), signalAt(j, 'y', o.t)) }
-  })
+  // what stands on the ground is painted from the back by its footprint, so a post stands before the cars behind it, however long, and behind those before it
+  type Standing = { x0: number; x1: number; y0: number; y1: number; gx: number; gy: number; paint: () => void }
+  const standing = (gx: number, gy: number, lx: number, ly: number, paint: () => void): Standing => ({ x0: gx - lx / 2, x1: gx + lx / 2, y0: gy - ly / 2, y1: gy + ly / 2, gx, gy, paint })
+  const seen = ({ gx, gy }: { gx: number; gy: number }): boolean => {
+    const x = b.X(gx, gy), y = b.Y(gx, gy, -6)
+    return gx + gy > CITY_END && x > -40 && x < b.w + 40 && y > -10 && y < b.h + 60
+  }
+  const arms = JUNCTIONS.flatMap((j, n) => j.arms.map((a) => ({ ...a, colour: signalAt(n, a.axis, o.t) })))
   const items = [
-    ...posts,
-    ...st.people.map((w) => ({ m: w as { gx: number; gy: number }, paint: () => walker(b, w) })),
-    ...st.cars.map((w) => ({ m: w as { gx: number; gy: number }, paint: () => driven(b, w, (STREETS[w.street] as Street).axis) })),
-  ].filter(({ m }) => {
-    const x = b.X(m.gx, m.gy), y = b.Y(m.gx, m.gy, -6)
-    return m.gx + m.gy > CITY_END && x > -40 && x < b.w + 40 && y > -10 && y < b.h + 40
-  })
-  items.sort((p, q) => p.m.gx + p.m.gy - (q.m.gx + q.m.gy)).forEach(({ m, paint }) => {
-    gx = m.gx
-    gy = m.gy
-    b.hz = hazeAt(m.gx + m.gy)
-    paint()
-  })
-  return { buf: b.buf, count: items.length }
+    ...arms.map((a) => standing(a.post[0], a.post[1], 0, 0, () => signalMast(b, a.post[0], a.post[1]))),
+    ...st.people.map((w) => standing(w.gx, w.gy, 0, 0, () => walker(b, w))),
+    ...st.cars.map((c) => {
+      const axis = (STREETS[c.street] as Street).axis
+      return standing(c.gx, c.gy, axis === 'x' ? CAR_LEN : CAR_WID, axis === 'x' ? CAR_WID : CAR_LEN, () => driven(b, c, axis))
+    }),
+  ].filter(seen).sort((p, q) => p.gx + p.gy - (q.gx + q.gy))
+  // the arms and their heads are higher than any car or walker: they go over all of them
+  const over = arms.map((a) => ({ gx: a.head[0], gy: a.head[1], paint: () => signalArm(b, a.post, a.head, a.colour) })).filter(seen).sort((p, q) => p.gx + p.gy - (q.gx + q.gy))
+  for (const it of [...sortIso(items), ...over]) {
+    gx = it.gx
+    gy = it.gy
+    b.hz = hazeAt(it.gx + it.gy)
+    it.paint()
+  }
+  return { buf: b.buf, count: items.length + over.length }
 }
 
 // The layer is on while the ground of the city is on the page and the user wants motion. `bottom` is the bottom of the page under the room's origin, `shift` how far the city has moved down.

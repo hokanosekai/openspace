@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { CURB, HALF, ROADS_X, ROADS_Y, WALK } from './ground'
 import { LAMPS, PROPS } from './plan'
+import { LANE_OFF } from './life'
 import { AMBER, CLEAR, CYCLE, GREEN, greenStart, JUNCTIONS, signalAt, type Axis } from './signals'
 
 const T0 = 1_700_000_000_000
@@ -51,16 +52,31 @@ describe('signals', () => {
       }
     })
   })
-  test('each post stands on the pavement at a corner of its intersection, clear of the walking lines, the trees and the lamps', () => {
+  test('each intersection has an arm for each street, its head over a lane that must stop there, just before the crossing', () => {
+    for (const j of JUNCTIONS) {
+      expect(j.arms.map((a) => a.axis).sort()).toEqual(['x', 'y'])
+      for (const { axis, dir, head } of j.arms) {
+        const across = axis === 'x' ? head[1] - j.y : head[0] - j.x, before = (axis === 'x' ? j.x - head[0] : j.y - head[1]) * dir
+        expect(across).toBeCloseTo((axis === 'x' ? dir : -dir) * LANE_OFF) // the side of the road that way keeps
+        expect(before).toBeGreaterThan(HALF + 1.4) // on the side the cars come from
+        expect(before).toBeLessThanOrEqual(5.001)
+      }
+    }
+  })
+  test('each post stands on the pavement beside its street, clear of the walking lines, the trees and the lamps', () => {
     const walks = { x: [-8.6, -7.7, 17.7, 18.1], y: [-8.6, -7.7, 18.7, 19.1] } // the x of the walking lines along y, the y of those along x
     for (const j of JUNCTIONS) {
-      const [px, py] = j.post, ax = Math.abs(px - j.x), ay = Math.abs(py - j.y)
-      expect(Math.min(ax, ay)).toBeGreaterThan(HALF + CURB)
-      expect(Math.min(ax, ay)).toBeLessThan(HALF + CURB + WALK) // on the pavement of one of its roads, off the other
-      for (const w of walks.x) expect(Math.abs(px - w)).toBeGreaterThan(0.3)
-      for (const w of walks.y) expect(Math.abs(py - w)).toBeGreaterThan(0.3)
-      for (const p of PROPS) expect(Math.hypot(p.x - px, p.y - py)).toBeGreaterThan(1)
-      for (const [x, y] of LAMPS) expect(Math.hypot(x - px, y - py)).toBeGreaterThan(1)
+      for (const { axis, post: [px, py], head } of j.arms) {
+        const off = Math.abs(axis === 'x' ? py - j.y : px - j.x), along = Math.abs(axis === 'x' ? px - j.x : py - j.y)
+        expect(off).toBeGreaterThan(HALF + CURB)
+        expect(off).toBeLessThan(HALF + CURB + WALK)
+        expect(along).toBeGreaterThan(HALF + CURB) // not on the road it meets
+        expect(axis === 'x' ? px : py).toBe(head[axis === 'x' ? 0 : 1]) // the arm goes straight across
+        for (const w of walks.x) expect(Math.abs(px - w)).toBeGreaterThan(0.3)
+        for (const w of walks.y) expect(Math.abs(py - w)).toBeGreaterThan(0.3)
+        for (const p of PROPS) expect(Math.hypot(p.x - px, p.y - py)).toBeGreaterThan(1)
+        for (const [x, y] of LAMPS) expect(Math.hypot(x - px, y - py)).toBeGreaterThan(1)
+      }
     }
   })
 })

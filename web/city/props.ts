@@ -33,31 +33,65 @@ export function lamp(b: Brush, gx: number, gy: number): void {
   for (const [dx, dy] of [[-2, -25], [2, -25], [0, -24], [-1, -24], [1, -24], [0, -27]] as const) b.halo(X + dx, Y + dy, '#d9a352')
 }
 
-// The post of the lights: a head with two faces, each looking down one street. The right face is the way of the x street, the left one that of the y street.
-const LAMP_Y = { red: 1, amber: 5, green: 9 } as const
-const LIT: Record<keyof typeof LAMP_Y, Paint> = { red: { day: '#ff2d20', lit: '#ff4a3c' }, amber: { day: '#ffb300', lit: '#ffc21f' }, green: { day: '#19e56b', lit: '#3dff8a' } }
-const DARK = { red: '#5a3136', amber: '#5a4a2e', green: '#2c4a3a' } as const
-export function signalPost(b: Brush, gx: number, gy: number, x: keyof typeof LAMP_Y, y: keyof typeof LAMP_Y): void {
+// A traffic light: a steel mast on the pavement, an arm across to the lane, and a head hung at its end, high enough for a car to pass under.
+export type Lamp = 'red' | 'amber' | 'green'
+const LAMPS_OF: readonly Lamp[] = ['red', 'amber', 'green']
+const LIT: Record<Lamp, { day: string; lit: string }> = { red: { day: '#ff2d20', lit: '#ff4a3c' }, amber: { day: '#ffb300', lit: '#ffc21f' }, green: { day: '#19e56b', lit: '#3dff8a' } }
+const SPARK: Record<Lamp, Paint> = { red: { day: '#ffd0c9', lit: '#ffd8d2' }, amber: { day: '#fff0b0', lit: '#fff5c4' }, green: { day: '#ccffe2', lit: '#dcffec' } }
+const DARK: Record<Lamp, string> = { red: '#6a2b33', amber: '#6b5124', green: '#1f5a40' }
+// light enough to show on the road, edged with ink to show on the pavement
+const STEEL = '#c3c9da', STEEL_SHADE = '#868da6', HEAD = '#2b2a36'
+const ARM_Z = 35
+
+export function signalMast(b: Brush, gx: number, gy: number): void {
   const X = b.X(gx, gy), Y = b.Y(gx, gy, GZ)
-  for (let v = 0; v < 9; v++) {
-    b.put(X - 1, Y - v, INK)
-    b.put(X, Y - v, '#4a4a5c')
+  for (let v = 0; v <= ARM_Z; v++) {
+    b.put(X - 1, Y - v, STEEL)
+    b.put(X, Y - v, STEEL_SHADE)
+    b.put(X + 1, Y - v, INK)
   }
-  b.put(X - 2, Y, INK)
-  b.put(X + 1, Y, INK)
-  // the head: 13 rows on each face, sheared like the walls
-  for (const [lit, x0, right] of [[y, X - 6, false], [x, X, true]] as const) {
-    for (let u = 0; u < 6; u++) {
-      const top = Y - 23 + (right ? 2 - (u >> 1) : u >> 1)
-      const inner = u >= 1 && u <= 4
-      for (let v = -1; v <= 13; v++) {
-        let c: Paint = v === -1 || v === 13 || u === (right ? 5 : 0) ? INK : '#34323f'
-        for (const name of ['red', 'amber', 'green'] as const) if (inner && v >= LAMP_Y[name] && v < LAMP_Y[name] + 3) c = name === lit ? LIT[name] : DARK[name]
-        b.put(x0 + u, top + v, c)
+  for (let d = -2; d <= 2; d++) {
+    b.put(X + d, Y, INK)
+    if (Math.abs(d) < 2) b.put(X + d, Y - 1, STEEL_SHADE)
+  }
+}
+
+// The arm from the post to the head, both on the grid and on one of its axes, then the head: 6 by 16, with round lamps.
+export function signalArm(b: Brush, post: readonly [number, number], head: readonly [number, number], lit: Lamp): void {
+  const x0 = b.X(post[0], post[1]), y0 = b.Y(post[0], post[1], GZ) - ARM_Z, x1 = b.X(head[0], head[1]), y1 = b.Y(head[0], head[1], GZ) - ARM_Z
+  const n = Math.abs(x1 - x0)
+  for (let u = 0; u <= n; u++) {
+    const x = x0 + Math.sign(x1 - x0) * u, y = y0 + Math.sign(y1 - y0) * (u >> 1)
+    b.put(x, y - 1, STEEL)
+    b.put(x, y, STEEL_SHADE)
+    b.put(x, y + 1, INK)
+  }
+  const x = x1 - 3, top = y1 + 3
+  for (let v = 1; v < 3; v++) {
+    b.put(x1 - 1, y1 + v, STEEL_SHADE)
+    b.put(x1, y1 + v, INK)
+  }
+  for (let v = 0; v <= 15; v++) {
+    for (let u = 0; u <= 5; u++) {
+      const side = u === 0 || u === 5, cap = v === 0 || v === 15
+      if (side && cap) continue
+      b.put(x + u, top + v, side || cap ? (v === 0 ? STEEL_SHADE : INK) : HEAD)
+    }
+  }
+  LAMPS_OF.forEach((name, k) => {
+    for (let v = 0; v < 4; v++) {
+      for (let u = 0; u < 4; u++) {
+        if ((u === 0 || u === 3) && (v === 0 || v === 3)) continue
+        b.put(x + 1 + u, top + 1 + k * 5 + v, name !== lit ? DARK[name] : u === 1 && v === 1 ? SPARK[name] : LIT[name])
       }
     }
-    const cx = x0 + (right ? 2 : 3), cy = Y - 21 + LAMP_Y[lit]
-    for (let dy = -4; dy <= 4; dy++) for (let dx = -5; dx <= 5; dx++) if ((dx / 5.5) ** 2 + (dy / 4.5) ** 2 <= 1) b.halo(cx + dx, cy + dy, (LIT[lit] as { lit: string }).lit, 0.28)
+  })
+  const cy = top + 3 + LAMPS_OF.indexOf(lit) * 5
+  for (let dy = -7; dy <= 7; dy++) {
+    for (let dx = -7; dx <= 7; dx++) {
+      const d = Math.hypot(dx, dy) / 7.3
+      if (d <= 1) b.halo(x1 + dx, cy + dy, LIT[lit].lit, 0.34 * (1 - d * 0.7))
+    }
   }
 }
 

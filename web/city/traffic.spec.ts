@@ -101,7 +101,7 @@ describe('traffic', () => {
     expect(JSON.stringify(at(T0 + 400_000, 8))).toBe(cold)
   }, 60_000)
   test('cars queue one behind the other at a red light, and waiting walkers are not all on one spot', () => {
-    let longest = 0, spread = 0
+    let longest = 0, spread = 0, seen = 0, crowded = 0
     for (let i = 0; i < 1200; i++) {
       const st = at(T0 + i * 1000, 8)
       const lanes = new Map<string, number[]>()
@@ -119,8 +119,14 @@ describe('traffic', () => {
       }
       const spots = new Set(st.people.filter((w) => w.waiting).map((w) => `${w.gx.toFixed(2)} ${w.gy.toFixed(2)}`))
       spread = Math.max(spread, spots.size)
+      const still = st.people.filter((w) => w.waiting)
+      for (const w of still) {
+        seen++
+        if (still.some((o) => o !== w && Math.hypot(o.gx - w.gx, o.gy - w.gy) < 0.45)) crowded++
+      }
     }
     expect(longest).toBeGreaterThanOrEqual(3)
     expect(spread).toBeGreaterThanOrEqual(4)
+    expect(crowded / seen).toBeLessThan(0.15) // two who wait seldom stand in each other
   }, 60_000)
 })

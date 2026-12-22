@@ -3,8 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import { lightAt } from '../daycycle'
 import { drawCity, type Area } from './layers'
 import { CAR_SLOT_MS, carRate, drawLife, LANE_END, LANE_OFF, PEOPLE_SLOT_MS, peopleRate, reachSlots, streetActive, streetAt, STREETS, StreetTick, type Cover } from './life'
-import { JUNCTIONS } from './signals'
+import { JUNCTIONS, signalAt } from './signals'
 import { lookOf } from './view'
+import { Brush } from './brush'
+import { signalArm } from './props'
+import { sortIso } from './layers'
 
 const T0 = 1_700_000_000_000
 const DAY = 13 * 60
@@ -123,7 +126,7 @@ describe('street life', () => {
   })
   test('the headlights light the road once it is dark: at dusk a faint pool would read as a stain', () => {
     // the lights have their own halos
-    const atPost = (i: number): boolean => JUNCTIONS.some(({ post: [x, y] }) => Math.abs((i % PAGE.w) - PAGE.ox - (x - y) * 12) <= 14 && Math.abs(Math.floor(i / PAGE.w) - PAGE.oy - (x + y) * 6 + 14) <= 20)
+    const atPost = (i: number): boolean => JUNCTIONS.some((j) => j.arms.some(({ head: [x, y] }) => Math.abs((i % PAGE.w) - PAGE.ox - (x - y) * 12) <= 14 && Math.abs(Math.floor(i / PAGE.w) - PAGE.oy - (x + y) * 6 + 22) <= 22))
     const glowing = (m: number): number => {
       let n = 0
       for (let i = 0; i < 120; i++) {
@@ -147,6 +150,27 @@ describe('street life', () => {
     const seen = new Set(Array.from({ length: 30 }, (_, i) => greens(NIGHT, T0 + i * 1000)))
     expect(Math.max(...seen)).toBeGreaterThanOrEqual(9)
     expect(seen.size).toBeGreaterThan(1)
+  })
+  test('a car passes under the heads: none of their pixels is ever covered', () => {
+    const area: Area = { w: 800, h: 500, ox: 400, oy: 120 }
+    let under = 0
+    for (let i = 0; i < 400; i++) {
+      const t = T0 + i * 700, st = streetAt(t, DAY, false), { buf } = life(t, none(), { area })
+      const b = new Brush(area.w, area.h, area.ox, area.oy, look(DAY))
+      JUNCTIONS.forEach((j, n) => j.arms.forEach((a) => {
+        signalArm(b, a.post, a.head, signalAt(n, a.axis, t))
+        under += st.cars.filter((c) => Math.hypot(c.gx - a.head[0], c.gy - a.head[1]) < 0.5).length
+      }))
+      let covered = 0
+      for (let k = 0; k < b.buf.length; k += 4) if (b.buf[k + 3] === 255 && (buf[k] !== b.buf[k] || buf[k + 1] !== b.buf[k + 1] || buf[k + 2] !== b.buf[k + 2])) covered++
+      expect([t, covered]).toEqual([t, 0])
+    }
+    expect(under).toBeGreaterThan(5)
+  })
+  test('a post stands before the cars behind it and behind those before it, however long they are', () => {
+    const car = { x0: 2, x1: 4.9, y0: 0, y1: 1.35, id: 'car' }
+    const near = { x0: 3, x1: 3, y0: 2, y1: 2, id: 'near' }, far = { x0: 4, x1: 4, y0: -1, y1: -1, id: 'far' }
+    expect(sortIso([near, car, far]).map((i) => i.id)).toEqual(['far', 'car', 'near'])
   })
   test('in the city a neighbour hides part of what passes behind it', () => {
     const city = real()
