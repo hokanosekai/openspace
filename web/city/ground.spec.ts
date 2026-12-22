@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
+import { lightAt } from '../daycycle'
 import { RD, RW } from '../layout'
 import { Brush, type Look } from './brush'
 import { CITY_END, CURB, ground, groundAt, HALF, Lights, ROADS_X, ROADS_Y } from './ground'
-import { HOUSES, PROPS, SHOPS } from './plan'
+import { HOUSES, LAMPS, PROPS, SHOPS } from './plan'
+import { lookOf } from './view'
 
 const DAY: Look = { mul: [1, 1, 1], glow: 0, haze: [176, 222, 246], share: 0, shutters: false }
 const onRoad = (v: number, roads: readonly number[], half: number): boolean => roads.some((r) => Math.abs(v - r) < half)
@@ -74,6 +76,27 @@ describe('ground', () => {
     const l = new Lights([[0, 0]], [[10, 12, 0, 4]])
     expect([l.at(0.2, 0.2, 0), l.at(2, 0, 0), l.at(2.6, 0, 1), l.at(2.6, 0, 0), l.at(4, 0, 1)]).toEqual([2, 1, 1, 0, 0])
     expect([l.at(10.5, 2, 0), l.at(11.5, 2, 0), l.at(11.5, 2, 1), l.at(13, 2, 1)]).toEqual([1, 0, 1, 0])
+  })
+  test('a pool of light never makes a pixel darker than without the lamp, from dusk to night and at dawn', () => {
+    const lum = (b: Brush, i: number): number => 0.3 * (b.buf[i] as number) + 0.59 * (b.buf[i + 1] as number) + 0.11 * (b.buf[i + 2] as number)
+    const lamps = new Lights(LAMPS, [[16, 18, -4, 14], [-4, 14, 18, 20]])
+    const minutes = [...Array.from({ length: 17 }, (_, i) => 16 * 60 + i * 30), 0, 3 * 60, ...Array.from({ length: 11 }, (_, i) => 4 * 60 + i * 30)]
+    for (const weather of ['clear', 'storm'] as const) {
+      for (const m of minutes) {
+        const look = lookOf(lightAt(m), weather, m)
+        const lit = new Brush(300, 420, 150, 340, look), unlit = new Brush(300, 420, 150, 340, look)
+        ground(lit, lamps)
+        ground(unlit, new Lights([], []))
+        let darker = 0, brighter = 0
+        for (let i = 0; i < lit.buf.length; i += 4) {
+          const d = lum(lit, i) - lum(unlit, i)
+          if (d < -0.5) darker++
+          else if (d > 0.5) brighter++
+        }
+        expect([weather, m, darker]).toEqual([weather, m, 0])
+        if (look.glow === 1) expect(brighter).toBeGreaterThan(1000)
+      }
+    }
   })
   test('the ground ends in the haze and covers every pixel nearer than that', () => {
     const b = new Brush(300, 500, 150, 420, DAY)

@@ -131,7 +131,7 @@ function pool(col: string, p: 1 | 2): Paint {
   if (!v) {
     const k = p === 2 ? [0.98, 0.84, 0.62] : [0.72, 0.7, 0.74]
     const [r, g, b] = rgb(col)
-    v = { day: col, lit: [r * (k[0] as number), g * (k[1] as number), b * (k[2] as number)] }
+    v = { day: col, lit: [r * (k[0] as number), g * (k[1] as number), b * (k[2] as number)], pool: true }
     seen.set(col, v)
   }
   return v

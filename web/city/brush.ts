@@ -1,11 +1,14 @@
 // The drawing primitives of the city: boxes in the projection of the room, drawn into an RGBA buffer under one look (light and haze).
 // The world is the room's own: x = (gx - gy) * 12 and y = (gx + gy) * 6 - z from the room's origin, which sits at (ox, oy) of the buffer.
+import { lightAt } from '../daycycle'
 
 export type RGB = readonly [number, number, number]
 export type Colour = string | RGB
 // A pixel that glows goes from its day colour to its lit colour with the night. `always` keeps it out of the haze a little by day too (the letters of a sign).
 export type Glow = { day: Colour; lit: Colour; always?: boolean }
-export type Paint = Colour | Glow
+// A surface a lamp shines on: at night it looks `lit`. Before that the lamp only adds, over the light of the hour, what it adds over the light of the night, so a pool is never darker than the ground around it.
+export type Pool = { day: Colour; lit: Colour; pool: true }
+export type Paint = Colour | Glow | Pool
 export type Tex = Paint | ((u: number, v: number, w: number) => Paint | null)
 
 export type Look = {
@@ -20,6 +23,8 @@ export const FLOOR = 52 // the height of a floor, slab included
 export const GZ = -6 // the height of the street: under the slab of the hall
 export const INK = '#1c1a24'
 export const SOFT = '#393543'
+const NIGHT = lightAt(0).mul
+const lum = (r: number, g: number, b: number): number => 0.3 * r + 0.59 * g + 0.11 * b
 
 const parsed = new Map<string, RGB>()
 export function rgb(c: Colour): RGB {
@@ -77,7 +82,15 @@ export class Brush {
     const { mul, glow, haze } = this.look
     let r: number, g: number, b: number
     let h = this.hz
-    if (typeof c === 'object' && 'lit' in c) {
+    if (typeof c === 'object' && 'pool' in c) {
+      const d = rgb(c.day), l = rgb(c.lit)
+      // written so that at full night this is `lit` to the last bit
+      r = l[0] * glow + d[0] * (mul[0] - NIGHT[0] * glow)
+      g = l[1] * glow + d[1] * (mul[1] - NIGHT[1] * glow)
+      b = l[2] * glow + d[2] * (mul[2] - NIGHT[2] * glow)
+      // a lit place stays a little out of the haze, unless the haze is brighter than it: then less haze would darken it
+      if (h && lum(...haze) < lum(r, g, b)) h *= 1 - 0.45 * glow
+    } else if (typeof c === 'object' && 'lit' in c) {
       const d = rgb(c.day), l = rgb(c.lit)
       r = d[0] * mul[0]
       g = d[1] * mul[1]
