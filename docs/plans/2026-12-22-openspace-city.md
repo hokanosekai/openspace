@@ -34,7 +34,7 @@ claude plugin test .
 claude plugin validate .
 ```
 
-`dist-ci/` is git-ignored. This plan was written and replayed on `b05f0cd`, where the first command passes with 995 tests. Commit `a599146` (daemon and hooks only, no file of this plan) adds daemon tests on top: the totals below are given for both.
+`dist-ci/` is git-ignored. Baseline at `a599146`, before this plan: the first command passes with 1001 tests and `claude plugin test .` with 95. This plan was replayed task by task on that commit. It ends at 1028 tests and adds no plugin test.
 
 ## Verified facts the tasks rely on
 
@@ -3521,7 +3521,7 @@ rtk git commit -m "docs: the city around the building"
 - [ ] **Step 1: Run the gates, one at a time, about a minute apart**
 
 Run: `rtk bun test daemon shared web adapters --timeout 60000`
-Expected (suite): 1028 pass, 0 fail on `a599146` or later without other changes (1022 on `b05f0cd`).
+Expected (suite): 1028 pass, 0 fail.
 
 Run: `rtk bunx tsc --noEmit -p .`
 Expected: no error.
@@ -3530,7 +3530,7 @@ Run: `~/.local/bin/bun build web/main.ts --outdir dist-ci --target browser --min
 Expected: one `main.js` of about 143 KB.
 
 Run: `claude plugin test .`
-Expected: all pass.
+Expected: 95 pass, 0 fail.
 
 Run: `claude plugin validate .`
 Expected: validation passed.
