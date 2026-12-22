@@ -1976,7 +1976,7 @@ describe('holds', () => {
     run(sc, m, 2000)
     expect(sc.held(1)).toBe(true)
     expect(a.pos).toEqual(before)
-    expect(b.path.length === 0 || b.pos.gx !== LIFT_POS.gx || b.pos.gy !== LIFT_POS.gy).toBe(true)
+    expect(b.pos).not.toEqual(LIFT_POS) // the other one is not held: it has walked away from the lift
     run(sc, m, 1200)
     expect(sc.held(1)).toBe(false)
     expect(Math.abs(a.pos.gx - LIFT_POS.gx) + Math.abs(a.pos.gy - LIFT_POS.gy)).toBeLessThan(1) // it has just come out of the lift
@@ -2007,5 +2007,144 @@ describe('holds', () => {
     run(sc, m, 2500)
     expect(a.place).toBe('desk')
     expect(a.path).toEqual([])
+  })
+})
+
+describe('holds and kept tables stay out of the idle life', () => {
+  const agents = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, type: 'Explore', desc: '', startedAt: i }))
+  const meetS = (id: number, seat: number, over: Partial<SessionView> = {}) => sv(id, seat, { status: 'working', tool: 'Agent', agents: agents(2), ...over })
+  const [c0, c1] = placeGroups('chat', 0)[0] as [number, number]
+  const chat = (spot: number, partner: number): Outcome => ({ act: 'chat', floor: 0, spot, with: partner })
+  const lie = (sc: Scene, id: number, spot: number) => Object.assign(sc.actors.get(id)!, { act: { act: 'sofa', floor: 0, spot, variant: 'phone' } as Outcome })
+
+  test('a held session gets no meeting room until its hold is over', () => {
+    const { sc, m } = liveWith({}, meetS(1, 0))
+    sc.hold([1], now + 3000, now)
+    run(sc, m, 2000)
+    expect(sc.roomsInUse(0).size).toBe(0)
+    expect(sc.actors.get(1)!.place).toBe('desk')
+    until(sc, m, () => sc.actors.get(1)!.place === 'meeting')
+    expect(sc.held(1)).toBe(false)
+  })
+  test('a held session does not take the room a waiting session needs', () => {
+    const { sc, m } = liveWith({}, meetS(1, 0), meetS(2, 4))
+    sc.hold([1], now + 3000, now)
+    run(sc, m, 500)
+    expect(sc.actors.get(2)!.place).toBe('meeting')
+    expect(sc.roomsInUse(0)).toEqual(new Set([0])) // room 0 is taken by session 2 alone
+  })
+  test('reconcileFloors does not ride a held avatar to the floor of its act', () => {
+    const { sc, m } = world(sv(1, 0, { floor: 1, repo: 'a' }))
+    sc.setView(1)
+    lie(sc, 1, SPOTS.findIndex((s) => s.kind === 'sofa'))
+    sc.hold([1], now + 3000, now)
+    run(sc, m, 1000)
+    const a = sc.actors.get(1)!
+    expect(a.riding).toBeNull()
+    expect(a.floor).toBe(1)
+  })
+  test('the idle plan leaves a held session out: no act, nothing reserved for it', () => {
+    const seen: PlanIn[] = []
+    const plan: PlanFn = (i) => (seen.push(i), new Map<number, Outcome>(i.sessions.map((s) => [s.id, { act: 'sofa', floor: 0, spot: 1, variant: 'phone' }])))
+    const idle = (id: number, seat: number) => sv(id, seat, { idleSince: 0 })
+    const { sc, m } = liveWith({ plan }, idle(1, 0), idle(2, 1))
+    sc.hold([1], now + 4000, now)
+    const napper = sc.actors.get(1)!
+    Object.assign(napper, { nap: 'sofa', napSpots: [3, 4] })
+    run(sc, m, 200)
+    expect(seen.length).toBeGreaterThan(0)
+    for (const i of seen) {
+      expect(i.sessions.map((s) => s.id)).toEqual([2])
+      expect(i.napping).toEqual([])
+    }
+    expect(napper.act).toBeNull()
+    expect(napper.idleAway).toBe(false)
+  })
+  test('a held avatar is not a chat partner, a game partner or a sofa sitter', () => {
+    const { sc, m } = worldWith({ plan: planOf({ 1: chat(c0, 2), 2: chat(c1, 1) }) }, sv(1, 0), sv(2, 1))
+    run(sc, m, 30_000)
+    const [a, b] = [sc.actors.get(1)!, sc.actors.get(2)!]
+    expect(sc.partnerOf(a)).toBe(b)
+    sc.hold([2], now + 3000, now)
+    expect(sc.partnerOf(a)).toBeNull()
+    expect(sc.partnerOf(b)).toBeNull()
+  })
+  test('a held avatar does not count among the sitters of the sofa', () => {
+    const sofa = SPOTS.map((s, k) => [s, k] as const).filter(([s]) => s.kind === 'sofa').map(([, k]) => k)
+    const plan = planOf({ 1: { act: 'sofa', floor: 0, spot: sofa[0]!, variant: 'phone' }, 2: { act: 'sofa', floor: 0, spot: sofa[1]!, variant: 'phone' } })
+    const { sc, m } = worldWith({ plan }, sv(1, 0), sv(2, 1))
+    run(sc, m, 30_000)
+    expect(sc.sitters(0)).toEqual([1, 2])
+    sc.hold([2], now + 3000, now)
+    expect(sc.sitters(0)).toEqual([1])
+  })
+  test('a held avatar is not called back by its session working: it stays where it is', () => {
+    const { sc, m } = world(sv(1, 0))
+    const a = sc.actors.get(1)!
+    a.idleAway = true
+    sc.hold([1], now + 3000, now)
+    m.set(1, working(1, 0, 'Bash'))
+    run(sc, m, 1000)
+    expect(a.run).toBe(false)
+    expect(a.idleAway).toBe(true)
+  })
+  test('a session that leaves while held is gone from the scene, not stuck in the lift', () => {
+    const { sc, m } = liveWith({}, sv(1, 0, { agents: agents(1) }))
+    sc.hold([1], now + 4000, now)
+    m.delete(1)
+    sc.sync(m.values())
+    run(sc, m, 300)
+    expect(sc.actors.has(1)).toBe(false)
+    expect(sc.helpers.size).toBe(0)
+    expect(sc.held(1)).toBe(false)
+  })
+  test('an instant sync (load, reconnect) ends every hold and every kept table', () => {
+    const { sc, m } = liveWith({}, sv(1, 0), sv(2, 1))
+    sc.hold([1, 2], now + 4000, now)
+    sc.keepTable(1, 0, 0, 'set')
+    m.delete(2)
+    sc.sync(m.values(), true)
+    expect(sc.held(1)).toBe(false)
+    expect(sc.held(2)).toBe(false)
+    expect(sc.tableState(1, 0, 0, false)).toBe('absent')
+  })
+  test('a hold of a session that is not there any more is dropped', () => {
+    const { sc, m } = liveWith({}, sv(1, 0))
+    sc.hold([1, 99], now + 4000, now)
+    run(sc, m, 100)
+    expect(sc.held(99)).toBe(false)
+    expect(sc.held(1)).toBe(true)
+  })
+  test('a renumber (setView without settling) keeps the holds and nobody moves', () => {
+    const { sc, m } = liveWith({}, sv(1, 0, { floor: 2, repo: 'a' }))
+    sc.setView(2)
+    sc.hold([1], now + 4000, now)
+    sc.setView(1, false)
+    expect(sc.held(1)).toBe(true)
+    run(sc, m, 500)
+    expect(sc.held(1)).toBe(true)
+    sc.setView(3)
+    expect(sc.held(1)).toBe(false)
+  })
+  test('a renumber never lets another floor inherit a kept table', () => {
+    const sc = new Scene()
+    sc.setView(2)
+    sc.keepTable(2, 0, 0, 'set')
+    sc.setView(1, false) // the floor 2 dissolved under it: the shown one is now 1
+    expect(sc.tableState(1, 0, 0, false)).toBe('absent')
+    expect(sc.tableState(2, 0, 0, false)).toBe('absent')
+  })
+  test('the end of a hold sends the avatar out of the lift to where it was going, its subagents with it', () => {
+    const { sc, m } = liveWith({}, working(1, 0, 'Bash', { agents: agents(1) }))
+    run(sc, m, 20_000)
+    const a = sc.actors.get(1)!
+    const h = sc.helpers.get('1:a0')!
+    sc.hold([1], now + 2000, now)
+    run(sc, m, 2000)
+    expect(sc.held(1)).toBe(false)
+    run(sc, m, 100)
+    expect(a.target).toEqual(a.home)
+    expect(a.path.length).toBeGreaterThan(0)
+    expect(Math.hypot(h.pos.gx - h.home.gx, h.pos.gy - h.home.gy)).toBeGreaterThan(0.5) // out of the lift too, walking to its place
   })
 })

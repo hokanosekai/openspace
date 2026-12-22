@@ -85,7 +85,11 @@ export class Scene {
   }
 
   sync(sessions: Iterable<SessionView>, instant = false): void {
-    if (instant) this.snap = true
+    if (instant) {
+      this.snap = true
+      this.holds.clear() // a snapshot (load, reconnect) places everybody at once: nobody waits in a lift
+      this.tables.clear()
+    }
     const list = [...sessions]
     this.followFloors(list)
     const seen = new Set<number>()
@@ -232,13 +236,19 @@ export class Scene {
   step(dtMs: number): void {
     const d = (SPEED * dtMs) / 1000
     for (const a of [...this.actors.values()]) {
-      if (this.holds.has(a.id)) continue
+      if (this.holds.has(a.id)) {
+        if (a.leaving) this.actors.delete(a.id) // it left while waiting in the lift: it is invisible, nothing to walk
+        continue
+      }
       this.advance(a, a.run ? d * RUN : d)
       if (a.riding !== null && a.path.length === 0) this.arrive(a, a.riding)
       if (a.leaving && a.path.length === 0) this.actors.delete(a.id)
     }
     for (const [key, h] of [...this.helpers]) {
-      if (this.holds.has(h.id)) continue
+      if (this.holds.has(h.id)) {
+        if (h.leaving) this.helpers.delete(key)
+        continue
+      }
       this.advance(h, d)
       if (h.riding !== null && h.path.length === 0) this.arrive(h, h.riding)
       if (h.leaving && h.path.length === 0) this.helpers.delete(key)
@@ -269,8 +279,8 @@ export class Scene {
   // A hold that is over: the avatar comes out of the lift and walks to its place, like one that has just arrived.
   private releaseHolds(mono: number): void {
     for (const [id, until] of [...this.holds]) {
-      if (until > mono) continue
-      this.endHold(id)
+      if (!this.actors.has(id)) this.holds.delete(id) // nobody to hold any more
+      else if (until <= mono) this.endHold(id)
     }
   }
 
@@ -278,9 +288,16 @@ export class Scene {
     this.holds.delete(id)
     const a = this.actors.get(id)
     if (!a || a.leaving) return
-    a.pos = { ...LIFT_POS }
-    a.path = route(LIFT_POS, a.home, a.floor)
-    a.target = a.home
+    // out of the lift, to where it was going (its desk, or the place it had been given), subagents too
+    if (a.riding === null) {
+      a.pos = { ...LIFT_POS }
+      a.path = route(LIFT_POS, a.target, a.floor)
+    }
+    for (const h of this.helpers.values()) {
+      if (h.id !== id || h.leaving || h.riding !== null) continue
+      h.pos = { ...LIFT_POS }
+      h.path = route(LIFT_POS, h.target, h.floor)
+    }
   }
 
   addFlight(from: GridPt, to: GridPt, now: number, fromFloor = 0, toFloor = fromFloor): void {
@@ -312,7 +329,9 @@ export class Scene {
   // The page shows another floor: its walkers stop where they were going, so nothing is caught mid-way between two furniture.
   // settle false: the floor on screen was only renumbered (a lower floor dissolved), nothing moves.
   setView(floor: number, settle = true): void {
-    for (const id of [...this.holds.keys()]) this.endHold(id) // another floor on screen: the builders are done, everybody is where they belong
+    // another floor on screen: the builders are done, everybody is where they belong. A pure renumber (settle false) moves nothing: holds and their avatars stay.
+    if (settle) for (const id of [...this.holds.keys()]) this.endHold(id)
+    this.tables.clear() // a kept table belongs to the floor under its old number: no floor inherits it
     this.view = floor
     if (settle) this.settle(floor)
   }
@@ -534,11 +553,12 @@ export class Scene {
     this.slot = slot
     const list = [...sessions.values()]
     const held: Held[] = []
-    for (const a of this.actors.values()) if (a.nap === 'sofa') for (const spot of a.napSpots) held.push({ floor: a.floor, spot })
-    const plan = this.planFn({ slot, sessions: freeze(slot, list, this.cfg), floors: [...new Set([0, ...list.map((s) => s.floor)])], napping: held, cfg: this.cfg })
+    for (const a of this.actors.values()) if (a.nap === 'sofa' && !this.holds.has(a.id)) for (const spot of a.napSpots) held.push({ floor: a.floor, spot })
+    const plan = this.planFn({ slot, sessions: freeze(slot, list.filter((s) => !this.holds.has(s.id)), this.cfg), floors: [...new Set([0, ...list.map((s) => s.floor)])], napping: held, cfg: this.cfg })
     const repos = new Map<number, string>()
     for (const [k, f] of floorOfRepos(list)) repos.set(f, k)
     for (const a of this.actors.values()) {
+      if (this.holds.has(a.id)) continue // in the lift: desk only, no act
       const o = plan.get(a.id)
       const away = a.idleAway
       a.act = o && o.act !== 'desk' ? o : null
@@ -554,6 +574,7 @@ export class Scene {
   // A session that works, waits on a permission or asks the user while its avatar is away from its desk calls it back: it runs.
   private settleActs(sessions: ReadonlyMap<number, SessionView>, mono: number): void {
     for (const a of this.actors.values()) {
+      if (this.holds.has(a.id)) continue
       const s = sessions.get(a.id)
       if (a.act && (!s || a.leaving || s.status !== 'idle' || this.meets.has(a.id) || inMeeting(s))) {
         a.act = null
@@ -668,13 +689,13 @@ export class Scene {
   private reconcileFloors(sessions: ReadonlyMap<number, SessionView>): void {
     for (const a of this.actors.values()) {
       const s = sessions.get(a.id)
-      if (!s || s.seat === null || a.leaving) continue
+      if (!s || s.seat === null || a.leaving || this.holds.has(a.id)) continue
       const want = this.floorWanted(s)
       if ((a.riding ?? a.floor) !== want) this.changeFloor(a, want, seatSpots(s.seat).stand, this.snap && a.act !== null && want === a.act.floor)
     }
     for (const h of this.helpers.values()) {
       const s = sessions.get(h.id)
-      if (!s || h.leaving) continue
+      if (!s || h.leaving || this.holds.has(h.id)) continue
       const want = this.meetFloor(s)
       if ((h.riding ?? h.floor) !== want) this.changeFloor(h, want, h.home)
     }
@@ -701,13 +722,13 @@ export class Scene {
   }
 
   private atPlace(a: Actor, o: Outcome): boolean {
-    return !a.leaving && a.riding === null && a.floor === o.floor && a.spot === o.spot && a.path.length === 0
+    return !a.leaving && !this.holds.has(a.id) && a.riding === null && a.floor === o.floor && a.spot === o.spot && a.path.length === 0
   }
 
   // The awake avatars sitting on the sofa of a floor, by id: those who talk to each other.
   sitters(floor: number): number[] {
     const out: number[] = []
-    for (const a of this.actors.values()) if (a.place === 'sofa' && a.floor === floor && a.riding === null && !a.leaving && a.path.length === 0 && a.nap === null && a.spot !== null && this.taken.get(spotKey(a.floor, a.spot)) === a) out.push(a.id)
+    for (const a of this.actors.values()) if (a.place === 'sofa' && a.floor === floor && a.riding === null && !a.leaving && !this.holds.has(a.id) && a.path.length === 0 && a.nap === null && a.spot !== null && this.taken.get(spotKey(a.floor, a.spot)) === a) out.push(a.id)
     return out.sort((x, y) => x - y)
   }
 
@@ -717,7 +738,7 @@ export class Scene {
     for (const slot of this.meets.values()) used.add(roomKey(slot.floor, slot.table))
     for (const w of [...this.actors.values(), ...this.helpers.values()]) {
       const sp = w.spot === null ? undefined : SPOTS[w.spot]
-      if (w.place === 'meeting' && sp && sp.table !== undefined) used.add(roomKey(w.floor, sp.table))
+      if (w.place === 'meeting' && sp && sp.table !== undefined && !this.holds.has(w.id)) used.add(roomKey(w.floor, sp.table))
     }
     return used
   }
@@ -774,7 +795,7 @@ export class Scene {
     const waiting = [...sessions.values()]
       .filter((s) => {
         const a = this.actors.get(s.id)
-        return inMeeting(s) && !this.meets.has(s.id) && a !== undefined && !a.leaving && a.riding === null
+        return inMeeting(s) && !this.meets.has(s.id) && a !== undefined && !a.leaving && a.riding === null && !this.holds.has(s.id)
       })
       .map((s) => ({ id: s.id, floor: s.floor, arrivedAt: s.arrivedAt }))
     for (const [id, slot] of assignRooms(waiting, this.takenRooms())) {

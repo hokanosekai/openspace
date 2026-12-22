@@ -1012,21 +1012,19 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const away = opts.away ?? new Set<number>()
   DESKS.forEach((d, i) => {
     if (!setNow[i]) return
-    const lv = 1
     items.push({ depth: deskDepth(d), draw: () => {
       const typist = typists.get(i)
       const s = bySeat.get(i)
-      p.alpha = lv
       desk(p, d.gx, d.gy, {
-        seat: i, mode: s !== undefined && away.has(s.id) && !asleep ? 'saver' : screenMode(s, asleep), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
+        seat: i, mode: s !== undefined && (away.has(s.id) || scene.held(s.id)) && !asleep ? 'saver' : screenMode(s, asleep), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
         typing: typist === undefined ? null : { t: now + phaseOf(typist.id), skin: lookOf(typist.key, typist.family).skin },
       })
       p.alpha = 1
     } })
     const gone = bySeat.get(i)
-    if (gone !== undefined && away.has(gone.id)) {
+    if (gone !== undefined && (away.has(gone.id) || scene.held(gone.id))) {
       const c = awayChair(i)
-      items.push({ depth: awayChairDepth(i), draw: () => { p.alpha = lv; emptyChair(p, c.gx, c.gy, i % 2 === 1); p.alpha = 1 } })
+      items.push({ depth: awayChairDepth(i), draw: () => emptyChair(p, c.gx, c.gy, i % 2 === 1) })
     }
   })
   for (const make of DECOR) items.push(make(p, sipper ? steam(now) : null))

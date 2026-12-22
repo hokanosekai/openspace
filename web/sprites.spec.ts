@@ -626,6 +626,25 @@ describe('fades', () => {
     expect(frame(two, 1000 + FADE_MS / 2, f).data).toEqual(frame(two, 1000 + FADE_MS / 2, undefined).data)
     expect(frame(one, 1000 + FADE_MS, f).data).toEqual(frame(one, 1000 + FADE_MS, undefined).data)
   })
+  test('the second meeting room fades in and out', () => {
+    const meet = (n: number, at: number, fades: Fades | undefined): Painter => {
+      const p = new Painter(CANVAS_W, CANVAS_H)
+      const sc = new Scene()
+      const list = [1, 2].slice(0, n).map((id) => sv(id, (id - 1) * 4, { floor: 1, repo: 'r', status: 'working', tool: 'Agent', agents: [{ id: 'a', type: 'Explore', desc: '', startedAt: 0 }] }))
+      const m = new Map(list.map((x) => [x.id, x]))
+      sc.sync(m.values(), true)
+      sc.tick(m, 0, 0)
+      drawRoom(p)
+      drawFrame(p, sc, m, at, new Map(), { fades, floor: 1 })
+      return p
+    }
+    const f = new Fades()
+    meet(1, 1000, f)
+    expect(meet(2, 1000 + FADE_MS / 2, f).data).not.toEqual(meet(2, 1000 + FADE_MS / 2, undefined).data) // half way in
+    expect(meet(2, 1000 + FADE_MS * 2, f).data).toEqual(meet(2, 1000 + FADE_MS * 2, undefined).data)
+    expect(meet(1, 1000 + FADE_MS * 2 + FADE_MS / 2, f).data).not.toEqual(meet(1, 1000 + FADE_MS * 2 + FADE_MS / 2, undefined).data) // half way out
+    expect(meet(1, 1000 + FADE_MS * 5, f).data).toEqual(meet(1, 1000 + FADE_MS * 5, undefined).data)
+  })
   test('a reset floor (a reconnect) draws what it has at once', () => {
     const f = new Fades()
     frame(one, 1000, f)
@@ -846,6 +865,15 @@ describe('an empty desk', () => {
       for (const [k, s] of SPOTS.entries()) if (!(s.hall && seat >= HALL_SEATS) && Math.hypot(s.at.gx - c.gx, s.at.gy - c.gy) < 1) expect(s.at.gx + s.at.gy, `seat ${seat} chair vs spot ${k} (${s.kind})`).toBeGreaterThanOrEqual(awayChairDepth(seat))
     }
   })
+  test('a held avatar leaves its desk like an away one: the chair pushed back, the screen in standby', () => {
+    const p = new Painter(CANVAS_W, CANVAS_H)
+    const sc = new Scene()
+    const m = new Map([[1, sv(1, 0)]])
+    sc.sync(m.values(), true)
+    sc.hold([1], 5000, 0)
+    drawFrame(p, sc, m, 0, new Map())
+    expect(sig(p.data)).toBe(sig(draw(new Set([1]))))
+  })
   test('the screen of an away desk is the saver, whatever the session does', () => {
     expect(sig(draw(new Set([1]), 'working'))).toBe(sig(draw(new Set([1]), 'idle')))
   })
@@ -977,16 +1005,18 @@ describe('kept tables', () => {
     expect(same(gone('absent'), frame(one))).toBe(false)
   })
   test('the rug goes with the last table: one table set keeps it, none removes it', () => {
-    const rug = rugColor('r')
-    const count = (p: Painter): number => {
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(rug.slice(i, i + 2), 16))
-      let n = 0
-      for (let i = 0; i < p.data.length; i += 4) if (p.data[i] === r && p.data[i + 1] === g && p.data[i + 2] === b) n++
-      return n
+    const keep = (a: 'set' | 'absent', b: 'set' | 'absent') => (sc: Scene) => { sc.keepTable(0, 0, 0, a); sc.keepTable(0, 0, 1, b) }
+    const base = frame(none)
+    const changed = (p: Painter): Set<number> => {
+      const out = new Set<number>()
+      for (let i = 0; i < p.data.length; i += 4) if (p.data[i] !== base.data[i] || p.data[i + 1] !== base.data[i + 1] || p.data[i + 2] !== base.data[i + 2] || p.data[i + 3] !== base.data[i + 3]) out.add(i)
+      return out
     }
-    const half = frame(one, (sc) => sc.keepTable(0, 0, 1, 'absent'))
-    expect(count(frame(one))).toBeGreaterThan(200)
-    expect(count(half)).toBeGreaterThanOrEqual(count(frame(one))) // less desk on it
-    expect(count(gone('absent'))).toBe(0)
+    // a desk is drawn only for its own table, the rug for either: what changes with the first table alone and with the second alone, both, is the rug
+    const first = changed(frame(none, keep('set', 'absent')))
+    const second = changed(frame(none, keep('absent', 'set')))
+    const rug = [...first].filter((i) => second.has(i))
+    expect(rug.length).toBeGreaterThan(200)
+    expect(changed(frame(none, keep('absent', 'absent'))).size).toBe(0) // none set: no rug, nothing of the island
   })
 })
