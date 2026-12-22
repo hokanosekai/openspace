@@ -22,7 +22,7 @@ import { renderPanel } from './panel'
 import { Scene } from './scene'
 import { placeBubbles, type Rect } from './place'
 import { at, drawFrame, drawRoom, Painter, type Hit } from './sprites'
-import { CityDrop, drawSky } from './sky'
+import { CityDrop, cityDrop, drawSky, groundLine } from './sky'
 import { clip } from './text'
 import { chipOf, drawRain, Lightning, usageParam, weatherOf, type WeatherKind } from './weather'
 
@@ -109,6 +109,8 @@ let light = lightAt(minutesNow())
 let lightK = lightKey(minutesNow())
 let lastMinute = minutesNow()
 
+// Where the city of the sky stands for the shown floor: its base follows the ground behind the building (room pixels, moved down by the top of the room in the page) while that is on the page.
+const cityTarget = () => cityDrop((stage.clientHeight - CANVAS_H * scale) / 2 / scale + groundLine(viewFloor), Math.ceil(innerHeight / scale))
 // The sky behind the room is as big as the page, in the room's own pixels, and is drawn only when the light changes, the page is resized or the shown floor changes.
 function paintSky(): void {
   const w = Math.ceil(innerWidth / scale), h = Math.ceil(innerHeight / scale)
@@ -177,7 +179,7 @@ function followSky(): void {
 function floorChanged(slide: boolean): void {
   paintFacade()
   tickStreet() // the walkers are those of the new floor from the first frame, even when the facade picture did not change
-  city.set(viewFloor, performance.now(), slide)
+  city.set(cityTarget(), performance.now(), slide)
   if (!slide) {
     paintSky()
     return
@@ -199,6 +201,7 @@ function resize(): void {
   scale = fitScale(stage.clientWidth, stage.clientHeight, CANVAS_W, CANVAS_H)
   wrap.style.width = `${CANVAS_W * scale}px`
   wrap.style.height = `${CANVAS_H * scale}px`
+  city.set(cityTarget(), performance.now(), false)
   paintSky()
   paintFacade(true)
 }

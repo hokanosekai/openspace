@@ -1,7 +1,10 @@
 // The backdrop of the page: a sky that follows the day cycle, with a flat pixel city along the bottom. Drawn into a buffer once per light change or resize, never per frame.
 import { fnv1a } from '../shared/hash'
 import { mixHex, moonT, sunT, type Light } from './daycycle'
+import { ARM, FLOOR_H, groundZ } from './facade'
 import { SLIDE_MS } from './floors'
+import { RD, RW } from './layout'
+import { at } from './proj'
 import type { Painter } from './sprites'
 import type { WeatherKind } from './weather'
 
@@ -21,26 +24,35 @@ const WX: Record<WeatherKind, { clouds: number; dark: number; sun: number }> = {
 const OVERCAST = '#5d6475'
 const CLOUD_DARK = '#4a5163'
 
-// How far the two layers of the city sit below their place on the hall. The higher the floor, the lower the city, the near layer faster than the far one (parallax):
-// from floor 6 on the near layer is gone and only the tops of the far one are left, a strip of horizon under a lot of sky.
+// Where the two layers of the city stand, as an offset of their base from the bottom of the page (negative: above it).
+// The city stands on the ground: while the line of the ground is on the page, both layers rise from it, so near the ground the neighbours of the building show beside and behind it.
+// Once the ground is under the page the city sinks, the near layer faster than the far one (parallax): from DROP_FLOORS floors under the page on, only the tops of the far layer are left, a strip of horizon under a lot of sky.
 export type Drop = { far: number; near: number }
 export const DROP_FLOORS = 6
 export const DROP_FAR = 7
 export const DROP_NEAR = 9
-export const cityDrop = (floor: number): Drop => {
-  const f = Math.max(0, Math.min(DROP_FLOORS, floor))
-  return { far: f * DROP_FAR, near: f * DROP_NEAR }
+export const cityDrop = (groundY: number, pageH: number): Drop => {
+  const over = groundY - pageH // how far the ground is under the bottom of the page
+  if (over <= 0) return { far: over, near: over }
+  const f = Math.min(DROP_FLOORS, over / FLOOR_H)
+  return { far: Math.round(f * DROP_FAR), near: Math.round(f * DROP_NEAR) }
+}
+
+// The line of the ground behind the building, in room pixels: the higher of the two ends of the street (the end of each arm, on the building's side), where the city stands.
+export const groundLine = (shown: number): number => {
+  const z = groundZ(shown)
+  return Math.min(at(-ARM, RD, z)[1], at(RW, -ARM, z)[1])
 }
 
 // The drop the page shows: it moves from where it is to the drop of the new floor over SLIDE_MS (the slide of the building), or jumps.
 export class CityDrop {
-  private from: Drop = cityDrop(0)
-  private to: Drop = cityDrop(0)
+  private from: Drop = { far: 0, near: 0 }
+  private to: Drop = { far: 0, near: 0 }
   private t0 = 0
 
-  set(floor: number, now: number, slide: boolean): void {
-    this.from = slide ? this.at(now) : cityDrop(floor)
-    this.to = cityDrop(floor)
+  set(to: Drop, now: number, slide: boolean): void {
+    this.from = slide ? this.at(now) : to
+    this.to = to
     this.t0 = slide ? now : now - SLIDE_MS // no slide: the move is already over
   }
 
@@ -55,20 +67,25 @@ export class CityDrop {
   }
 }
 
+// The buildings stand on the base line (the bottom of the page plus `drop`) and go down to the bottom of the page, so nothing shows under them when the base is above it.
 function skyline(p: Painter, light: Light, near: boolean, drop: number): void {
   const dark = mixHex(near ? '#56658f' : '#8d9dc4', near ? '#0e1230' : '#1a2148', light.night)
   const c = near ? dark : mixHex(dark, light.bottom, 0.25 * (1 - light.night))
   const lamp = near && light.night > 0.3
+  const base = p.h + drop
   let x = near ? 0 : -5
   for (let i = 0; x < p.w; i++) {
     const hh = h32(i, near ? 1 : 2)
     const w = 7 + (hh % 9)
-    const h = (near ? 22 : 34) + ((hh >>> 8) % (near ? 30 : 36))
-    p.rect(x, p.h - h + drop, w, h, c)
-    if (near && (hh >>> 16) % 4 === 0) p.rect(x + (w >> 1), p.h - h - 3 + drop, 1, 3, c) // an antenna
-    if (lamp) {
-      for (let wy = p.h - h + 3 + drop; wy < p.h - 3 + drop; wy += 4) {
-        for (let wx = x + 2; wx < x + w - 2; wx += 3) if (h32(wx, wy) % 100 < 55 * light.night) p.px(wx, wy, '#ffd76a')
+    const h = (near ? 36 : 34) + ((hh >>> 8) % (near ? 30 : 36))
+    const top = base - h
+    if (top < p.h) {
+      p.rect(x, top, w, p.h - top, c)
+      if (near && (hh >>> 16) % 4 === 0) p.rect(x + (w >> 1), top - 3, 1, 3, c) // an antenna
+      if (lamp) {
+        for (let wy = top + 3; wy < Math.min(p.h, base - 3); wy += 4) {
+          for (let wx = x + 2; wx < x + w - 2; wx += 3) if (h32(wx, wy) % 100 < 55 * light.night) p.px(wx, wy, '#ffd76a')
+        }
       }
     }
     x += w + (near ? 1 : 0)
