@@ -18,7 +18,7 @@ import { renderPanel } from './panel'
 import { Scene } from './scene'
 import { placeBubbles, type Rect } from './place'
 import { at, drawFrame, drawRoom, Painter, type Hit } from './sprites'
-import { drawSky } from './sky'
+import { CityDrop, drawSky } from './sky'
 import { clip } from './text'
 import { chipOf, drawRain, Lightning, usageParam, weatherOf, type WeatherKind } from './weather'
 
@@ -67,6 +67,8 @@ const background = new Uint8ClampedArray(painter.data.length)
 const skyCanvas = $<HTMLCanvasElement>('sky')
 const skyCtx = skyCanvas.getContext('2d')!
 let skyPainter = new Painter(1, 1)
+const city = new CityDrop() // how far the city of the sky sits below its place on the hall: it follows the shown floor
+let skyRun = false
 const rainCanvas = $<HTMLCanvasElement>('rain')
 const rainCtx = rainCanvas.getContext('2d')!
 const chipEl = $<HTMLElement>('c-weather')
@@ -90,7 +92,7 @@ let light = lightAt(minutesNow())
 let lightK = lightKey(minutesNow())
 let lastMinute = minutesNow()
 
-// The sky behind the room is as big as the page, in the room's own pixels, and is drawn only when the light changes or the page is resized.
+// The sky behind the room is as big as the page, in the room's own pixels, and is drawn only when the light changes, the page is resized or the shown floor changes.
 function paintSky(): void {
   const w = Math.ceil(innerWidth / scale), h = Math.ceil(innerHeight / scale)
   if (skyPainter.w !== w || skyPainter.h !== h) {
@@ -104,8 +106,25 @@ function paintSky(): void {
     rainCanvas.style.width = `${w * scale}px`
     rainCanvas.style.height = `${h * scale}px`
   }
-  drawSky(skyPainter, light, skyKind)
+  drawSky(skyPainter, light, skyKind, city.at(performance.now()))
   skyCtx.putImageData(new ImageData(skyPainter.data, w, h), 0, 0)
+}
+// The only time the sky is drawn per frame: the city follows the slide of the building.
+function followSky(): void {
+  paintSky()
+  if (city.moving(performance.now())) requestAnimationFrame(followSky)
+  else skyRun = false
+}
+function moveSky(slide: boolean): void {
+  city.set(viewFloor, performance.now(), slide)
+  if (!slide) {
+    paintSky()
+    return
+  }
+  if (!skyRun) {
+    skyRun = true
+    followSky()
+  }
 }
 // The room's windows and clock are baked into `background`: redone when the light changes and at each minute, never per frame.
 function bakeRoom(): void {
@@ -149,6 +168,7 @@ function showFloor(n: number, slide = true): void {
   viewRepo = repoOfFloor(n, floors)
   store.set(FLOOR_KEY, viewKey(viewRepo))
   scene.setView(n)
+  moveSky(slide && !reduced)
   if (slide && !reduced) wrap.animate(slideFrames(dir), { duration: SLIDE_MS, easing: 'ease-out' })
 }
 
@@ -162,6 +182,7 @@ function setMeta(f: FloorInfo[], w: Weather | null): void {
   const renumbered = v.repo !== null // the same repo under another number: no slide, nobody snaps
   viewFloor = v.n
   scene.setView(v.n, !renumbered)
+  moveSky(false)
 }
 
 function posOf(id: number): GridPt {
@@ -298,6 +319,7 @@ async function load(): Promise<boolean> {
     viewRepo = v.repo
     viewFloor = v.n
     scene.setView(viewFloor, !kept)
+    moveSky(false)
     effects.prune(performance.now(), new Set(sessions.keys())) // nothing held for a session that left while the page was away
     rename()
     scene.sync(sessions.values(), true) // a snapshot (page load or reconnect) never animates
