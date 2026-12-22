@@ -91,6 +91,11 @@ function create(state: State, e: WireEvent, now: number): Session {
 // Before that it waits, so a repo session never takes a hall seat first. The display name is set once, from the first label or folder seen, and never recomputed. The repo is the mod's, else the folder.
 function identify(state: State, s: Session, cwdName: string, label: string | undefined, repo?: string): void {
   s.placed = true
+  // both sent, both empty: the session says it is in the home folder, so it leaves the floor it was on. A missing repo says nothing.
+  if (cwdName === '' && repo === '') {
+    s.cwdName = ''
+    s.repo = ''
+  }
   if (cwdName) s.cwdName = cwdName
   if (label !== undefined) s.label = label
   if (repo) s.repo = repo

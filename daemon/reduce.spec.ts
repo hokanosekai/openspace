@@ -834,6 +834,15 @@ describe('what the panel tells of a session', () => {
     feed(st, session({ title: 'Fix the lift', branch: 'main' }), ev({ kind: 'turn', phase: 'start' }), ev({ kind: 'bye', reason: 'clear' }))
     expect(view(one(st))).toMatchObject({ title: '', branch: 'main', turns: 0, toolCalls: 0, turnStartedAt: null })
   })
+  test('a session that says it is in the home folder goes back to the hall, a body with no repo moves nothing', () => {
+    const st = emptyState()
+    feed(st, session({ cwdName: 'dotfiles', repo: 'dotfiles' }))
+    expect(view(one(st)).floor).toBe(1)
+    feed(st, hb({ cwdName: '' }), session({ cwdName: '', repo: undefined }))
+    expect(view(one(st)).floor).toBe(1)
+    feed(st, session({ cwdName: '', repo: '' }))
+    expect(view(one(st))).toMatchObject({ floor: 0, repo: '', cwdName: '', seat: 0 })
+  })
   test('a message finds its target by session name first', () => {
     const st = emptyState()
     feed(st, session(), { ...session({ title: 'api' }), pid: 43 } as WireEvent, { ...session({ cwdName: 'api', repo: 'api' }), pid: 44 } as WireEvent)
