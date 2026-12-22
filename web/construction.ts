@@ -28,6 +28,24 @@ export function stepAt(age: number): Step {
   return { rise: r * r * (3 - 2 * r), drops, leave: unit((age - LEAVE_MS) / (BUILD_MS - LEAVE_MS)) }
 }
 
+// A mover in overalls, and the table he carries (lifted a little, in front of him): items of the depth sort like the avatars.
+export function moverItems(p: Painter, m: { pos: { gx: number; gy: number }; path: { gx: number; gy: number }[]; carrying: boolean }, now: number): Item[] {
+  const next = m.path[0]
+  const front = next === undefined ? true : next.gx - m.pos.gx + (next.gy - m.pos.gy) > 0
+  const out = [worker(p, m.pos.gx, m.pos.gy, front, next === undefined ? 0 : Math.floor(now / 220) % 2, null)]
+  if (m.carrying) {
+    out.push({
+      depth: m.pos.gx + m.pos.gy - 0.3, // behind him: he holds it from the front end, his head and legs stay in view
+      draw: () => {
+        p.oy -= 4
+        p.box(m.pos.gx - 2.2, m.pos.gy - 1.3, 2.8, 1.1, 8, 3, '#d9c7a0', '#b39e74', '#97835d')
+        p.oy += 4
+      },
+    })
+  }
+  return out
+}
+
 export const building = (age: number): boolean => age >= 0 && age < BUILD_MS
 
 // The walls only reach this high (px above the floor edge): the foundation strip is always there.
@@ -75,7 +93,7 @@ const BACK = ['.yyyy.', 'yyyyyy', '.tttt.', '.tttt.', '..ss..', '.tttt.', 'ttttt
 const LEGS = [['.p..p.', '.p..p.', '.b..b.'], ['..pp..', '..pp..', '..bb..']]
 const PAL: Record<string, string> = { y: '#f4c430', s: '#f0c094', e: '#1a1020', t: '#e8892b', p: '#3b3b46', b: '#1a1020' }
 
-function worker(p: Painter, gx: number, gy: number, front: boolean, stride: number, hammer: 0 | 1 | null): Item {
+export function worker(p: Painter, gx: number, gy: number, front: boolean, stride: number, hammer: 0 | 1 | null): Item {
   return {
     depth: gx + gy,
     draw: () => {

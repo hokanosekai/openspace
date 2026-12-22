@@ -17,7 +17,7 @@ import { facingOf } from './facing'
 import { lookOf, type Look } from './look'
 import { FLIGHT_MS, type Actor, type Scene } from './scene'
 import type { Fades } from './fade'
-import { constructionItems, stepAt } from './construction'
+import { constructionItems, moverItems, stepAt } from './construction'
 import { applyMask, avatarShadow, buildMask, DECOR_FOOTPRINTS, DESK_FOOTPRINTS, HALL_FOOTPRINTS, LOUNGE_FOOTPRINTS, TABLE_FOOTPRINTS, type Mask } from './shadows'
 
 export const INK = '#1c1a24'
@@ -1010,6 +1010,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   })
   if (step === null || step.drops.every((d) => d === 0)) applyMask(p, mask)
   if (opts.build !== undefined) items.push(...constructionItems(p, opts.build))
+  for (const m of scene.movers) if (m.floor === floor) items.push(...moverItems(p, m, now))
   const typists = new Map<number, Actor>() // seat -> whoever types at that desk
   let sipper = false
   for (const a of scene.actors.values()) {

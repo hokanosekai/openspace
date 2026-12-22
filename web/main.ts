@@ -31,7 +31,8 @@ const pseudos = new Pseudos()
 let names = new Map<number, string>()
 // ?idle=<seconds>, 1 to 600, is the idle time at which the idle life starts (120 by default): the slot and the other levels shrink by the same ratio, so a whole day can be checked by eye. Page only: the daemon never sees it.
 const idleSec = Number(new URLSearchParams(location.search).get('idle'))
-const scene = new Scene(idleSec >= 1 && idleSec <= 600 ? { idle: scaled(idleSec) } : {})
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+const scene = new Scene({ ...(idleSec >= 1 && idleSec <= 600 ? { idle: scaled(idleSec) } : {}), still: reduced })
 let selected: number | null = null
 let scale = 3
 let hits: Hit[] = []
@@ -45,7 +46,6 @@ let viewRepo: string | null = null // the floor on screen, by its repo (null is 
 let viewFloor = 0
 let firstLoad = true
 const lastFloor = new FloorMemory() // last known floor per id, kept after `removed` so its last plane keeps it
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const store = {
   get: (k: string): string | null => { try { return localStorage.getItem(k) } catch { return null } },
   set: (k: string, v: string): void => { try { localStorage.setItem(k, v) } catch { /* storage may be off */ } },

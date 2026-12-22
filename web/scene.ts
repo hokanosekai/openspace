@@ -1,8 +1,8 @@
 // Who is where in the room: actors and subagents walking to their desk, to a spot by kind of work, or to the lift; paper planes in flight.
 import { toolKind } from '../shared/tools'
-import type { SessionView } from '../shared/wire'
+import { islandOf, type SessionView } from '../shared/wire'
 import { asking } from './anim'
-import { LIFT_POS, seatSpots, walkableOn, type GridPt } from './layout'
+import { ISLAND_ORIGINS, islandOnFloor, LIFT_POS, seatSpots, walkableOn, type GridPt } from './layout'
 import { lookKey, modelFamily, type Family } from './look'
 import { assignRooms, destOf, inMeeting, roomKey, type Slot } from './meeting'
 import { DEFAULTS, freeze, napOf, Planner, slotOf, type Config, type Held, type Outcome, type Plan, type PlanIn } from './idle'
@@ -15,12 +15,22 @@ export const FLIGHT_MS = 1500
 export const RUN = 2 // the walk back to the desk of a session that works again goes this much faster
 export const STARTLE_MS = 700 // a sleeper that wakes sits up and holds still this long before it moves
 export const BOOK_MS = 1500 // taking a book from the shelf, or putting it back, takes this long
+export const MOVER_DWELL_MS = 400 // putting a table down, or taking it up
 export const HOLD_CAP_MS = 5000 // no hold lasts longer than this, whatever asked for it
 export const MEETING_GRACE_MS = 2000 // a meeting ends once its condition has been false this long (a parallel tool call must not break it)
 
 // The state of one table of an island (a desk row: two desks): not there, carried in by a mover, set down, carried away.
 export type TableState = 'absent' | 'in' | 'set' | 'out'
 export const tableKey = (floor: number, island: number, table: number): string => `${floor}:${island}:${table}`
+
+// A mover in overalls: he carries one table of an island into the floor or out of it. arrive: lift, stand (carrying), set down, lift. depart: lift, stand, take up, lift (carrying).
+// 'return' is a carrier that was asked to bring the table back.
+export type Mover = { floor: number; island: number; table: number; pos: GridPt; path: GridPt[]; kind: 'arrive' | 'depart'; phase: 'walk' | 'dwell' | 'back' | 'carry' | 'return'; wait: number; carrying: boolean }
+
+export const standOf = (island: number, table: number): GridPt => {
+  const o = ISLAND_ORIGINS[island] as (typeof ISLAND_ORIGINS)[number]
+  return { gx: o.gx + 1.5, gy: o.gy + 3 * table + 1.6 }
+}
 
 export type Walker = { pos: GridPt; path: GridPt[]; target: GridPt; home: GridPt; place: Place; spot: number | null; hyst: Hysteresis; floor: number; riding: number | null; repo: string }
 // key and family feed the look (see look.ts); they are kept here so an avatar that is walking out after its session is gone keeps its look.
@@ -73,6 +83,10 @@ export class Scene {
   private holds = new Map<number, number>() // id -> the clock time (mono) until which its avatar is not on the floor (it waits in the lift while the floor is built)
   private tables = new Map<string, TableState>() // the tables a scene keeps in a state that is not the data's: a table set while its island is empty, absent while its island is used
   private mono = 0 // the clock of the last tick
+  movers: Mover[] = [] // on the shown floor only
+  private usedPrev = new Map<string, boolean>() // floor:island -> whether it had a seated session at the last tick
+  private moverHeld = new Set<number>() // the sessions that wait in the lift for the table of their island
+  private still: boolean
   private builds = new Map<number, number>() // floor -> the clock time (mono) its construction ends
   private snap = false // an instant sync is pending its first tick: the meetings and the idle places it finds are joined directly, with no walk and no ride
   private cfg: Config
@@ -81,7 +95,9 @@ export class Scene {
   slot = Number.NaN // the slot whose plan the avatars hold
 
   // idle: the slot length and the levels of the idle life (debug scale); plan: replaces the plan (the specs give their own).
-  constructor(opts: { idle?: Config; plan?: PlanFn } = {}) {
+  // still: no scene at all (reduced motion): the tables follow the data at once.
+  constructor(opts: { idle?: Config; plan?: PlanFn; still?: boolean } = {}) {
+    this.still = opts.still === true
     this.cfg = opts.idle ?? DEFAULTS
     this.planFn = opts.plan ?? ((i) => this.planner.at(i))
   }
@@ -91,6 +107,7 @@ export class Scene {
       this.snap = true
       this.holds.clear() // a snapshot (load, reconnect) places everybody at once: nobody waits in a lift
       this.tables.clear()
+      this.dropMovers()
     }
     const list = [...sessions]
     this.followFloors(list)
@@ -164,6 +181,7 @@ export class Scene {
     this.mono = mono
     this.releaseHolds(mono)
     this.runBuilds(sessions, mono)
+    this.runMovers(sessions, mono)
     this.syncHelpers(sessions.values())
     this.syncMeetings(sessions, mono)
     this.syncPlan(sessions, wall)
@@ -238,6 +256,7 @@ export class Scene {
   }
 
   step(dtMs: number): void {
+    this.stepMovers(dtMs)
     const d = (SPEED * dtMs) / 1000
     for (const a of [...this.actors.values()]) {
       if (this.holds.has(a.id)) {
@@ -295,6 +314,112 @@ export class Scene {
         if (s && s.floor === floor && !a.leaving && !this.holds.has(a.id)) this.hold([a.id], end, mono)
       }
     }
+  }
+
+  // Every island of the shown floor is handled on its own: when it gains or loses its seated sessions on a live patch, one mover per table brings or takes it. The tables stay in the state a scene keeps until the movers are done.
+  private runMovers(sessions: ReadonlyMap<number, SessionView>, mono: number): void {
+    const floor = this.view
+    const live = !this.still && !this.snap && !this.builds.has(floor)
+    const usedBy = new Map<number, number[]>()
+    for (const s of sessions.values()) if (s.floor === floor && s.seat !== null) usedBy.set(islandOf(s.seat), [...(usedBy.get(islandOf(s.seat)) ?? []), s.id])
+    ISLAND_ORIGINS.forEach((_, k) => {
+      if (!islandOnFloor(floor, k) || this.builds.has(floor)) return
+      const used = usedBy.has(k)
+      const pk = `${floor}:${k}`
+      const prev = this.usedPrev.get(pk)
+      this.usedPrev.set(pk, used)
+      for (const t of [0, 1]) this.moveTable(floor, k, t, used, prev, live)
+      const keys = [0, 1].map((t) => this.tables.get(tableKey(floor, k, t)))
+      const seated = used && keys.some((v) => v !== undefined) && keys.some((v) => v !== undefined && v !== 'set')
+      for (const id of usedBy.get(k) ?? []) {
+        if (seated && !this.moverHeld.has(id)) {
+          this.moverHeld.add(id)
+          if (!this.holds.has(id)) this.hold([id], mono + HOLD_CAP_MS, mono)
+        }
+        if (!seated && this.moverHeld.has(id)) {
+          this.moverHeld.delete(id)
+          if (this.holds.has(id)) this.endHold(id)
+        }
+      }
+    })
+  }
+
+  private moveTable(floor: number, k: number, t: number, used: boolean, prev: boolean | undefined, live: boolean): void {
+    const key = tableKey(floor, k, t)
+    const state = this.tables.get(key)
+    const mover = this.movers.find((m) => m.island === k && m.table === t && m.floor === floor)
+    if (state === undefined) {
+      if (!live || prev === undefined || prev === used) return
+      // the island changed hands: its tables are still as they were until a mover comes
+      this.tables.set(key, prev ? 'set' : 'absent')
+      this.startMover(floor, k, t, used ? 'arrive' : 'depart')
+      return
+    }
+    if (mover === undefined) {
+      if ((state === 'set') === used && (state === 'set' || state === 'absent')) this.tables.delete(key) // done, and the data agrees
+      else if (state === 'set' || state === 'absent') this.startMover(floor, k, t, used ? 'arrive' : 'depart')
+      return
+    }
+    if (mover.kind === 'depart' && used) {
+      // an arrival while they come for the table: not yet carrying, they turn back; carrying, they put it down again
+      mover.kind = 'arrive'
+      if (mover.carrying) {
+        mover.phase = 'return'
+        mover.path = route(mover.pos, standOf(k, t), floor)
+      } else {
+        mover.phase = 'back'
+        mover.path = route(mover.pos, LIFT_POS, floor)
+      }
+    }
+  }
+
+  private startMover(floor: number, k: number, t: number, kind: 'arrive' | 'depart'): void {
+    const carrying = kind === 'arrive'
+    if (carrying) this.tables.set(tableKey(floor, k, t), 'in')
+    this.movers.push({ floor, island: k, table: t, pos: { ...LIFT_POS }, path: route(LIFT_POS, standOf(k, t), floor), kind, phase: 'walk', wait: 0, carrying })
+  }
+
+  private stepMovers(dtMs: number): void {
+    const d = (SPEED * dtMs) / 1000
+    for (const m of [...this.movers]) {
+      this.advance(m as unknown as Walker, d)
+      if (m.path.length > 0) continue
+      const key = tableKey(m.floor, m.island, m.table)
+      if (m.phase === 'dwell') {
+        m.wait -= dtMs
+        if (m.wait > 0) continue
+        if (m.kind === 'arrive') {
+          this.tables.set(key, 'set')
+          m.carrying = false
+          m.phase = 'back'
+        } else {
+          this.tables.set(key, 'out')
+          m.carrying = true
+          m.phase = 'carry'
+        }
+        m.path = route(m.pos, LIFT_POS, m.floor)
+      } else if (m.phase === 'walk' || m.phase === 'return') {
+        m.phase = 'dwell'
+        m.wait = MOVER_DWELL_MS
+      } else {
+        // in the lift: the carrier took the table away, the others are done
+        if (m.phase === 'carry') this.tables.set(key, 'absent')
+        this.movers.splice(this.movers.indexOf(m), 1)
+      }
+    }
+  }
+
+  // A floor change ends every scene at once: the tables are in the state of the data, the movers are gone, nobody waits.
+  private dropMovers(): void {
+    this.movers = []
+    this.usedPrev.clear()
+    this.moverHeld.clear()
+  }
+
+  private dropScenes(): void {
+    for (const id of [...this.moverHeld]) if (this.holds.has(id)) this.endHold(id) // a renumber keeps holds: those that wait for a table do not wait for a scene that is gone
+    this.dropMovers()
+    for (const key of [...this.tables.keys()]) if (!this.builds.has(Number(key.split(':')[0]))) this.tables.delete(key)
   }
 
   held(id: number): boolean {
@@ -358,6 +483,7 @@ export class Scene {
     if (settle) for (const id of [...this.holds.keys()]) this.endHold(id)
     this.tables.clear() // a kept table belongs to the floor under its old number: no floor inherits it
     this.view = floor
+    this.dropScenes()
     if (settle) this.settle(floor)
   }
 
