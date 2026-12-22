@@ -108,12 +108,14 @@ To remove it: `rm ~/.gemini/config/plugins/openspace` (the link only) and restar
 - `/openspace` in Claude Code says whether the session reaches the daemon.
 - The mouse wheel, PageUp and PageDown change floor, and so does a click on the small building on the right.
 - Hold Alt to see every name.
+- The orange "waiting for permission" button opens the session that has waited the longest, then the next one at each click. The tab says it too: `(2!) openspace`, with an orange dot on its icon.
+- The `alerts` button turns on the browser notifications, off by default. You get one when a permission still waits after 10 seconds, and when a turn of a minute or more ends, only while you are not looking at the page. A click on it opens the session.
 
 [docs/room.md](docs/room.md) explains every detail of the room.
 
 ## How it works
 
-A small mod in each Claude Code session sends metadata to a local daemon, `openspaced` (Bun, 127.0.0.1:7477). Codex and Antigravity do the same through one hook command, `openspace-hook`. The daemon keeps the state in memory and serves the page.
+A small mod in each Claude Code session sends metadata to a local daemon, `openspaced` (Bun, 127.0.0.1:7477). Codex and Antigravity do the same through one hook command, `openspace-hook`. The daemon keeps the state, serves the page, and saves the state to a file so that the office is still full after a restart.
 
 ## What leaves the session
 
@@ -147,6 +149,8 @@ The progress text of a subagent is the model's own progress label. With the sess
 
 A `SendMessage` to a name that matches no session flies into the lift.
 
+What the page shows (session names, branches, subagent texts, last events) is also on disk, in `~/.claude/openspace/state.json`, mode 0600 in a 0700 folder. It holds the redacted texts above with their ids, times and counters, never a prompt, a tool input or an output. It is only used after a restart of the daemon, for the sessions whose process still runs, and never after a reboot. The uninstall command below removes it.
+
 ## Security
 
 - The daemon listens on 127.0.0.1 only.
@@ -175,6 +179,8 @@ Remove the Codex and Antigravity plugins as described in their sections.
 - Codex and Antigravity: one session per Codex `session_id` and per root Antigravity conversation. A Codex permission that is denied may keep the avatar waiting until the turn ends. Sessions behind one host process (`codex app-server`, `language_server`) all leave when that process dies.
 - 12 desks per floor, the rest go in a corridor list.
 - Read only: the page cannot act on a session.
+- The page sends the notifications: none when it is closed, or when the browser has unloaded its tab.
+- After a stop of a minute or more, Codex and Antigravity sessions come back idle until their next event. Without `/proc` (not Linux) the state is not saved.
 
 ## Development
 

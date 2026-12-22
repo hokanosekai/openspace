@@ -68,7 +68,7 @@ A session is saved whole: identity, seat, floor, name, model, context, cost, quo
 
 ### Writing
 
-- After a change, at most once every 5 s.
+- After a change, at most once every 5 s. With no change, every 20 s: `savedAt` must say when the daemon was last up, even after a crash in a quiet office.
 - On `SIGTERM` and `SIGINT`, at once, then exit. This is the path of `install.sh`.
 - A failed write logs one line and changes nothing else. A crash loses 5 s at most.
 

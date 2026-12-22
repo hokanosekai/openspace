@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+- The tab shows how many sessions wait for a permission, in its title and on its new icon.
+- The "waiting for permission" chip is a button: each click opens the next session that waits, the longest wait first.
+- Browser notifications, off by default: a permission that still waits after 10 seconds, and the end of a turn of a minute or more.
+- The office is still full after a restart of the daemon. What the page shows is saved in `~/.claude/openspace/state.json`. This update still empties it once.
+
 ## 0.10.1
 
 - A session keeps the floor of the folder it was started in when plugins are reloaded. It used to follow the last `cd` of its shell.

@@ -7,6 +7,8 @@ Every idea keeps the rules of the project: local only, hooks that observe and ne
 
 ## 1. Alerts (S)
 
+Done in 0.11.0.
+
 A session that waits for a permission two floors away goes unseen today, unless you look at the mini building.
 
 - Tab title: `(2!) openspace` while two sessions wait. An orange dot on the tab icon.
@@ -16,6 +18,8 @@ A session that waits for a permission two floors away goes unseen today, unless 
 Files: `web/main.ts`, `web/index.html`, `web/style.css`, a new `web/notify.ts`.
 
 ## 2. Keep the state across a restart (S)
+
+Done in 0.11.0.
 
 The daemon forgets everything when it restarts, so every `install.sh` empties the office. Claude Code sessions come back with their next heartbeat (15 s). Codex and Antigravity have no heartbeat: they stay away until their next event.
 
