@@ -72,6 +72,8 @@ export class Scene {
   private metRepo = new Map<number, string>() // id -> the repo of the session when its meeting got a room: a floor change within it is a renumber
   private holds = new Map<number, number>() // id -> the clock time (mono) until which its avatar is not on the floor (it waits in the lift while the floor is built)
   private tables = new Map<string, TableState>() // the tables a scene keeps in a state that is not the data's: a table set while its island is empty, absent while its island is used
+  private mono = 0 // the clock of the last tick
+  private builds = new Map<number, number>() // floor -> the clock time (mono) its construction ends
   private snap = false // an instant sync is pending its first tick: the meetings and the idle places it finds are joined directly, with no walk and no ride
   private cfg: Config
   private planner = new Planner()
@@ -159,7 +161,9 @@ export class Scene {
 
   // Called once per frame with the epoch clock: each walker's tool feeds its hysteresis and may change where it goes.
   tick(sessions: ReadonlyMap<number, SessionView>, wall: number, mono: number = wall): void {
+    this.mono = mono
     this.releaseHolds(mono)
+    this.runBuilds(sessions, mono)
     this.syncHelpers(sessions.values())
     this.syncMeetings(sessions, mono)
     this.syncPlan(sessions, wall)
@@ -270,6 +274,27 @@ export class Scene {
   keepTable(floor: number, island: number, table: number, state: TableState | null): void {
     if (state === null) this.tables.delete(tableKey(floor, island, table))
     else this.tables.set(tableKey(floor, island, table), state)
+  }
+
+  // A floor is being built until `end`. Played on the shown floor only: its first island is kept set (the furniture lands in the drawing) and the sessions there wait in the lift.
+  build(floor: number, end: number): void {
+    if (!this.builds.has(floor)) this.builds.set(floor, Math.min(end, this.mono + HOLD_CAP_MS)) // asked every frame: the first ask counts, and a construction never outlasts the guard
+  }
+
+  private runBuilds(sessions: ReadonlyMap<number, SessionView>, mono: number): void {
+    for (const [floor, end] of [...this.builds]) {
+      if (end <= mono) {
+        this.builds.delete(floor)
+        for (const t of [0, 1]) this.keepTable(floor, 0, t, null)
+        continue
+      }
+      if (floor !== this.view) continue
+      for (const t of [0, 1]) this.keepTable(floor, 0, t, 'set')
+      for (const a of this.actors.values()) {
+        const s = sessions.get(a.id)
+        if (s && s.floor === floor && !a.leaving && !this.holds.has(a.id)) this.hold([a.id], end, mono)
+      }
+    }
   }
 
   held(id: number): boolean {

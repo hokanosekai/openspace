@@ -17,6 +17,7 @@ import { facingOf } from './facing'
 import { lookOf, type Look } from './look'
 import { FLIGHT_MS, type Actor, type Scene } from './scene'
 import type { Fades } from './fade'
+import { constructionItems, stepAt } from './construction'
 import { applyMask, avatarShadow, buildMask, DECOR_FOOTPRINTS, DESK_FOOTPRINTS, HALL_FOOTPRINTS, LOUNGE_FOOTPRINTS, TABLE_FOOTPRINTS, type Mask } from './shadows'
 
 export const INK = '#1c1a24'
@@ -937,7 +938,7 @@ export type Hit = { key: string; id: number; box: Box; label: { x: number; y: nu
 const masks = new Map<string, Mask>() // the furniture's shadows, baked on first use, one per set of furniture shown
 // fades: absent, everything is at its state at once. asleep: the floor is dark, screens and lamps are off.
 // away: the ids of the sessions whose avatar is not on their floor: their desk shows an empty chair, pushed back and turned, and the screen in standby.
-export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number; fades?: Fades; asleep?: boolean; away?: ReadonlySet<number> }
+export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number; fades?: Fades; asleep?: boolean; away?: ReadonlySet<number>; build?: number }
 export const ASLEEP_MUL: readonly [number, number, number] = [0.55, 0.58, 0.74] // what is left of each channel on a sleeping floor
 
 export const HALO = '#fff3a0'
@@ -987,6 +988,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   }
   const setNow = DESKS.map((_, i) => tableSet(i))
   const islands = ISLAND_ORIGINS.map((_, k) => (setNow.some((v, i) => v && islandOf(i) === k) ? 1 : 0))
+  if (opts.build !== undefined && stepAt(opts.build).drops[0] === null) islands.fill(0) // the rug comes with the first island
   drawRugs(p, floor, repos, islands)
   // The hall shows both rooms; a repo floor the first, and the second only while a meeting is in it. The second room fades in and out like an island.
   const inUse = scene.roomsInUse(floor)
@@ -997,7 +999,17 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const maskKey = `${floor === 0 ? 'h' : 'f'}:${setNow.map((v) => (v ? 1 : 0)).join('')}:${rooms.map((v) => (v > 0 ? 1 : 0)).join('')}`
   let mask = masks.get(maskKey)
   if (!mask) masks.set(maskKey, (mask = buildMask(CANVAS_W, CANVAS_H, feet)))
-  applyMask(p, mask)
+  // A floor being built: its furniture lands piece by piece (the age is the time since the birth), and its shadows wait for the last piece.
+  const step = opts.build === undefined ? null : stepAt(opts.build)
+  const landed = (g: number, draw: () => void): (() => void) => (step === null ? draw : () => {
+    const dz = step.drops[g]
+    if (dz === null || dz === undefined) return
+    p.oy -= dz
+    draw()
+    p.oy += dz
+  })
+  if (step === null || step.drops.every((d) => d === 0)) applyMask(p, mask)
+  if (opts.build !== undefined) items.push(...constructionItems(p, opts.build))
   const typists = new Map<number, Actor>() // seat -> whoever types at that desk
   let sipper = false
   for (const a of scene.actors.values()) {
@@ -1012,7 +1024,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   const away = opts.away ?? new Set<number>()
   DESKS.forEach((d, i) => {
     if (!setNow[i]) return
-    items.push({ depth: deskDepth(d), draw: () => {
+    items.push({ depth: deskDepth(d), draw: landed(0, () => {
       const typist = typists.get(i)
       const s = bySeat.get(i)
       desk(p, d.gx, d.gy, {
@@ -1020,18 +1032,23 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
         typing: typist === undefined ? null : { t: now + phaseOf(typist.id), skin: lookOf(typist.key, typist.family).skin },
       })
       p.alpha = 1
-    } })
+    }) })
     const gone = bySeat.get(i)
     if (gone !== undefined && (away.has(gone.id) || scene.held(gone.id))) {
       const c = awayChair(i)
       items.push({ depth: awayChairDepth(i), draw: () => emptyChair(p, c.gx, c.gy, i % 2 === 1) })
     }
   })
-  for (const make of DECOR) items.push(make(p, sipper ? steam(now) : null))
+  for (const make of DECOR) {
+    const it = make(p, sipper ? steam(now) : null)
+    items.push({ depth: it.depth, draw: landed(make === DECOR[0] ? 2 : 1, it.draw) })
+  }
   // somebody is playing once the player stands at the cabinet: the game is drawn from its session and the slot
   let playing: 0 | 1 | 2 | null = null
   for (const a of scene.actors.values()) if (a.floor === 0 && a.place === 'arcade' && a.path.length === 0 && a.riding === null && !a.leaving) playing = arcadeGame(a.id, scene.slot)
+  const lounge = items.length
   loungeItems(p, floor, items, now, playing)
+  for (let k = lounge; k < items.length; k++) items[k] = { depth: (items[k] as Item).depth, draw: landed(1, (items[k] as Item).draw) }
   rooms.forEach((lv, r) => {
     if (lv <= 0) return
     roomWalls(p, r, lv, items, shut.has(r))

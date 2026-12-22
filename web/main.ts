@@ -11,7 +11,8 @@ import { Fades } from './fade'
 import { drawFacade, drawStreet, facadeKey, SLIDE_PAD } from './facade'
 import { drawIcon, iconFor } from './icons'
 import { labelVisible, pickHit } from './labels'
-import { Births } from './births'
+import { Births, BUILD_MS } from './births'
+import { clipWalls, stepAt } from './construction'
 import { drawLife, streetActive, StreetTick } from './street'
 import { fitScale } from './iso'
 import { CANVAS_H, CANVAS_W, DESKS, LIFT_POS, seatSpots, type GridPt } from './layout'
@@ -551,9 +552,17 @@ setInterval(() => {
   tickStreet()
   tickPhase()
   tickWeather(now)
+  const underway = reduced ? [] : births.active(now) // the floors being built (the crane stays with reduced motion, nothing else)
+  for (const b of underway) {
+    const f = floors.find((x) => x.repo === b.repo)
+    if (f) scene.build(f.n, b.end)
+  }
+  const shown = underway.find((b) => floors.find((x) => x.repo === b.repo)?.n === viewFloor)
+  const age = shown === undefined ? undefined : BUILD_MS - (shown.end - now)
   painter.data.set(background)
+  if (age !== undefined) clipWalls(painter, stepAt(age).rise)
   awayNow = scene.away(sessions)
-  hits = drawFrame(painter, scene, sessions, now, names, { light, effects, selected, floor: viewFloor, fades: reduced ? undefined : fades, asleep: floors.find((f) => f.n === viewFloor)?.asleep === true, away: new Set(awayNow.keys()) })
+  hits = drawFrame(painter, scene, sessions, now, names, { light, effects, selected, floor: viewFloor, ...(age === undefined ? {} : { build: age }), fades: reduced ? undefined : fades, asleep: floors.find((f) => f.n === viewFloor)?.asleep === true, away: new Set(awayNow.keys()) })
   ctx.putImageData(new ImageData(painter.data, CANVAS_W, CANVAS_H), 0, 0)
   building.hidden = floors.length < 2
   renderBuilding(building, slabsOf(floors, sessions.values(), viewFloor, Date.now(), new Set(births.active(now).map((b) => b.repo))), (n) => showFloor(n))
