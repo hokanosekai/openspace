@@ -8,6 +8,22 @@ const ev = (body: Body, over: Partial<WireEvent> = {}): WireEvent => ({ pid: 42,
 const feed = (state: State, ...es: WireEvent[]) => { const fx = noEffects(); for (const e of es) reduce(state, e, 1000, fx); return fx }
 const one = (state: State, pid = 42) => state.sessions.get(pid)!
 
+test('waitingSince: from the first pending permission until none is left', () => {
+  const st = emptyState()
+  const at = (now: number, body: Body) => { reduce(st, ev(body), now); return view(one(st)).waitingSince }
+  const hb = (pendingPerms: string[]): Body => ({ kind: 'hb', agents: [], turnActive: true, pendingPerms, ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'a', model: '' })
+  expect(at(1000, { kind: 'session', cwdName: 'a' })).toBe(null)
+  expect(at(2000, { kind: 'perm', phase: 'ask', id: 'p', tool: 'Bash' })).toBe(2000)
+  expect(at(3000, { kind: 'perm', phase: 'ask', id: 'q', tool: 'Bash' })).toBe(2000)
+  expect(at(4000, { kind: 'perm', phase: 'settled', id: 'p', denied: false })).toBe(2000)
+  expect(at(5000, { kind: 'perm', phase: 'settled', id: 'q', denied: false })).toBe(null)
+  expect(at(6000, hb(['r']))).toBe(6000)
+  expect(at(7000, hb(['r', 's']))).toBe(6000)
+  expect(at(8000, hb([]))).toBe(null)
+  expect(at(9000, hb(['t']))).toBe(9000)
+  expect(at(9500, { kind: 'bye', reason: 'clear' })).toBe(null)
+})
+
 describe('identity and order', () => {
   test('a session event creates a named session on seat 0', () => {
     const st = emptyState()

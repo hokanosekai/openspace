@@ -12,7 +12,8 @@ export type Session = {
   model: string; seat: number | null; floor: number; floorKey: string; placed: boolean; arrivedAt: number; idleSince: number; failedAt: number | null
   agents: Map<string, AgentView>; tools: Map<string, string>; tool?: string
   ctxTokens: number; ctxWindow: number; cost: number
-  pendingPerms: Set<string>; turnActive: boolean
+  pendingPerms: Set<string>; waitingSince: number | null // when the first of the pending permissions appeared
+  turnActive: boolean
   stale: boolean; staleSince: number | null; lastSeen: number
   recent: RecentEvent[]
   limits: Limit[]
@@ -24,8 +25,8 @@ export type Outbound = { from: number; to: string; at: number }
 export type State = { sessions: Map<number, Session>; byKey: Map<string, number>; nextId: number; outbound: Outbound[]; floorBorn: Map<string, number> }
 export type Effects = { changed: Set<number>; removed: number[]; flights: Flight[] }
 
-const RECENT = 20
-const CAP = 50
+export const RECENT = 20
+export const CAP = 50
 export { MAX_SESSIONS }
 export const PAIR_MS = 5000
 
@@ -47,11 +48,11 @@ export function view(s: Session): SessionView {
     ctxTokens: s.ctxTokens, ctxWindow: s.ctxWindow, cost: s.cost, arrivedAt: s.arrivedAt,
     idleSince: status === 'idle' ? s.idleSince : null, lastToolFailedAt: s.failedAt, recent: [...s.recent],
     title: s.title, branch: s.branch, ...(s.effort ? { effort: s.effort } : {}), ...(s.mode ? { mode: s.mode } : {}), limits: s.limits.map((l) => ({ ...l })),
-    turnStartedAt: s.turnActive ? s.turnStartedAt : null, turns: s.turns, toolCalls: s.toolCalls,
+    turnStartedAt: s.turnActive ? s.turnStartedAt : null, turns: s.turns, toolCalls: s.toolCalls, waitingSince: s.waitingSince,
   }
 }
 
-const busy = (s: Session): boolean => s.turnActive || s.pendingPerms.size > 0
+export const busy = (s: Session): boolean => s.turnActive || s.pendingPerms.size > 0
 
 // What the floors need of a session.
 export const floorSession = (s: Session): FloorSession => ({ repo: s.repo, cwdName: s.cwdName, arrivedAt: s.arrivedAt, stale: s.stale })
@@ -70,7 +71,7 @@ function nameFor(state: State, base: string, self: number): string {
   for (let n = 2; ; n++) if (!taken.has(`${base} #${n}`)) return `${base} #${n}`
 }
 
-const keyOf = (agent: AgentKind, sid: string): string => `${agent}:${sid}`
+export const keyOf = (agent: AgentKind, sid: string): string => `${agent}:${sid}`
 
 function create(state: State, e: WireEvent, now: number): Session {
   const agent = e.agent ?? 'claude-code'
@@ -78,7 +79,7 @@ function create(state: State, e: WireEvent, now: number): Session {
   const s: Session = {
     id, pid: e.pid, agent, key: agent === 'claude-code' ? null : keyOf(agent, e.sid), sid: '', epoch: Number.NaN, lastSeq: -1, label: '', cwdName: '', repo: '', displayName: '', named: false,
     model: '', seat: null, floor: 0, floorKey: '', placed: false, arrivedAt: now, idleSince: now, failedAt: null, agents: new Map(), tools: new Map(), ctxTokens: 0, ctxWindow: 0, cost: 0,
-    pendingPerms: new Set(), turnActive: false, stale: false, staleSince: null, lastSeen: now, recent: [], limits: [], limitsAt: 0,
+    pendingPerms: new Set(), waitingSince: null, turnActive: false, stale: false, staleSince: null, lastSeen: now, recent: [], limits: [], limitsAt: 0,
     title: '', branch: '', turnStartedAt: null, turns: 0, toolCalls: 0,
   }
   s.displayName = nameFor(state, agent === 'claude-code' ? `pid ${e.pid}` : agent, id)
@@ -124,7 +125,7 @@ function note(s: Session, now: number, text: string): void {
 }
 
 // The shown tool is the most recently started main-session call still running.
-function syncTool(s: Session): void {
+export function syncTool(s: Session): void {
   let last: string | undefined
   for (const name of s.tools.values()) last = name
   s.tool = last
@@ -331,6 +332,7 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
       break
     }
   }
+  s.waitingSince = s.pendingPerms.size > 0 ? (s.waitingSince ?? now) : null
   relayout(state, fx)
   if ((wasBusy || wasStale) && !busy(s)) s.idleSince = now
   return fx

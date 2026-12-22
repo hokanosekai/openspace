@@ -5,7 +5,8 @@ import { startServer } from './server'
 import { configDir, ensureToken } from './token'
 
 const port = Number(process.env.OPENSPACE_PORT ?? 7477)
-const token = ensureToken(configDir())
+const dir = configDir()
+const token = ensureToken(dir)
 
 if (process.argv[2] === 'pair') {
   const code = await pairCode()
@@ -31,5 +32,11 @@ async function pairCode(): Promise<string | null> {
 }
 
 const publicDir = process.env.OPENSPACE_PUBLIC ?? join(import.meta.dir, '..', 'dist')
-startServer({ port, token, publicDir })
+const daemon = startServer({ port, token, publicDir, store: join(dir, 'state.json') })
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, () => {
+    daemon.stop()
+    process.exit(0)
+  })
+}
 console.log(`openspaced listening on http://127.0.0.1:${port} (run "openspaced pair" for the page link)`)

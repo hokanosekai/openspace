@@ -67,6 +67,7 @@ export type SessionView = {
   limits: Limit[] // the plan quota this session last read
   turnStartedAt: number | null // null when no turn runs, or when the daemon did not see it start
   turns: number; toolCalls: number // main thread, since the daemon first saw the session
+  waitingSince: number | null // ms epoch of the oldest unanswered wait for a permission, null when none is pending
 }
 export type Flight = { from: number; to: number | null; at: number }
 export type Patch =

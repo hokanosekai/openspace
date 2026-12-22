@@ -7,17 +7,20 @@ import { cookieToken, hostOk, MAX_BODY, MAX_EVENTS, SECURITY_HEADERS } from './g
 import { floorInfos, floorsOf } from './floors'
 import { emptyState, floorSession, noEffects, patches, reduce, view, type State } from './reduce'
 import { Hub } from './sse'
+import { load, save, type Sys } from './store'
 import { isAlive, sweep, type Alive } from './sweep'
 import { PairCodes, pageSecret, sameToken } from './token'
 import { weatherOf } from './weather'
 
-export type Options = { port: number; token: string; publicDir: string; now?: () => number; alive?: Alive; sweepMs?: number; pingMs?: number }
+export type Options = { port: number; token: string; publicDir: string; now?: () => number; alive?: Alive; sweepMs?: number; pingMs?: number; store?: string; sys?: Sys; saveMs?: number } // store: the state file, nothing is read or written without it
+
+const RESAVE_MS = 20_000 // a quiet office is written again, so the file says when the daemon was last up even after a crash
 
 const HELP = '<!doctype html><meta charset="utf-8"><title>openspace</title><p>Run <code>openspaced pair</code> in a terminal and open the link it prints.</p>'
 
 export function startServer(o: Options) {
   const now = o.now ?? Date.now
-  const state: State = emptyState()
+  const state: State = o.store === undefined ? emptyState() : load(o.store, now(), o.sys)
   const hub = new Hub()
   const page = pageSecret(o.token)
   const codes = new PairCodes()
@@ -26,7 +29,9 @@ export function startServer(o: Options) {
   const root = normalize(o.publicDir)
   const headers = (extra: Record<string, string> = {}) => ({ ...SECURITY_HEADERS, ...extra })
   const text = (status: number, body = '') => new Response(body, { status, headers: headers({ 'Content-Type': 'text/plain; charset=utf-8' }) })
+  let dirty = false
   const publish = (ps: Patch[]) => {
+    if (ps.length > 0) dirty = true
     for (const p of ps) hub.send('patch', p)
     // floors and weather change with sessions, with the clock (an old reading, a passed reset): sent only when they differ
     const m = meta()
@@ -142,6 +147,25 @@ export function startServer(o: Options) {
     },
   })
 
+  // After the port is open: a second daemon that fails to take it must not write over the file of the first.
+  let savedAt = now()
+  let failing = false
+  const persist = () => {
+    if (o.store === undefined) return
+    dirty = false
+    savedAt = now()
+    try {
+      save(o.store, state, savedAt, o.sys)
+      failing = false
+    } catch (err) {
+      if (!failing) console.error(`openspace: the state could not be saved: ${err instanceof Error ? err.message : String(err)}`)
+      failing = true
+    }
+  }
+  const saver = setInterval(() => {
+    if (dirty || Math.abs(now() - savedAt) >= RESAVE_MS) persist()
+  }, o.saveMs ?? 5000)
+
   return {
     server,
     state,
@@ -149,6 +173,8 @@ export function startServer(o: Options) {
     stop: () => {
       clearInterval(sweeper)
       clearInterval(pinger)
+      clearInterval(saver)
+      persist()
       server.stop(true)
     },
   }
