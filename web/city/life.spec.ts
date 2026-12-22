@@ -1,0 +1,134 @@
+import { describe, expect, test } from 'bun:test'
+
+import { lightAt } from '../daycycle'
+import { drawCity, type Area } from './layers'
+import { CAR_SLOT_MS, carRate, drawLife, LANE_END, LANE_OFF, PEOPLE_SLOT_MS, peopleRate, reachSlots, streetActive, streetAt, STREETS, StreetTick, type Cover } from './life'
+import { lookOf } from './view'
+
+const T0 = 1_700_000_000_000
+const DAY = 13 * 60
+const NIGHT = 3 * 60
+const CITY: Area = { w: 500, h: 883, ox: 256, oy: 640 }
+const PAGE: Area = { w: 500, h: 334, ox: 256, oy: 91 }
+const look = (m: number) => lookOf(lightAt(m), 'clear', m)
+const real = (): Cover => ({ area: CITY, ...drawCity(CITY, look(DAY)) })
+const none = (): Cover => ({ area: CITY, cover: new Uint16Array(CITY.w * CITY.h), corners: new Float32Array(2) })
+const opaque = (buf: Uint8ClampedArray): number => { let n = 0; for (let i = 3; i < buf.length; i += 4) if (buf[i] === 255) n++; return n }
+const life = (t: number, city: Cover, o: { minutes?: number; weather?: 'clear' | 'rain'; area?: Area } = {}) => drawLife({ area: o.area ?? PAGE, city, look: look(o.minutes ?? DAY), t, minutes: o.minutes ?? DAY, weather: o.weather ?? 'clear' })
+const crowd = (minutes: number): { people: number; cars: number } => {
+  let people = 0, cars = 0
+  for (let i = 0; i < 60; i++) {
+    const st = streetAt(T0 + i * 7_300, minutes, false)
+    people += st.people.length
+    cars += st.cars.length
+  }
+  return { people, cars }
+}
+
+describe('street life', () => {
+  test('the same time gives the same street, another time another one', () => {
+    expect(streetAt(T0, DAY, false)).toEqual(streetAt(T0, DAY, false))
+    expect(streetAt(T0, DAY, false)).not.toEqual(streetAt(T0 + 20_000, DAY, false))
+  })
+  test('the four streets are used, both ways: people on their lines, cars on their side of the road', () => {
+    const seen = new Set<string>()
+    for (let i = 0; i < 60; i++) {
+      const st = streetAt(T0 + i * 5_000, DAY, false)
+      for (const w of st.people) {
+        const s = STREETS[w.street]!
+        seen.add(`p${w.street}${w.dir}`)
+        expect(s.axis === 'x' ? w.gy : w.gx).toBe(s.walk[w.dir === 1 ? 0 : 1])
+        expect(Math.abs(s.axis === 'x' ? w.gx : w.gy)).toBeLessThanOrEqual(LANE_END)
+      }
+      for (const c of st.cars) {
+        const s = STREETS[c.street]!
+        seen.add(`c${c.street}${c.dir}`)
+        expect((s.axis === 'x' ? c.gy : c.gx) - s.at).toBeCloseTo((s.axis === 'x' ? c.dir : -c.dir) * LANE_OFF)
+      }
+    }
+    expect(seen.size).toBe(16)
+  })
+  test('people walk at about a cell a second, cars are faster, each along its street', () => {
+    const a = streetAt(T0, DAY, false), b = streetAt(T0 + 1000, DAY, false)
+    for (const [before, after, slow, fast] of [[a.people, b.people, 0.75, 1.6], [a.cars, b.cars, 2.9, 4.6]] as const) {
+      let checked = 0
+      for (const x of before) {
+        const y = after.find((z) => z.id === x.id)
+        if (!y) continue
+        const axis = STREETS[x.street]!.axis
+        const moved = (axis === 'x' ? y.gx - x.gx : y.gy - x.gy) * x.dir
+        expect(moved).toBeGreaterThan(slow)
+        expect(moved).toBeLessThan(fast)
+        checked++
+      }
+      expect(checked).toBeGreaterThan(3)
+    }
+  })
+  test('there are more people by day than at night, and cars are rarer than people', () => {
+    const day = crowd(DAY), night = crowd(NIGHT)
+    expect(day.people).toBeGreaterThan(night.people * 8)
+    expect(day.cars).toBeGreaterThan(night.cars * 4)
+    expect(day.cars).toBeLessThan(day.people / 2)
+    for (const m of [0, 180, 420, 720, 1080, 1320]) expect(carRate(m)).toBeLessThan(peopleRate(m))
+    for (let m = 0; m < 1440; m++) expect(Math.abs(peopleRate(m + 1) - peopleRate(m))).toBeLessThan(0.02)
+  })
+  test('umbrellas only in the rain', () => {
+    expect(streetAt(T0, DAY, false).people.every((w) => w.umbrella === null)).toBe(true)
+    expect(streetAt(T0, DAY, true).people.every((w) => w.umbrella !== null)).toBe(true)
+    expect(opaque(life(T0, none(), { weather: 'rain' }).buf)).toBeGreaterThan(opaque(life(T0, none()).buf))
+  })
+  test('nobody pops in: a newcomer starts at an end of its lane', () => {
+    for (let i = 0; i < 30; i++) {
+      const now = streetAt(T0 + i * 3_700, DAY, false), before = streetAt(T0 + i * 3_700 - 2_000, DAY, false)
+      for (const w of now.people) {
+        if (before.people.some((x) => x.id === w.id)) continue
+        const s = STREETS[w.street]!.axis === 'x' ? w.gx : w.gy
+        expect(LANE_END + s * w.dir).toBeLessThan(1.6 * 2.2)
+      }
+    }
+  })
+  test('the slots looked at cover the whole lane for the slowest', () => {
+    expect(reachSlots(0.8, PEOPLE_SLOT_MS) * (PEOPLE_SLOT_MS / 1000)).toBeGreaterThanOrEqual((2 * LANE_END) / 0.8)
+    expect(reachSlots(3, CAR_SLOT_MS) * (CAR_SLOT_MS / 1000)).toBeGreaterThanOrEqual((2 * LANE_END) / 3)
+  })
+  test('the street is the same on a larger page', () => {
+    const large: Area = { w: 700, h: 434, ox: 356, oy: 91 }
+    const a = life(T0, none()).buf, b = life(T0, none(), { area: large }).buf
+    let differ = 0
+    for (let y = 0; y < PAGE.h; y++) for (let x = 0; x < PAGE.w; x++) for (let k = 0; k < 4; k++) if (a[(y * PAGE.w + x) * 4 + k] !== b[(y * large.w + x + 100) * 4 + k]) differ++
+    expect(differ).toBe(0)
+    expect(life(T0, none()).count).toBeGreaterThan(0)
+  })
+  test('what stands in front hides a walker or a car, what stands behind does not', () => {
+    const cover = new Uint16Array(CITY.w * CITY.h).fill(1)
+    const all = opaque(life(T0, none()).buf)
+    expect(all).toBeGreaterThan(0)
+    expect(opaque(life(T0, { area: CITY, cover, corners: Float32Array.of(0, 0, 999, 999) }).buf)).toBe(0)
+    expect(opaque(life(T0, { area: CITY, cover, corners: Float32Array.of(0, 0, -999, -999) }).buf)).toBe(all)
+  })
+  test('in the city a neighbour hides part of what passes behind it', () => {
+    const city = real()
+    let hidden = 0, shown = 0
+    for (let i = 0; i < 20; i++) {
+      const a = opaque(life(T0 + i * 4_000, none()).buf), b = opaque(life(T0 + i * 4_000, city).buf)
+      expect(b).toBeLessThanOrEqual(a)
+      hidden += a - b
+      shown += b
+    }
+    expect(hidden).toBeGreaterThan(0)
+    expect(shown).toBeGreaterThan(hidden)
+  })
+})
+
+describe('street layer', () => {
+  test('the layer is on while the ground is on the page and motion is wanted', () => {
+    expect(streetActive(0, 242, false)).toBe(true)
+    expect(streetActive(7 * 52, 242, false)).toBe(true)
+    expect(streetActive(12 * 52, 242, false)).toBe(false)
+    expect(streetActive(0, 242, true)).toBe(false)
+  })
+  test('it ticks while on, clears once when it leaves, and does nothing at all while off', () => {
+    const t = new StreetTick()
+    expect([false, false, true, true, false, false, true].map((a) => t.next(a))).toEqual(['idle', 'idle', 'draw', 'draw', 'clear', 'idle', 'draw'])
+  })
+})

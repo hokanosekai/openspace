@@ -1,0 +1,158 @@
+// The life of the four streets around our building: passers-by on the pavements, cars on the roads. Everything is a pure function of the real time: who passes and where they are comes from seeds on slots of the real clock, never from a live random source,
+// so two tabs show the same street, a page that loads finds everybody already on their way, whatever its size, and the specs are reproducible.
+import { fnv1a } from '../../shared/hash'
+import type { WeatherKind } from '../weather'
+import { Brush, hazeAt, INK, type Look } from './brush'
+import { CITY_END } from './ground'
+import type { Area } from './layers'
+import { car, CAR_LEN, CAR_WID } from './props'
+
+export const PEOPLE_SLOT_MS = 3000 // a passer-by may start every slot, on each street
+export const CAR_SLOT_MS = 6000
+
+// A street runs along `axis`, its road centred at `at` on the other axis. People walk on two lines, `walk`, of one of its pavements.
+export type Street = { axis: 'x' | 'y'; at: number; walk: readonly [number, number] }
+export const STREETS: readonly Street[] = [
+  { axis: 'x', at: 21.575, walk: [18.7, 19.1] }, // before us, on the left: our pavement
+  { axis: 'y', at: 20.575, walk: [17.7, 18.1] }, // before us, on the right: our pavement
+  { axis: 'x', at: -5.175, walk: [-8.6, -7.7] }, // behind us: the far pavement, ours is hidden by the building
+  { axis: 'y', at: -5.175, walk: [-8.6, -7.7] },
+]
+export const LANE_END = 90 // a lane goes from -LANE_END to LANE_END cells: longer than the largest page, and into the haze at the far end
+export const LANE_OFF = 0.9 // a car drives this far from the middle of the road
+
+// The share of slots that start somebody, by the hour: a passer-by every few seconds by day, almost nobody in the middle of the night. Linear between the hours.
+const PEOPLE_BY_HOUR = [0.03, 0.02, 0.02, 0.02, 0.03, 0.08, 0.25, 0.6, 0.8, 0.85, 0.85, 0.85, 0.9, 0.85, 0.85, 0.85, 0.85, 0.85, 0.7, 0.5, 0.35, 0.25, 0.12, 0.06]
+const CARS_BY_HOUR = [0.02, 0.01, 0.01, 0.01, 0.02, 0.06, 0.2, 0.5, 0.6, 0.45, 0.4, 0.4, 0.5, 0.4, 0.4, 0.45, 0.55, 0.6, 0.5, 0.35, 0.25, 0.15, 0.08, 0.04]
+const byHour = (table: readonly number[], minutes: number): number => {
+  const m = ((minutes % 1440) + 1440) % 1440
+  const h = Math.floor(m / 60), k = (m % 60) / 60
+  return (table[h] as number) * (1 - k) + (table[(h + 1) % 24] as number) * k
+}
+export const peopleRate = (minutes: number): number => byHour(PEOPLE_BY_HOUR, minutes)
+export const carRate = (minutes: number): number => byHour(CARS_BY_HOUR, minutes)
+
+const SKIN = ['#f3cfa6', '#d9a06e', '#9a6440', '#f0c094']
+const HAIR = ['#2b1d14', '#e8c547', '#7a4bd1', '#c2452d', '#eeeeee', '#3b2a20', '#1f6fb2', '#e07bd1']
+const SHIRT = ['#e64c3c', '#3d7be0', '#3cb371', '#f4c430', '#8a5cc4', '#ff8c2b', '#2ec4b6', '#e07bd1']
+const PANTS = ['#2c3a5a', '#3b3b46', '#5a4a3a', '#27403a']
+const UMBRELLA = ['#e64c3c', '#3d7be0', '#f4c430', '#2c3a5a', '#8a5cc4', '#3cb371']
+const CARS = ['#e64c3c', '#3d7be0', '#f4c430', '#3cb371', '#eeeeee', '#2c3a5a', '#ff8c2b', '#8a5cc4']
+
+// On street `street`, `gx` and `gy` on the grid, going towards the growing (1) or falling (-1) end of its axis.
+export type Mover = { id: string; street: number; gx: number; gy: number; dir: 1 | -1 }
+export type Person = Mover & { skin: string; hair: string; shirt: string; pants: string; umbrella: string | null; stride: number }
+export type Car = Mover & { color: string }
+export type StreetState = { people: Person[]; cars: Car[] }
+
+const unit = (h: number): number => (h % 10_000) / 10_000
+const pick = <T>(list: readonly T[], h: number): T => list[h % list.length] as T
+
+// The slots before now that can still hold somebody: the slowest one takes this many to go the whole lane.
+export const reachSlots = (slowest: number, slotMs: number): number => Math.ceil((2 * LANE_END) / slowest / (slotMs / 1000)) + 1
+const WALK_SLOW = 0.8
+const CAR_SLOW = 3
+
+// Somebody born in a slot is there while their way lasts: they are at their end of the lane plus their speed times their age.
+// The hour of the start is the hour of the page minus the age, so the rate somebody was born under never changes while they are there.
+function along(t: number, minutes: number, slotMs: number, slowest: number, fast: number, rate: (m: number) => number, salt: string, each: (m: { id: string; dir: 1 | -1; s: number; h: (n: string) => number }) => void): void {
+  const last = Math.floor(t / slotMs), reach = reachSlots(slowest, slotMs)
+  for (let k = last; k > last - reach; k--) {
+    const h = (n: string): number => fnv1a(`street:${salt}:${k}:${n}`)
+    const born = k * slotMs
+    if (unit(h('on')) >= rate(minutes - (t - born) / 60_000)) continue
+    const dir: 1 | -1 = h('dir') % 2 === 0 ? 1 : -1
+    const gone = ((slowest + unit(h('v')) * fast) * (t - born)) / 1000
+    if (gone > 2 * LANE_END) continue
+    each({ id: `${salt}:${k}`, dir, s: dir * (gone - LANE_END), h })
+  }
+}
+
+export function streetAt(t: number, minutes: number, rainy: boolean): StreetState {
+  const people: Person[] = [], cars: Car[] = []
+  STREETS.forEach((st, n) => {
+    const place = (s: number, across: number): { gx: number; gy: number } => (st.axis === 'x' ? { gx: s, gy: across } : { gx: across, gy: s })
+    along(t, minutes, PEOPLE_SLOT_MS, WALK_SLOW, 0.7, peopleRate, `p${n}`, ({ id, dir, s, h }) => {
+      people.push({ id, street: n, dir, ...place(s, st.walk[dir === 1 ? 0 : 1]), skin: pick(SKIN, h('skin')), hair: pick(HAIR, h('hair')), shirt: pick(SHIRT, h('shirt')), pants: pick(PANTS, h('pants')), umbrella: rainy ? pick(UMBRELLA, h('umb')) : null, stride: Math.floor((s * dir * 2 + (h('phase') % 4) + 400) % 2) })
+    })
+    along(t, minutes, CAR_SLOT_MS, CAR_SLOW, 1.5, carRate, `c${n}`, ({ id, dir, s, h }) => {
+      // each way keeps its side of the road
+      cars.push({ id, street: n, dir, ...place(s, st.at + (st.axis === 'x' ? dir : -dir) * LANE_OFF), color: pick(CARS, h('color')) })
+    })
+  })
+  return { people, cars }
+}
+
+// ---------- drawing ----------
+// Six columns by thirteen rows, h hair, s skin, e eyes, t shirt, p pants, b shoes; two frames of legs.
+const FRONT = ['..hh..', '.hhhh.', '.ssss.', '.sess.', '..ss..', '.tttt.', 'tttttt', '.tttt.', '.tttt.', '.pppp.']
+const BACK = ['..hh..', '.hhhh.', '.hhhh.', '.hhhh.', '..ss..', '.tttt.', 'tttttt', '.tttt.', '.tttt.', '.pppp.']
+const LEGS = [['.p..p.', '.p..p.', '.b..b.'], ['..pp..', '..pp..', '..bb..']]
+
+function walker(b: Brush, who: Person): void {
+  const pal: Record<string, string> = { h: who.hair, s: who.skin, e: INK, t: who.shirt, p: who.pants, b: INK }
+  const rows = [...(who.dir === 1 ? FRONT : BACK), ...(LEGS[who.stride] as string[])] // towards us when walking down the screen
+  const x = b.X(who.gx, who.gy) - 3, y = b.Y(who.gx, who.gy, -6) - rows.length
+  rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] !== '.') b.put(x + i, y + j, pal[r[i] as string] as string) })
+  if (who.umbrella === null) return
+  for (const [dx, dy, w] of [[-1, -3, 9], [-3, -2, 13], [-4, -1, 15]] as const) for (let i = 0; i < w; i++) b.put(x + dx + i, y + dy, who.umbrella)
+  for (let j = -1; j <= 6; j++) b.put(x + 6, y + j, INK) // held in the hand, beside the head
+}
+
+function driven(b: Brush, c: Car, axis: 'x' | 'y'): void {
+  car(b, c.gx - (axis === 'x' ? CAR_LEN : CAR_WID) / 2, c.gy - (axis === 'x' ? CAR_WID : CAR_LEN) / 2, axis, c.color, c.dir)
+  if (c.dir !== 1) return // the headlights show when it comes our way
+  const x = b.X(c.gx + (axis === 'x' ? 2.1 : 0), c.gy + (axis === 'y' ? 2.1 : 0)), y = b.Y(c.gx + (axis === 'x' ? 2.1 : 0), c.gy + (axis === 'y' ? 2.1 : 0), -6)
+  for (let dy = -5; dy <= 5; dy++) for (let dx = -9; dx <= 9; dx++) if ((dx / 9) ** 2 + (dy / 5) ** 2 <= 1) b.halo(x + dx, y + dy, '#fff3a0', 0.25)
+}
+
+// What the city drawing says covers each of its pixels: a walker or a car is not drawn where something in front of it stands.
+export type Cover = { area: Area; cover: Uint16Array; corners: Float32Array }
+export type LifeIn = { area: Area; city: Cover; look: Look; t: number; minutes: number; weather: WeatherKind }
+
+// Draws the streets into a buffer as large as `area`, whose origin is the room's where the city stands now. Returns the buffer and how many it drew.
+export function drawLife(o: LifeIn): { buf: Uint8ClampedArray; count: number } {
+  const st = streetAt(o.t, o.minutes, o.weather === 'rain' || o.weather === 'storm')
+  const b = new Brush(o.area.w, o.area.h, o.area.ox, o.area.oy, o.look)
+  const { area: c, cover, corners } = o.city
+  const dx = c.ox - o.area.ox, dy = c.oy - o.area.oy
+  let gx = 0, gy = 0
+  b.hidden = (_, x, y) => {
+    const cx = x + dx, cy = y + dy
+    if (cx < 0 || cy < 0 || cx >= c.w || cy >= c.h) return false
+    const k = cover[cy * c.w + cx] as number
+    return k > 0 && (corners[k * 2] as number) > gx && (corners[k * 2 + 1] as number) > gy
+  }
+  const items = [
+    ...st.people.map((w) => ({ m: w as Mover, paint: () => walker(b, w) })),
+    ...st.cars.map((w) => ({ m: w as Mover, paint: () => driven(b, w, (STREETS[w.street] as Street).axis) })),
+  ].filter(({ m }) => {
+    const x = b.X(m.gx, m.gy), y = b.Y(m.gx, m.gy, -6)
+    return m.gx + m.gy > CITY_END && x > -40 && x < b.w + 40 && y > -10 && y < b.h + 40
+  })
+  items.sort((p, q) => p.m.gx + p.m.gy - (q.m.gx + q.m.gy)).forEach(({ m, paint }) => {
+    gx = m.gx
+    gy = m.gy
+    b.hz = hazeAt(m.gx + m.gy)
+    paint()
+  })
+  return { buf: b.buf, count: items.length }
+}
+
+// The layer is on while the ground of the city is on the page and the user wants motion. `bottom` is the bottom of the page under the room's origin, `shift` how far the city has moved down.
+export const streetActive = (shift: number, bottom: number, reduced: boolean): boolean => !reduced && CITY_END * 6 - 24 + shift < bottom
+
+// What the page does at a tick: draw while the street is on the page, clear once when it leaves, do nothing at all in between.
+export class StreetTick {
+  private on = false
+
+  next(active: boolean): 'draw' | 'clear' | 'idle' {
+    if (active) {
+      this.on = true
+      return 'draw'
+    }
+    if (!this.on) return 'idle'
+    this.on = false
+    return 'clear'
+  }
+}
