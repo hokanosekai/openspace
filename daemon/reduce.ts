@@ -260,6 +260,7 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
         if (a) a.tool = e.tool
         else if (!e.agentId) {
           if (!s.tools.has(e.id)) s.toolCalls++
+          s.turns ||= 1 // the daemon started in the middle of this turn
           s.tools.delete(e.id)
           if (s.tools.size < CAP) s.tools.set(e.id, e.tool)
           syncTool(s)
@@ -307,7 +308,8 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
       identify(state, s, e.cwdName, e.label, e.repo)
       if (e.model) s.model = e.model
       s.turnActive = e.turnActive
-      if (!e.turnActive) {
+      if (e.turnActive) s.turns ||= 1
+      else {
         s.turnStartedAt = null
         clearTools(s)
       }

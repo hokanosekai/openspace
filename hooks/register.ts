@@ -2,6 +2,7 @@
 import type { Register } from 'claude-code'
 
 import { branchOf, gitDirOf } from '../shared/git'
+import { redact } from '../shared/redact'
 import { effortOf, type Body, type Limit } from '../shared/wire'
 import { commandText } from './command'
 import { limitsOf } from './limits'
@@ -74,6 +75,14 @@ async function describe($: any, c: Ctx): Promise<void> {
   const [name, branch] = await Promise.all([readName($, c.outbox.pid), readBranch($, gitRoot)])
   if (name !== undefined && c.sid === sid) c.tracker.named(name)
   if (branch) c.tracker.branch = branch
+  if (c.tracker.model) return
+  // a reloaded mod starts empty, and the next model call may be far away
+  try {
+    const model = await $.session.model()
+    if (model && !c.tracker.model) c.tracker.model = redact(String(model), 60)
+  } catch {
+    // the next step gives it
+  }
 }
 
 async function sidOf($: any): Promise<string> {
@@ -163,8 +172,19 @@ async function boot($: any, e: any, options: any): Promise<void> {
     $.command.register({ name: 'openspace', description: 'Status of the link to the openspace daemon', argumentHint: '' }).catch(() => {})
   }
   const label = (await $.env.get('CREW_SCOPE')) || (await $.env.get('OPENSPACE_LABEL')) || ''
-  const cwd = String(e?.cwd ?? (await $.session.cwd()) ?? '')
+  const cwd = await folderOf($, e)
   void announce($, cwd, label ? String(label) : undefined)
+}
+
+// The folder the session belongs to. A plugin reload fires session.start again with the folder of the last shell `cd` as e.cwd: that one must not move the session to another floor.
+async function folderOf($: any, e: any): Promise<string> {
+  try {
+    const root = await $.session.root()
+    if (root) return String(root)
+  } catch {
+    // an engine without it: the folder of the event stands in
+  }
+  return String(e?.cwd ?? (await $.session.cwd()) ?? '')
 }
 
 // The .git walk runs off the session.start path: the session body goes out when it resolves, or with the folder fallback after REPO_BUDGET_MS or on failure.

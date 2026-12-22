@@ -825,7 +825,9 @@ describe('what the panel tells of a session', () => {
   test('a turn the daemon did not see start has no start time', () => {
     const st = emptyState()
     feed(st, hb({ turnActive: true }))
-    expect(view(one(st))).toMatchObject({ status: 'working', turnStartedAt: null })
+    expect(view(one(st))).toMatchObject({ status: 'working', turnStartedAt: null, turns: 1 })
+    feed(st, ev({ kind: 'tool', phase: 'start', id: 'a', tool: 'Bash' }), hb({ turnActive: true }), hb(), ev({ kind: 'turn', phase: 'start' }))
+    expect(view(one(st))).toMatchObject({ turns: 2, toolCalls: 1 })
   })
   test('/clear forgets the name and the counters', () => {
     const st = emptyState()

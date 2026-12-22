@@ -5,7 +5,7 @@ import { register } from '../hooks/register'
 
 const wait = (ms: number) => new Promise<void>((r) => (globalThis as any).setTimeout(r, ms))
 
-test('the heartbeat carries the session name, the branch of a worktree and the effort, and nothing else of the session file', async () => {
+test('the heartbeat carries the session name, the branch of a worktree and the effort, for the folder it was started in, and nothing else of the session file', async () => {
   const sent: any[] = []
   const every: { ms: number; fn: () => void }[] = []
   const files: Record<string, string> = {
@@ -20,7 +20,7 @@ test('the heartbeat carries the session name, the branch of a worktree and the e
     fs: { read: async (p: string) => { if (files[p] === undefined) throw new Error('ENOENT'); return files[p] }, exists: async (p: string) => files[p] !== undefined },
     clock: { now: async () => 1, every: (ms: number, fn: () => void) => void every.push({ ms, fn }), after: () => ({ cancel: () => {} }) },
     command: { register: async () => {} },
-    session: { id: async () => 'sd', cwd: async () => '/w/app/src', usage: async () => ({}) },
+    session: { id: async () => 'sd', cwd: async () => '/other/place', root: async () => '/w/app/src', model: async () => 'claude-opus-5-6', usage: async () => ({}) },
     agent: { list: async () => [] },
     http: { fetch: async (_u: string, init: any) => (sent.push(...JSON.parse(init.body)), { status: 204 }) },
     store: { get: async () => 0, set: async () => {} },
@@ -32,8 +32,12 @@ test('the heartbeat carries the session name, the branch of a worktree and the e
     return { catch: () => {} }
   }) as unknown as Parameters<Register>[0], {} as Parameters<Register>[1])
   const next = async () => ({})
-  await m.get('session.start')!($, { cwd: '/w/app/src' }, next)
+  await m.get('session.start')!($, { cwd: '/other/place' }, next)
   await wait(20)
+  every.find((t) => t.ms === 250)!.fn()
+  await wait(20)
+  expect(sent.filter((e) => e.kind === 'hb').at(-1)).toMatchObject({ model: 'claude-opus-5-6', repo: 'app' })
+  expect(JSON.stringify(sent).includes('place')).toBe(false)
   for await (const _ of m.get('turn.step')!($, { model: 'm', effort: 'high' }, async function* () { yield 1 })) { /* drain */ }
   for await (const _ of m.get('turn.step')!($, { model: 'm', effort: 'low', agentId: 'a1' }, async function* () { yield 1 })) { /* drain */ }
   every.find((t) => t.ms === 15_000)!.fn()

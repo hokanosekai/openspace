@@ -36,7 +36,8 @@ body { margin: 0; background: #0f121b; color: #e9e6f2; font-family: system-ui, s
 .agent-tool { font-size: 12px; color: #5d5970; }
 .recent { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .recent li { display: flex; gap: 10px; }
-.recent .at { color: #5d5970; }
+.recent .at { color: #5d5970; flex: none; }
+.recent li span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .note { margin: 0; font-size: 12px; color: #5d5970; }
 #daemon { display: flex; align-items: center; gap: 8px; color: #b9b6c8; background: #181c2a; }
 .dot { width: 10px; height: 10px; border: 2px solid #07080d; background: #48d17a; display: inline-block; }
