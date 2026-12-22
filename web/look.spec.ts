@@ -3,11 +3,13 @@ import { describe, expect, test } from 'bun:test'
 import { ACCESSORIES, FAMILY_COLOR, HAIR_STYLES, lookKey, lookOf, modelFamily, TOP_STYLES } from './look'
 
 describe('modelFamily', () => {
-  test('opus, sonnet and haiku by name, anything else is other', () => {
+  test('opus, sonnet, haiku, gpt and gemini by name, anything else is other', () => {
     expect(modelFamily('claude-opus-4-1')).toBe('opus')
     expect(modelFamily('Claude-Sonnet-4-5-20250929')).toBe('sonnet')
     expect(modelFamily('claude-haiku-4-5')).toBe('haiku')
-    expect(modelFamily('gpt-5')).toBe('other')
+    expect(modelFamily('gpt-6.3-astra')).toBe('gpt')
+    expect(modelFamily('gemini-4-neon-medium')).toBe('gemini')
+    expect(modelFamily('mystery-1')).toBe('other')
     expect(modelFamily('')).toBe('other')
     expect(modelFamily(undefined)).toBe('other')
   })
@@ -27,7 +29,7 @@ describe('lookOf', () => {
     expect(s.shirt).toBe(FAMILY_COLOR.sonnet)
     expect({ ...o, shirt: '' }).toEqual({ ...s, shirt: '' })
     expect(lookOf('sid-7').shirt).toBe(FAMILY_COLOR.other)
-    expect(new Set(Object.values(FAMILY_COLOR)).size).toBe(4)
+    expect(new Set(Object.values(FAMILY_COLOR)).size).toBe(6)
   })
   test('four hundred keys cover every hair style, accessory and top style', () => {
     const looks = Array.from({ length: 400 }, (_, i) => lookOf(`session-${i}`))

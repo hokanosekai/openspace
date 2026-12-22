@@ -1,7 +1,7 @@
 // All pixel art, drawn by code into an RGBA buffer: room, furniture, avatars, bubbles, planes. Original sprites.
 import { fnv1a } from '../shared/hash'
 import type { AgentKind, AgentView, SessionView, Status } from '../shared/wire'
-import { drawMark } from './agents'
+import { drawMark, MARKS } from './agents'
 import { arcadeFrame, arcadeGame, arcadeTick, blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, ballAt, drops, mouth, rod, runGait, swing, talkOf, thumb, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
 import { avatarRows, miniRows } from './art'
 import { handAngles } from './clock'
@@ -118,16 +118,16 @@ export class Painter {
     }
   }
 
-  box(gx: number, gy: number, w: number, d: number, z: number, h: number, top: string, left: string, right: string): void {
+  box(gx: number, gy: number, w: number, d: number, z: number, h: number, top: string, left: string, right: string, edge = INK): void {
     const A = at(gx, gy, z + h), B = at(gx + w, gy, z + h), Cc = at(gx + w, gy + d, z + h), D = at(gx, gy + d, z + h)
     const Cb = at(gx + w, gy + d, z), Db = at(gx, gy + d, z), Bb = at(gx + w, gy, z)
     this.fillPoly([Db, Cb, Cc, D], left)
     this.fillPoly([Cb, Bb, B, Cc], right)
     this.fillPoly([A, B, Cc, D], top)
-    this.strokePoly([A, B, Bb, Cb, Db, D], INK)
-    this.line(Cc[0], Cc[1], Cb[0], Cb[1], INK)
-    this.line(D[0], D[1], Cc[0], Cc[1], INK)
-    this.line(Cc[0], Cc[1], B[0], B[1], INK)
+    this.strokePoly([A, B, Bb, Cb, Db, D], edge)
+    this.line(Cc[0], Cc[1], Cb[0], Cb[1], edge)
+    this.line(D[0], D[1], Cc[0], Cc[1], edge)
+    this.line(Cc[0], Cc[1], B[0], B[1], edge)
   }
 }
 
@@ -512,7 +512,7 @@ function gameTable(p: Painter, b: Block, top: string, left: string, right: strin
 
 // ---------- furniture ----------
 const SEAT_ITEMS = DESKS.map((_, i) => deskItems(i))
-type DeskState = { seat: number; mode: ScreenMode; clock: number; night: boolean; typing: { t: number; skin: string } | null }
+type DeskState = { seat: number; mode: ScreenMode; clock: number; night: boolean; typing: { t: number; skin: string } | null; accent: string | null }
 
 function desk(p: Painter, gx: number, gy: number, o: DeskState): void {
   const items = SEAT_ITEMS[o.seat] as DeskItem[]
@@ -520,9 +520,13 @@ function desk(p: Painter, gx: number, gy: number, o: DeskState): void {
   p.box(gx, gy, 2, 0.95, 9, 3, C.deskTop, C.deskL, C.deskR)
   p.box(gx + 0.2, gy + 0.15, 0.6, 0.22, 12, 1, '#e8e6ef', '#a9a7b4', '#8d8b98')
   if (items.includes('lamp')) deskItem(p, gx, gy, 'lamp', o.seat, o.night)
-  p.box(gx + 1.5, gy + 0.12, 0.45, 0.25, 12, 1, C.monL, C.monL, C.monR)
-  p.box(gx + 1.65, gy + 0.2, 0.15, 0.1, 13, 3, C.mon, C.mon, C.monR)
-  p.box(gx + 1.45, gy + 0.15, 0.55, 0.12, 16, 8, C.monL, C.mon, C.monR)
+  // the shell takes the colour of the tool that works here; the frame too, at this size everything else is outline
+  const top = o.accent ? mixHex(o.accent, '#ffffff', 0.25) : C.monL
+  const shell = o.accent ?? C.mon
+  const dark = o.accent ? mixHex(o.accent, '#000000', 0.3) : C.monR
+  p.box(gx + 1.5, gy + 0.12, 0.45, 0.25, 12, 1, top, shell, dark)
+  p.box(gx + 1.65, gy + 0.2, 0.15, 0.1, 13, 3, shell, shell, dark)
+  p.box(gx + 1.45, gy + 0.15, 0.55, 0.12, 16, 8, top, C.mon, dark, o.accent ?? INK)
   screen(p, gx, gy, o.mode, o.clock)
   for (const it of items) if (it !== 'lamp') deskItem(p, gx, gy, it, o.seat, o.night)
   if (!o.typing) return
@@ -1033,6 +1037,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
       desk(p, d.gx, d.gy, {
         seat: i, mode: s !== undefined && (away.has(s.id) || scene.held(s.id)) && !asleep ? 'saver' : screenMode(s, asleep), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
         typing: typist === undefined ? null : { t: now + phaseOf(typist.id), skin: lookOf(typist.key, typist.family).skin },
+        accent: s === undefined ? null : MARKS[s.agent].accent,
       })
       p.alpha = 1
     }) })
@@ -1099,7 +1104,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
       p.grey = false
       hits.push({ key: `session:${a.id}`, id: a.id, box, label: { x: fx + 5, y: box.y - 1 }, name: names.get(a.id) ?? s?.displayName ?? '', kind: 'session', status, agent: s?.agent ?? 'claude-code' })
       // An overlay, so the desk cannot cover it; on the left of the head, the tool bubble and the effects are on the right and above.
-      if (s && s.agent !== 'claude-code') overlays.push(() => { if (status === 'stale') { p.alpha = 0.55; p.grey = true } drawMark(p, s.agent, box.x - 7, box.y + 2); p.alpha = 1; p.grey = false })
+      if (s) overlays.push(() => { if (status === 'stale') { p.alpha = 0.55; p.grey = true } drawMark(p, s.agent, box.x - 7, box.y + 2); p.alpha = 1; p.grey = false })
       const eff = opts.effects?.of(a.id, now)
       if (eff && s) {
         if (eff.kind !== 'smoke') overlays.push(() => drawEffect(p, eff.kind, eff.age, box.x + 7, box.y))

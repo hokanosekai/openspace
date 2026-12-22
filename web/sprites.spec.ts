@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { HALL_SEATS, SEATS, islandOf, type SessionView } from '../shared/wire'
-import { CANVAS_H, CANVAS_W, HALL, rugColor, TABLES } from './layout'
+import { AGENT_KINDS, HALL_SEATS, SEATS, islandOf, type SessionView } from '../shared/wire'
+import { MARKS } from './agents'
+import { CANVAS_H, CANVAS_W, DESKS, HALL, rugColor, TABLES } from './layout'
 import { Scene } from './scene'
 import { arcadeGame, phaseOf, type Pose } from './anim'
 import { lightAt } from './daycycle'
@@ -331,6 +332,14 @@ describe('living desks', () => {
     for (let i = 0; i < p.data.length; i += 4) if (p.data[i] === r && p.data[i + 1] === g && p.data[i + 2] === b && p.data[i + 3] === 255) return true
     return false
   }
+  test('the monitor of a desk takes the colour of the tool of its session', () => {
+    for (const agent of AGENT_KINDS) {
+      const { accent } = MARKS[agent]
+      const painted = (f: Painter) => { let n = 0; for (let i = 0; i < f.data.length; i += 4) if ([1, 3, 5].every((c, k) => f.data[i + k] === parseInt(accent.slice(c, c + 2), 16))) n++; return n }
+      expect(painted(frame([sv(1, 0, { repo: 'r', agent })]))).toBeGreaterThan(20) // the badge alone has at most 8
+      expect(painted(frame([]))).toBe(0)
+    }
+  })
   test('the monitor shows what the session is doing', () => {
     const on = (over: Partial<SessionView>) => frame([sv(1, 0, { repo: 'r', ...over })])
     expect(has(on({ status: 'working', tool: 'Bash' }), '#7dff9a')).toBe(true)
@@ -731,13 +740,22 @@ describe('agent marks in a frame', () => {
     const hits = drawFrame(p, sc, m, 0)
     return { data: p.data, hits }
   }
-  test('a Codex avatar differs from the Claude Code one by its mark only', () => {
+  test('a Codex session differs from a Claude Code one by its mark and its monitor only', () => {
     const a = drawn('claude-code').data
     const b = drawn('codex').data
-    let diff = 0
-    for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) diff++
-    expect(diff).toBeGreaterThan(10)
-    expect(diff).toBeLessThanOrEqual(30)
+    const { box } = drawn('codex').hits[0]!
+    const [mx, my] = at(DESKS[0]!.gx + 1.7, DESKS[0]!.gy + 0.2, 18)
+    let mark = 0, monitor = 0, other = 0
+    for (let i = 0; i < a.length; i += 4) {
+      if (a[i] === b[i] && a[i + 1] === b[i + 1] && a[i + 2] === b[i + 2]) continue
+      const x = (i / 4) % CANVAS_W, y = Math.floor(i / 4 / CANVAS_W)
+      if (x >= box.x - 7 && x < box.x - 1 && y >= box.y + 2 && y < box.y + 7) mark++
+      else if (Math.abs(x - mx) <= 8 && Math.abs(y - my) <= 10) monitor++
+      else other++
+    }
+    expect(mark).toBeGreaterThan(5)
+    expect(monitor).toBeGreaterThan(20)
+    expect(other).toBe(0)
   })
   test('the session hit carries the agent, a subagent hit does not', () => {
     const p = new Painter(CANVAS_W, CANVAS_H)

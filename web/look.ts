@@ -4,7 +4,7 @@ import { fnv1a } from '../shared/hash'
 export const HAIR_STYLES = ['short', 'long', 'bun', 'curly', 'buzz', 'quiff'] as const
 export const ACCESSORIES = ['none', 'glasses', 'headphones', 'beanie', 'beard'] as const
 export const TOP_STYLES = ['tee', 'hoodie', 'shirt'] as const
-export const FAMILIES = ['opus', 'sonnet', 'haiku', 'other'] as const
+export const FAMILIES = ['opus', 'sonnet', 'haiku', 'gpt', 'gemini', 'other'] as const
 export type HairStyle = (typeof HAIR_STYLES)[number]
 export type Accessory = (typeof ACCESSORIES)[number]
 export type TopStyle = (typeof TOP_STYLES)[number]
@@ -12,7 +12,7 @@ export type Family = (typeof FAMILIES)[number]
 
 export type Look = { hair: string; skin: string; shirt: string; pants?: string; style: HairStyle; acc: Accessory; top: TopStyle; accent: string }
 
-export const FAMILY_COLOR: Record<Family, string> = { opus: '#8a5cc4', sonnet: '#3d7be0', haiku: '#3cb371', other: '#8d96a8' }
+export const FAMILY_COLOR: Record<Family, string> = { opus: '#8a5cc4', sonnet: '#3d7be0', haiku: '#3cb371', gpt: '#d2608f', gemini: '#d8b23a', other: '#8d96a8' }
 const HAIR = ['#2b1d14', '#e8c547', '#7a4bd1', '#c2452d', '#eeeeee', '#3b2a20', '#1f6fb2', '#e07bd1']
 const SKIN = ['#f3cfa6', '#d9a06e', '#9a6440', '#f0c094']
 const ACCENT = ['#e64c3c', '#f4c430', '#2ec4b6', '#e07bd1', '#ff8c2b', '#3d7be0']
@@ -22,6 +22,8 @@ export function modelFamily(model: string | undefined): Family {
   if (m.includes('opus')) return 'opus'
   if (m.includes('sonnet')) return 'sonnet'
   if (m.includes('haiku')) return 'haiku'
+  if (/^(?:gpt|codex|o\d)/.test(m)) return 'gpt'
+  if (m.includes('gemini')) return 'gemini'
   return 'other'
 }
 
@@ -31,7 +33,7 @@ export const lookKey = (s: { sid: string; id: number }): string => s.sid || Stri
 const pick = <T>(list: readonly T[], key: string, salt: string): T => list[fnv1a(`${salt}:${key}`) % list.length] as T
 
 // One map per family, keyed by the key itself: a lookup builds no string.
-const cache: Record<Family, Map<string, Look>> = { opus: new Map(), sonnet: new Map(), haiku: new Map(), other: new Map() }
+const cache: Record<Family, Map<string, Look>> = { opus: new Map(), sonnet: new Map(), haiku: new Map(), gpt: new Map(), gemini: new Map(), other: new Map() }
 let cached = 0
 // Memoised: the page asks for every avatar on every frame.
 export function lookOf(key: string, family: Family = 'other'): Look {

@@ -275,13 +275,13 @@ function posOf(id: number): GridPt {
 function select(id: number | null): void {
   const same = id !== null && id === selected
   const s = id === null ? undefined : sessions.get(id)
-  const key = id === null || s === undefined ? '' : panelKey(s, nameOf(id))
+  const key = id === null || s === undefined ? '' : panelKey(s, nameOf(id), Date.now())
   if (same && key !== '' && key === panelShown) return
   panelShown = key
   const top = panel.scrollTop
   const wasHidden = panel.hidden
   selected = id
-  renderPanel(panel, id === null ? null : sessions.get(id) ?? null, id === null ? '' : nameOf(id), () => select(null))
+  renderPanel(panel, id === null ? null : sessions.get(id) ?? null, id === null ? '' : nameOf(id), Date.now(), () => select(null))
   if (panel.hidden) stopDrag()
   else if (wasHidden) placePanel()
   if (same) panel.scrollTop = top
@@ -627,6 +627,8 @@ setInterval(() => {
   tickWeather(now)
   renderRoom(now)
 }, 100)
+
+setInterval(() => { if (selected !== null) select(selected) }, 1000) // the durations of the panel; redrawn only when one changes
 
 resize()
 hud('down')
