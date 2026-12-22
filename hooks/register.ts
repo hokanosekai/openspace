@@ -97,6 +97,7 @@ async function heartbeat($: any): Promise<void> {
   if (u.ctxWindow) ctx.tracker.ctxWindow = u.ctxWindow
   ctx.tracker.limits = u.limits
   ctx.sid = (await sidOf($)) || ctx.sid
+  ctx.token = (await readToken($)) || ctx.token // a renewed token reaches the open sessions
   try {
     emit(ctx.tracker.reconcile(await $.agent.list()))
   } catch {
@@ -163,9 +164,17 @@ async function announce($: any, cwd: string, label: string | undefined): Promise
   }
 }
 
+let ending: { reason: string } | null = null // the main turn that completed and waits for its cost
+
 // The turn start goes out at once with the last known cost; the fresh usage only recalibrates it.
+// A turn that ended just before may still wait for its cost: its end goes out first, or it would end this one.
 function turnStart(): void {
   if (!ctx) return
+  if (ending) {
+    const { reason } = ending
+    ending = null
+    emit(ctx.tracker.turnEnd(reason, ctx.tracker.cost))
+  }
   emit([ctx.tracker.turnStart(ctx.tracker.cost)])
 }
 
@@ -177,8 +186,16 @@ async function calibrate($: any): Promise<void> {
 
 async function turnEnd($: any, e: any): Promise<void> {
   if (!ctx) return
-  if (e.agentId) emit(ctx.tracker.agentEnd(String(e.agentId), String(e.reason ?? '')))
-  else emit(ctx.tracker.turnEnd(String(e.reason ?? ''), (await usageOf($)).cost))
+  if (e.agentId) {
+    emit(ctx.tracker.agentEnd(String(e.agentId), String(e.reason ?? '')))
+    return
+  }
+  const mine = { reason: String(e.reason ?? '') }
+  ending = mine
+  const { cost } = await usageOf($)
+  if (ending !== mine) return // the next turn started meanwhile and sent it
+  ending = null
+  emit(ctx.tracker.turnEnd(mine.reason, cost))
 }
 
 function stepStarted(e: any): void {

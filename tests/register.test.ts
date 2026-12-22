@@ -326,3 +326,55 @@ test('a hung .git probe does not delay session.start, and the session goes out w
   await wait(20)
   expect(posts.flat().find((b: any) => b.kind === 'session')).toMatchObject({ cwdName: 'app', repo: 'app' })
 })
+
+function turnWorld(pid: string, usage: () => Promise<any>) {
+  const posts: any[] = []
+  const $: any = {
+    process: { hookEnv: async () => ({ CLAUDE_PID: pid, CLAUDE_CODE_SESSION_ID: 'st' }) },
+    env: { get: async () => undefined },
+    fs: { read: async () => 't', exists: async () => false },
+    clock: { now: async () => 1, every: () => {}, after: () => ({ cancel: () => {} }) },
+    command: { register: async () => {} },
+    session: { id: async () => 'st', cwd: async () => '/w', usage },
+    agent: { list: async () => [] },
+    http: { fetch: async (_u: string, init: any) => (posts.push(JSON.parse(init.body)), { status: 204 }) },
+    store: { get: async () => 0, set: async () => {} },
+  }
+  return { $, posts }
+}
+const pass = async () => ({})
+
+test('a turn that starts while the last one waits for its cost comes after its end, and stays active', async () => {
+  let release: () => void = () => {}
+  let gate = Promise.resolve()
+  const { $, posts } = turnWorld('4310', async () => { await gate; return { cost: { usd: 1 } } })
+  const m = hooks()
+  await m.get('session.start')!($, { cwd: '/w' }, pass)
+  await wait(10)
+  await m.get('turn.start')!($, {}, pass)
+  await wait(5)
+  gate = new Promise<void>((r) => (release = r))
+  await m.get('turn.complete')!($, { reason: 'answer' }, pass)
+  await m.get('turn.start')!($, {}, pass)
+  release()
+  await wait(10)
+  await m.get('session.end')!($, { reason: 'exit' }, pass)
+  await wait(20)
+  expect(posts.flat().filter((b: any) => b.kind === 'turn').map((b: any) => b.phase)).toEqual(['start', 'end', 'start'])
+})
+
+test('a turn with nothing after it still ends with its fresh cost', async () => {
+  let usd = 1
+  const { $, posts } = turnWorld('4311', async () => ({ cost: { usd } }))
+  const m = hooks()
+  await m.get('session.start')!($, { cwd: '/w' }, pass)
+  await wait(10)
+  await m.get('turn.start')!($, {}, pass)
+  await wait(5)
+  usd = 1.5
+  await m.get('turn.complete')!($, { reason: 'answer' }, pass)
+  await wait(10)
+  await m.get('session.end')!($, { reason: 'exit' }, pass)
+  await wait(20)
+  expect(posts.flat().filter((b: any) => b.kind === 'turn' && b.phase === 'end')).toMatchObject([{ reason: 'answer', costAdded: 0.5, cost: 1.5 }])
+})
