@@ -13,6 +13,12 @@ export class Births {
     this.born.clear()
   }
 
+  // The floors of a meta patch: a repo that has no floor any more (its last session is gone) is forgotten, so that it is built again when it comes back. The ones being built are kept.
+  keep(floors: Iterable<string>): void {
+    const keep = new Set(floors)
+    for (const r of [...this.known]) if (!keep.has(r) && !this.born.has(r)) this.known.delete(r)
+  }
+
   // The repos of a live patch (the floors of a meta patch, the repo of a session patch). Returns the ones that are new: their construction starts now.
   see(repos: Iterable<string>, mono: number): string[] {
     const fresh: string[] = []

@@ -345,7 +345,9 @@ function apply(p: Patch): void {
     effects.forget(p.id)
     if (selected === p.id) select(null)
   } else if (p.kind === 'meta') {
-    births.see(p.floors.flatMap((f) => (f.repo === null ? [] : [f.repo])), performance.now())
+    const floorRepos = p.floors.flatMap((f) => (f.repo === null ? [] : [f.repo]))
+    births.keep(floorRepos)
+    births.see(floorRepos, performance.now())
     setMeta(p.floors, p.weather)
   }
   else {
