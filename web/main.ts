@@ -11,6 +11,7 @@ import { Fades } from './fade'
 import { drawFacade, drawStreet, facadeKey, SLIDE_PAD } from './facade'
 import { drawIcon, iconFor } from './icons'
 import { labelVisible, pickHit } from './labels'
+import { Births } from './births'
 import { drawLife, streetActive, StreetTick } from './street'
 import { fitScale } from './iso'
 import { CANVAS_H, CANVAS_W, DESKS, LIFT_POS, seatSpots, type GridPt } from './layout'
@@ -35,6 +36,8 @@ let scale = 3
 let hits: Hit[] = []
 let awayNow = new Map<number, number>() // the sessions whose avatar is on another floor, with that floor: their desks show it
 const effects = new Effects()
+const births = new Births() // the floors being built: a repo the page did not know, seen on a live patch
+const repoOf = (s: Pick<SessionView, 'repo' | 'cwdName'>): string => s.repo || s.cwdName
 const fades = new Fades() // islands and meeting rooms that appear or go fade; a snapshot (page load, reconnect) animates nothing
 let floors: FloorInfo[] = [{ n: 0, repo: null, count: 0, asleep: false }]
 let viewRepo: string | null = null // the floor on screen, by its repo (null is the hall): the number below follows it
@@ -332,6 +335,7 @@ function hud(link: Link): void {
 
 function apply(p: Patch): void {
   if (p.kind === 'session') {
+    births.see([repoOf(p.session)], performance.now())
     effects.observe(sessions.get(p.session.id), p.session, performance.now())
     sessions.set(p.session.id, p.session)
     lastFloor.remember(p.session)
@@ -339,7 +343,10 @@ function apply(p: Patch): void {
     sessions.delete(p.id)
     effects.forget(p.id)
     if (selected === p.id) select(null)
-  } else if (p.kind === 'meta') setMeta(p.floors, p.weather)
+  } else if (p.kind === 'meta') {
+    births.see(p.floors.flatMap((f) => (f.repo === null ? [] : [f.repo])), performance.now())
+    setMeta(p.floors, p.weather)
+  }
   else {
     const [ff, tf] = flightFloors(p.flight.from, p.flight.to, (id) => lastFloor.get(id))
     scene.addFlight(posOf(p.flight.from), p.flight.to === null ? LIFT_POS : posOf(p.flight.to), performance.now(), ff, tf)
@@ -368,6 +375,7 @@ async function load(): Promise<boolean> {
     fades.reset()
     if (Array.isArray(j.floors) && j.floors.length > 0) floors = j.floors
     weather = j.weather ?? null
+    births.load([...floors.flatMap((f) => (f.repo === null ? [] : [f.repo])), ...[...sessions.values()].map(repoOf)])
     const want = firstLoad ? repoChoice(store.get(FLOOR_KEY), floors) : viewRepo
     firstLoad = false
     const v = resolveView(want, floors)
@@ -548,7 +556,7 @@ setInterval(() => {
   hits = drawFrame(painter, scene, sessions, now, names, { light, effects, selected, floor: viewFloor, fades: reduced ? undefined : fades, asleep: floors.find((f) => f.n === viewFloor)?.asleep === true, away: new Set(awayNow.keys()) })
   ctx.putImageData(new ImageData(painter.data, CANVAS_W, CANVAS_H), 0, 0)
   building.hidden = floors.length < 2
-  renderBuilding(building, slabsOf(floors, sessions.values(), viewFloor, Date.now()), (n) => showFloor(n))
+  renderBuilding(building, slabsOf(floors, sessions.values(), viewFloor, Date.now(), new Set(births.active(now).map((b) => b.repo))), (n) => showFloor(n))
   renderLabels()
 }, 100)
 

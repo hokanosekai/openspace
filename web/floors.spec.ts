@@ -43,6 +43,14 @@ describe('stepFloor', () => {
   test('a floor that is not there steps to the hall', () => expect(stepFloor(7, floors, 1)).toBe(0))
 })
 
+describe('slabsOf building', () => {
+  test('a floor whose repo is under construction is flagged, the hall never', () => {
+    const fl = [F(0), F(1, 'mono', 2), F(2, 'infra', 3)]
+    expect(slabsOf(fl, [], 0, 0, new Set(['infra'])).map((s) => s.building)).toEqual([true, false, false])
+    expect(slabsOf(fl, [], 0, 0).map((s) => s.building)).toEqual([false, false, false])
+  })
+})
+
 describe('slabsOf', () => {
   const sv = (floor: number, over: object = {}) => ({ floor, status: 'working' as const, lastToolFailedAt: null as number | null, ...over })
   test('top floor first, the current one flagged, counts and repos carried over', () => {

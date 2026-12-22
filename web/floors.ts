@@ -65,13 +65,13 @@ export function stepFloor(cur: number, floors: readonly FloorInfo[], dir: 1 | -1
   return ns[Math.min(ns.length - 1, Math.max(0, i + dir))] as number
 }
 
-export type Slab = { n: number; repo: string | null; count: number; asleep: boolean; current: boolean; alert: boolean }
+export type Slab = { n: number; repo: string | null; count: number; asleep: boolean; current: boolean; alert: boolean; building: boolean }
 
 // One slab per floor, the top floor first (the hall is at the bottom). A slab is dark while its floor sleeps, and in alert while a session of that floor waits on a permission or just had a failed tool call.
-export function slabsOf(floors: readonly FloorInfo[], sessions: Iterable<Pick<SessionView, 'floor' | 'status' | 'lastToolFailedAt'>>, current: number, now: number): Slab[] {
+export function slabsOf(floors: readonly FloorInfo[], sessions: Iterable<Pick<SessionView, 'floor' | 'status' | 'lastToolFailedAt'>>, current: number, now: number, building: ReadonlySet<string> = new Set()): Slab[] {
   const alert = new Set<number>()
   for (const s of sessions) if (s.status === 'waiting_perm' || (s.lastToolFailedAt !== null && now - s.lastToolFailedAt < FAIL_ALERT_MS)) alert.add(s.floor)
-  return [...floors].sort((a, b) => b.n - a.n).map((f) => ({ n: f.n, repo: f.repo, count: f.count, asleep: f.asleep, current: f.n === current, alert: alert.has(f.n) }))
+  return [...floors].sort((a, b) => b.n - a.n).map((f) => ({ n: f.n, repo: f.repo, count: f.count, asleep: f.asleep, current: f.n === current, alert: alert.has(f.n), building: f.repo !== null && building.has(f.repo) }))
 }
 
 export const slabTitle = (s: Pick<Slab, 'repo' | 'count' | 'asleep'>): string => `${s.repo ?? 'hall'} · ${s.count} session${s.count === 1 ? '' : 's'}${s.asleep ? ' · asleep' : ''}`

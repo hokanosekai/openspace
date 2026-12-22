@@ -55,6 +55,10 @@ body { margin: 0; background: #0f121b; color: #e9e6f2; font-family: system-ui, s
 .slab .top { fill: #3a4466; }
 .slab .l { fill: #2b3350; }
 .slab .r { fill: #222a44; }
+.slab .crane { fill: #f4c430; stroke: none; }
+.slab .crane.hook { fill: #e8e2d0; }
+@media (prefers-reduced-motion: no-preference) { .slab .crane.hook { animation: crane-swing 1.6s ease-in-out infinite alternate; } }
+@keyframes crane-swing { from { transform: translateX(-3px); } to { transform: translateX(10px); } }
 .slab.asleep .top { fill: #1a1f33; }
 .slab.asleep .l { fill: #141829; }
 .slab.asleep .r { fill: #10131f; }

@@ -18,7 +18,7 @@ export function renderBuilding(root: HTMLElement, slabs: readonly Slab[], pick: 
   root.replaceChildren()
   for (const s of slabs) {
     const b = document.createElement('button')
-    b.className = `slab${s.asleep ? ' asleep' : ''}${s.current ? ' current' : ''}${s.alert ? ' alert' : ''}`
+    b.className = `slab${s.asleep ? ' asleep' : ''}${s.current ? ' current' : ''}${s.alert ? ' alert' : ''}${s.building ? ' building' : ''}`
     b.setAttribute('data-tip', slabTitle(s))
     b.setAttribute('aria-label', `${slabTitle(s)}${s.current ? ', shown' : ''}${s.alert ? ', needs attention' : ''}`)
     b.addEventListener('click', () => pick(s.n))
@@ -28,6 +28,16 @@ export function renderBuilding(root: HTMLElement, slabs: readonly Slab[], pick: 
       node('polygon', { class: 'r', points: '22,22 42,14 42,18 22,26' }),
       node('polygon', { class: 'top', points: '22,6 42,14 22,22 2,14' }),
     )
+    if (s.building) {
+      // a small crane on the new slab while its floor is built: a mast, a jib with its counterweight, a cable and a hook
+      svg.append(
+        node('rect', { class: 'crane', x: '20', y: '-8', width: '2', height: '17' }),
+        node('rect', { class: 'crane', x: '11', y: '-10', width: '24', height: '2' }),
+        node('rect', { class: 'crane', x: '31', y: '-8', width: '4', height: '3' }),
+        node('rect', { class: 'crane hook', x: '13', y: '-8', width: '1', height: '8' }),
+        node('rect', { class: 'crane hook', x: '12', y: '0', width: '3', height: '3' }),
+      )
+    }
     if (s.alert) {
       // a pixel "!" over the slab: the floor needs attention (a session waits on a permission, or a tool call just failed)
       svg.append(

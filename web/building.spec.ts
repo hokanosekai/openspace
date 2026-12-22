@@ -28,7 +28,7 @@ beforeAll(() => {
   }
 })
 
-const S = (n: number, repo: string | null, count: number, asleep = false): Slab => ({ n, repo, count, asleep, current: false, alert: false })
+const S = (n: number, repo: string | null, count: number, asleep = false): Slab => ({ n, repo, count, asleep, current: false, alert: false, building: false })
 
 describe('renderBuilding', () => {
   test('a slab in alert carries a pixel "!", a stem over a dot, and no hand', () => {
@@ -43,6 +43,15 @@ describe('renderBuilding', () => {
     expect(stem!.h).toBeGreaterThan(dot!.h) // a stem taller than the dot, and a gap between them
     expect(stem!.y + stem!.h).toBeLessThan(dot!.y)
     expect(stem!.w).toBeGreaterThanOrEqual(3)
+  })
+  test('a slab under construction carries a crane, a mast, a jib and a hook on a cable, and the others none', () => {
+    const root = new El('div')
+    renderBuilding(root as never, [{ ...S(2, 'new', 1), building: true }, S(0, null, 1)], () => {})
+    const [built, calm] = root.children.map((b) => b.children[0]!.children.filter((e) => e.attrs.class?.startsWith('crane')))
+    expect(calm).toEqual([])
+    expect(built!.length).toBe(5)
+    expect(root.children[0]!.className).toContain('building')
+    expect(root.children[1]!.className).not.toContain('building')
   })
   test('a slab carries its label for the hover tip: repo, count, asleep', () => {
     const root = new El('div')
