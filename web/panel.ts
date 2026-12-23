@@ -1,5 +1,6 @@
 // The floating detail panel. Text only through textContent.
 import { AGENT_NAMES, type AgentKind, type LimitKind, type SessionView } from '../shared/wire'
+import { asking } from '../shared/tools'
 import { drawMark, MARK_H, MARK_W, MARKS } from './agents'
 import { Painter } from './sprites'
 
@@ -44,7 +45,8 @@ function quotaOf(s: SessionView, now: number): string {
 
 function statusText(s: SessionView, now: number): string {
   const busy = s.status === 'working' || s.status === 'waiting_perm'
-  return [STATUS[s.status], s.status === 'working' ? s.tool : undefined, busy && s.turnStartedAt !== null ? lasted(now - s.turnStartedAt) : undefined].filter(Boolean).join(' · ')
+  const what = s.status === 'waiting_perm' && asking(s.tool) ? 'waiting for your answer' : STATUS[s.status]
+  return [what, s.status === 'working' ? s.tool : undefined, busy && s.turnStartedAt !== null ? lasted(now - s.turnStartedAt) : undefined].filter(Boolean).join(' · ')
 }
 
 // The rows of the first block of the panel: who, where, what, how much. A row whose value is not known is left out.

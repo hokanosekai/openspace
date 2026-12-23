@@ -3,7 +3,7 @@ import { chmodSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } 
 
 import { AGENT_KINDS, HALL_SEATS, MAX_SESSIONS, PID_MAX, SEATS, effortOf, limitsOf, modeOf, type AgentView } from '../shared/wire'
 import { repoKey } from './floors'
-import { busy, CAP, emptyState, keyOf, noEffects, RECENT, relayout, syncTool, type Session, type State } from './reduce'
+import { busy, CAP, emptyState, keyOf, noEffects, RECENT, relayout, syncTool, waits, type Session, type State } from './reduce'
 
 const VERSION = 1
 export const MAX_FILE = 4 * 1024 * 1024
@@ -123,7 +123,7 @@ function unpack(v: unknown, sys: Sys): Session {
     ...(o.effort === undefined ? {} : { effort: need(effortOf(o.effort)) }), ...(o.mode === undefined ? {} : { mode: need(modeOf(o.mode)) }),
     turnStartedAt: orNull(o.turnStartedAt, num), turns: int(o.turns), toolCalls: int(o.toolCalls),
   }
-  if (s.stale !== (s.staleSince !== null) || (s.pendingPerms.size > 0) !== (s.waitingSince !== null)) throw new Bad()
+  if (s.stale !== (s.staleSince !== null)) throw new Bad()
   syncTool(s)
   // relayout takes the desk of a session whose floor key changed: it must find the one it had
   s.floorKey = repoKey(s)
@@ -174,6 +174,7 @@ export function load(file: string, now: number, sys: Sys = procSys): State {
       if (s.seat >= (s.floorKey === '' ? HALL_SEATS : SEATS) || seats.has(desk)) s.seat = null
       else seats.add(desk)
     }
+    s.waitingSince = waits(s) ? (s.waitingSince ?? now) : null // what counts as a wait can change with a version
     skipDown(s, down, now)
     state.sessions.set(s.id, s)
     if (s.key !== null) state.byKey.set(s.key, s.id)

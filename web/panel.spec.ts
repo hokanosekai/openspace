@@ -56,6 +56,7 @@ describe('detailsOf', () => {
   })
   test('the time in the turn shows while the session is busy', () => {
     expect(rowsOf({ status: 'waiting_perm', turnStartedAt: T - 2 * MIN }).Status).toBe('waiting for permission · 2m')
+    expect(rowsOf({ status: 'waiting_perm', tool: 'AskUserQuestion', turnStartedAt: T - 2 * MIN }).Status).toBe('waiting for your answer · 2m')
     expect(rowsOf({ status: 'idle', tool: 'Bash' }).Status).toBe('idle')
     expect(rowsOf({ turns: 1, toolCalls: 1 }).Here).toBe('<1m · 1 turn · 1 tool')
   })

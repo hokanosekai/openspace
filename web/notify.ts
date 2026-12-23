@@ -1,5 +1,6 @@
 // The alerts of the page: tab title and icon, the order of the waiting sessions, and when to notify. No DOM: the browser calls are given.
 import type { SessionView } from '../shared/wire'
+import { asking } from '../shared/tools'
 import { lasted } from './panel'
 
 export const PERM_WAIT_MS = 10_000 // most permissions are answered in the terminal before that
@@ -7,7 +8,7 @@ export const LONG_TURN_MS = 60_000
 
 const waits = (s: SessionView): boolean => s.status === 'waiting_perm'
 
-// The sessions that wait for a permission, the longest wait first.
+// The sessions that wait for the user, the longest wait first.
 export function waitingOrder(sessions: Iterable<SessionView>): SessionView[] {
   return [...sessions].filter(waits).sort((a, b) => (a.waitingSince ?? 0) - (b.waitingSince ?? 0) || a.id - b.id)
 }
@@ -67,7 +68,7 @@ export class Notifier {
       this.timers.set(s.id, this.b.later(() => {
         this.timers.delete(s.id)
         const cur = this.last.get(s.id)
-        if (cur && waits(cur) && cur.waitingSince === since) this.notify(cur, true, 'waits for your permission')
+        if (cur && waits(cur) && cur.waitingSince === since) this.notify(cur, true, asking(cur.tool) ? 'waits for your answer' : 'waits for your permission')
       }, PERM_WAIT_MS))
     }
     // the start is only in the view before the patch: a turn that is over has none

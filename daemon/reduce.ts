@@ -1,5 +1,6 @@
 // The daemon's state and the deterministic fold of wire events into it (no I/O, the clock is an argument).
 import { MAX_SESSIONS, HALL_SEATS, PID_MAX, SEATS, type AgentKind, type AgentView, type Details, type Effort, type Flight, type Limit, type Mode, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
+import { asking } from '../shared/tools'
 import { floorFor, floorsOf, repoKey, type FloorSession } from './floors'
 
 export type Session = {
@@ -12,7 +13,7 @@ export type Session = {
   model: string; seat: number | null; floor: number; floorKey: string; placed: boolean; arrivedAt: number; idleSince: number; failedAt: number | null
   agents: Map<string, AgentView>; tools: Map<string, string>; tool?: string
   ctxTokens: number; ctxWindow: number; cost: number
-  pendingPerms: Set<string>; waitingSince: number | null // when the first of the pending permissions appeared
+  pendingPerms: Set<string>; waitingSince: number | null // since when it waits for the user
   turnActive: boolean
   stale: boolean; staleSince: number | null; lastSeen: number
   recent: RecentEvent[]
@@ -33,9 +34,12 @@ export const PAIR_MS = 5000
 export const emptyState = (): State => ({ sessions: new Map(), byKey: new Map(), nextId: PID_MAX + 1, outbound: [], floorBorn: new Map() })
 export const noEffects = (): Effects => ({ changed: new Set(), removed: [], flights: [] })
 
+// The session waits for the user: a permission is pending, or a tool that asks something runs (a question, a plan to approve).
+export const waits = (s: Session): boolean => s.pendingPerms.size > 0 || [...s.tools.values()].some(asking)
+
 export function statusOf(s: Session): Status {
   if (s.stale) return 'stale'
-  if (s.pendingPerms.size > 0) return 'waiting_perm'
+  if (waits(s)) return 'waiting_perm'
   if (s.turnActive) return 'working'
   return 'idle'
 }
@@ -52,7 +56,7 @@ export function view(s: Session): SessionView {
   }
 }
 
-export const busy = (s: Session): boolean => s.turnActive || s.pendingPerms.size > 0
+export const busy = (s: Session): boolean => s.turnActive || waits(s)
 
 // What the floors need of a session.
 export const floorSession = (s: Session): FloorSession => ({ repo: s.repo, cwdName: s.cwdName, arrivedAt: s.arrivedAt, stale: s.stale })
@@ -124,10 +128,10 @@ function note(s: Session, now: number, text: string): void {
   if (s.recent.length > RECENT) s.recent.length = RECENT
 }
 
-// The shown tool is the most recently started main-session call still running.
+// The shown tool is the most recently started main-session call still running, a question first: the page tells it from a permission by this name.
 export function syncTool(s: Session): void {
   let last: string | undefined
-  for (const name of s.tools.values()) last = name
+  for (const name of s.tools.values()) if (!asking(last) || asking(name)) last = name
   s.tool = last
 }
 
@@ -332,7 +336,7 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
       break
     }
   }
-  s.waitingSince = s.pendingPerms.size > 0 ? (s.waitingSince ?? now) : null
+  s.waitingSince = waits(s) ? (s.waitingSince ?? now) : null
   relayout(state, fx)
   if ((wasBusy || wasStale) && !busy(s)) s.idleSince = now
   return fx

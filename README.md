@@ -9,7 +9,7 @@ Your Claude Code, Codex and Antigravity sessions, live in a pixel-art office in 
 ![A floor of the office by day: six sessions of three tools, one waits for a permission, one is in a meeting with its subagents](docs/images/office-day.png)
 
 - One desk per session, one floor per repo. A colour per tool: orange for Claude Code, teal for Codex, violet for Antigravity.
-- An orange bubble when a session waits for your permission.
+- An orange bubble when a session waits for you: a permission, a question, a plan to approve.
 - Subagents walk in when they start and leave when they finish. A session that waits for them holds a meeting.
 - Avatars move with the work: bookshelf to read, windows for the web, whiteboard to plan. When idle they get a coffee, sit on the sofa or play ping-pong.
 - The light follows your clock. The sky follows your Claude Code quota, from clear to storm.
@@ -108,8 +108,8 @@ To remove it: `rm ~/.gemini/config/plugins/openspace` (the link only) and restar
 - `/openspace` in Claude Code says whether the session reaches the daemon.
 - The mouse wheel, PageUp and PageDown change floor, and so does a click on the small building on the right.
 - Hold Alt to see every name.
-- The orange "waiting for permission" button opens the session that has waited the longest, then the next one at each click. The tab says it too: `(2!) openspace`, with an orange dot on its icon.
-- The `alerts` button turns on the browser notifications, off by default. You get one when a permission still waits after 10 seconds, and when a turn of a minute or more ends, only while you are not looking at the page. A click on it opens the session.
+- The orange "waiting for you" button opens the session that has waited the longest, then the next one at each click. The tab says it too: `(2!) openspace`, with an orange dot on its icon.
+- The `alerts` button turns on the browser notifications, off by default. You get one when a permission or a question still waits after 10 seconds, and when a turn of a minute or more ends, only while you are not looking at the page. A click on it opens the session.
 
 [docs/room.md](docs/room.md) explains every detail of the room.
 

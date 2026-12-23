@@ -2,9 +2,10 @@
 
 ## 0.11.0
 
-- The tab shows how many sessions wait for a permission, in its title and on its new icon.
-- The "waiting for permission" chip is a button: each click opens the next session that waits, the longest wait first.
-- Browser notifications, off by default: a permission that still waits after 10 seconds, and the end of a turn of a minute or more.
+- The tab shows how many sessions wait for you, in its title and on its new icon.
+- A question (`AskUserQuestion`, or one asked by a mod) and a plan to approve count as waiting, like a permission: orange bubble, chip, alerts.
+- The orange chip is a button: each click opens the next session that waits, the longest wait first.
+- Browser notifications, off by default: a permission or a question that still waits after 10 seconds, and the end of a turn of a minute or more.
 - The office is still full after a restart of the daemon. What the page shows is saved in `~/.claude/openspace/state.json`. This update still empties it once.
 - First install: the daemon and the pairing link always use the same token.
 

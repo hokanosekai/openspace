@@ -1,7 +1,6 @@
 // Who is where in the room: actors and subagents walking to their desk, to a spot by kind of work, or to the lift; paper planes in flight.
-import { toolKind } from '../shared/tools'
+import { asking, toolKind } from '../shared/tools'
 import { islandOf, type SessionView } from '../shared/wire'
-import { asking } from './anim'
 import { ISLAND_ORIGINS, islandOnFloor, LIFT_POS, RD, RW, seatSpots, walkableOn, type GridPt } from './layout'
 import { lookKey, modelFamily, type Family } from './look'
 import { assignRooms, destOf, inMeeting, roomKey, type Slot } from './meeting'

@@ -21,7 +21,9 @@ Ideas 1 and 2 of [ideas.md](../ideas.md). The two parts share no code: each one 
 
 ### Chip
 
-"2 waiting for permission" becomes a button.
+"2 waiting for permission" becomes a button, and says "2 waiting for you".
+
+Added after the first live test: a running `AskUserQuestion` or `ExitPlanMode` counts as waiting everywhere, like a permission. The question of a mod (`$.ui.ask`) comes as an `AskUserQuestion` call. The daemon decides it from the running tools, so the open sessions need no reload. A question asked outside a turn is only seen until the next heartbeat.
 
 - A click shows the floor of the session that has waited the longest and opens its panel.
 - The next click goes to the next one, then back to the first. The position is the selected session: no index to keep.

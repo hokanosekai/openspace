@@ -84,6 +84,11 @@ describe('Notifier', () => {
     n.patch(work(1))
     expect(closed).toEqual([1])
   })
+  test('a question says so', () => {
+    n.patch(wait(1, T, { tool: 'AskUserQuestion' }))
+    go(10 * S)
+    expect(shown).toEqual(['1 waits for your answer · app'])
+  })
   test('a second permission after the answer has its own 10 s', () => {
     n.patch(wait(1))
     go(8 * S)

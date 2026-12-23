@@ -1,5 +1,6 @@
 // Which pose an avatar is in and which frame of it, from state and the page clock. Pure: `t` is `now + phaseOf(id)`.
 import { fnv1a } from '../shared/hash'
+import { asking } from '../shared/tools'
 import type { Status } from '../shared/wire'
 import type { Place } from './spots'
 
@@ -19,9 +20,6 @@ export type PoseIn = {
   partner?: boolean
   stretching?: boolean
 }
-
-// A tool that waits on the user's answer: the hand goes up as for a permission ask.
-export const asking = (tool: string | undefined): boolean => tool === 'AskUserQuestion' || tool === 'ExitPlanMode'
 
 export function poseOf(i: PoseIn): Pose {
   if (i.walking) return i.run ? 'run' : 'walk' // walking first: a session that went stale while away walks home before it naps

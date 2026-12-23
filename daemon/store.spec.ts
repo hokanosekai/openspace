@@ -147,12 +147,16 @@ describe('a session that cannot be used is dropped alone', () => {
     ['no epoch', (s) => { s.epoch = null }],
     ['a bad subagent', (s) => { s.agents = [{}] }],
     ['a bad quota', (s) => { s.limits = [{ kind: 'year', pct: 1 }] }],
-    ['a permission without its time', (s) => { s.waitingSince = null }],
   ]
   for (const [name, f] of bad) test(name, () => expect(rest((r) => f(r.sessions[0]))).toEqual(['s2', 'c1', 'c2', 'c3']))
   test('a second session with the same id, or the same key', () => {
     expect(rest((r) => { r.sessions[1] = { ...r.sessions[0], sid: 'twin' } })).toEqual(['s1', 'c1', 'c2', 'c3'])
     expect(rest((r) => { r.sessions[4].sid = 'c1' })).toEqual(['s1', 's2', 'c1', 'c2'])
+  })
+  test('a wait without its time starts now, a time without a wait goes', () => {
+    edit(office(), (r) => { r.sessions[0].waitingSince = null; r.sessions[1].waitingSince = T })
+    const back = load(file, T + 5, sys)
+    expect([back.sessions.get(42)!.waitingSince, back.sessions.get(43)!.waitingSince]).toEqual([T + 5, null])
   })
   test('nextId is never under an id in use', () => {
     edit(office(), (r) => { r.nextId = 3 })

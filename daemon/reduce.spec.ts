@@ -24,6 +24,18 @@ test('waitingSince: from the first pending permission until none is left', () =>
   expect(at(9500, { kind: 'bye', reason: 'clear' })).toBe(null)
 })
 
+test('a question or a plan to approve waits for the user, even while another tool runs', () => {
+  for (const tool of ['AskUserQuestion', 'ExitPlanMode']) {
+    const st = emptyState()
+    feed(st, ev({ kind: 'session', cwdName: 'a' }), ev({ kind: 'turn', phase: 'start' }), ev({ kind: 'tool', phase: 'start', id: 'm', tool: 'mcp__x__install' }))
+    expect(view(one(st))).toMatchObject({ status: 'working', waitingSince: null })
+    feed(st, ev({ kind: 'tool', phase: 'start', id: 'q', tool }), ev({ kind: 'tool', phase: 'start', id: 'n', tool: 'Bash' }))
+    expect(view(one(st))).toMatchObject({ status: 'waiting_perm', waitingSince: 1000, tool })
+    feed(st, ev({ kind: 'tool', phase: 'end', id: 'q', tool }))
+    expect(view(one(st))).toMatchObject({ status: 'working', waitingSince: null, tool: 'Bash' })
+  }
+})
+
 describe('identity and order', () => {
   test('a session event creates a named session on seat 0', () => {
     const st = emptyState()

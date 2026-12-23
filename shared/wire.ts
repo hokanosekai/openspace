@@ -50,7 +50,7 @@ export type Weather = Limit // the most used window across the live sessions
 export const MAX_SESSIONS = 256 // the daemon keeps at most this many live sessions
 export type FloorInfo = { n: number; repo: string | null; count: number; asleep: boolean } // floor 0 is the hall (repo null), it never sleeps
 
-export type Status = 'working' | 'waiting_perm' | 'idle' | 'stale'
+export type Status = 'working' | 'waiting_perm' | 'idle' | 'stale' // waiting_perm: a permission, or a question (then `tool` is one that asks)
 export type AgentView = { id: string; type: string; desc: string; tool?: string; task?: string; startedAt: number }
 export type RecentEvent = { at: number; text: string }
 export type SessionView = {
@@ -67,7 +67,7 @@ export type SessionView = {
   limits: Limit[] // the plan quota this session last read
   turnStartedAt: number | null // null when no turn runs, or when the daemon did not see it start
   turns: number; toolCalls: number // main thread, since the daemon first saw the session
-  waitingSince: number | null // ms epoch of the oldest unanswered wait for a permission, null when none is pending
+  waitingSince: number | null // ms epoch since when it waits for the user, null when it does not
 }
 export type Flight = { from: number; to: number | null; at: number }
 export type Patch =

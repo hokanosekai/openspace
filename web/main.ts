@@ -407,7 +407,7 @@ function hud(link: Link): void {
   const perms = all.filter((s) => s.status === 'waiting_perm').length
   const pe = $('c-perms')
   pe.hidden = perms === 0
-  pe.textContent = `${perms} waiting for permission`
+  pe.textContent = `${perms} waiting for you`
   document.title = tabTitle(perms)
   if (iconAlert !== perms > 0) {
     iconAlert = perms > 0
