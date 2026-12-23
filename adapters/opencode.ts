@@ -23,7 +23,7 @@ type Followed = {
   leaving: boolean // another session took the screen: it goes when its work is done
   agents: Map<string, Child>
   tools: Map<string, { name: string; by: string }> // by: the session that made the call
-  asks: Map<string, { tool: string; by: string }>
+  asks: Map<string, { tool: string; by: string; form: boolean }> // form: a question, else a permission
   linger: number // looks to wait before it may leave
   ctxTokens: number
   said: string // the last session body sent
@@ -134,21 +134,17 @@ export class Terminal {
         return
       }
       case 'session.tool.success':
-      case 'session.tool.failed': {
-        const t = id ? f.tools.get(id) : undefined
-        if (!id || !t) return
-        f.tools.delete(id)
-        this.say(root, { kind: 'tool', phase: 'end', id, tool: t.name, ...by, ...(type === 'session.tool.failed' ? { ok: false } : {}) })
+      case 'session.tool.failed':
+        if (id) this.endCall(root, f, id, type === 'session.tool.failed')
         return
-      }
       case 'permission.asked':
-        if (id) this.ask(root, f, id, redact(str(d.action) ?? 'tool', 60), sid)
+        if (id) this.ask(root, f, id, redact(str(d.action) ?? 'tool', 60), sid, false)
         return
       case 'permission.replied':
         this.settle(root, f, str(d.requestID), d.reply === 'reject')
         return
       case 'form.created':
-        this.ask(root, f, str(rec(d.form)?.id), QUESTION, sid)
+        this.ask(root, f, str(rec(d.form)?.id), QUESTION, sid, true)
         return
       case 'form.replied':
         this.settle(root, f, id, false)
@@ -168,18 +164,22 @@ export class Terminal {
       const runs = this.host.running(id)
       if (runs === undefined) continue
       if (!runs) {
-        if (id === root ? f.turn : f.agents.get(id)?.ran) this.finish(root, f, id)
+        // a subagent that is there but has not started yet has until the end of the main turn
+        if (!f.turn || f.agents.get(id)?.ran !== false) this.finish(root, f, id)
         continue
       }
       if (id === root) this.begin(root, f)
       else this.arrive(root, f, id, this.host.session(id), true)
       // the lists of a session that rests are not read: OpenCode can leave an old line there
       const asks = this.host.asks(id), forms = this.host.forms(id)
-      for (const a of Array.isArray(asks) ? asks : []) this.ask(root, f, str(rec(a)?.id), redact(str(rec(a)?.action) ?? 'tool', 60), id)
-      for (const q of Array.isArray(forms) ? forms : []) this.ask(root, f, str(rec(q)?.id), QUESTION, id)
+      for (const a of Array.isArray(asks) ? asks : []) this.ask(root, f, str(rec(a)?.id), redact(str(rec(a)?.action) ?? 'tool', 60), id, false)
+      for (const q of Array.isArray(forms) ? forms : []) this.ask(root, f, str(rec(q)?.id), QUESTION, id, true)
       for (const [askId, a] of f.asks) {
-        const open = a.tool === QUESTION ? forms : asks
-        if (a.by === id && Array.isArray(open) && !open.some((x) => rec(x)?.id === askId)) this.settle(root, f, askId, false)
+        const open = a.form ? forms : asks
+        if (a.by !== id || !Array.isArray(open) || open.some((x) => rec(x)?.id === askId)) continue
+        this.settle(root, f, askId, false)
+        // its answer was lost, so the end of its call was too
+        if (a.form && open.length === 0) for (const [call, t] of f.tools) if (t.by === id && t.name === QUESTION) this.endCall(root, f, call)
       }
     }
   }
@@ -215,11 +215,11 @@ export class Terminal {
     this.say(root, { kind: 'turn', phase: 'end', cost: this.facts(root)?.cost ?? 0 })
   }
 
-  private ask(root: string, f: Followed, id: string | undefined, tool: string, by: string): void {
+  private ask(root: string, f: Followed, id: string | undefined, tool: string, by: string, form: boolean): void {
     if (!id || f.asks.has(id) || f.asks.size >= CAP) return
-    f.asks.set(id, { tool, by })
+    f.asks.set(id, { tool, by, form })
     // its call was not seen: the page tells a question from a permission by the running tool
-    if (tool === QUESTION && f.tools.size < CAP && ![...f.tools.values()].some((t) => t.by === by && t.name === QUESTION)) {
+    if (form && f.tools.size < CAP && ![...f.tools.values()].some((t) => t.by === by && t.name === QUESTION)) {
       f.tools.set(id, { name: QUESTION, by })
       this.say(root, { kind: 'tool', phase: 'start', id, tool, ...(by === root ? {} : { agentId: by }) })
     }
@@ -227,11 +227,16 @@ export class Terminal {
   }
 
   private settle(root: string, f: Followed, id: string | undefined, denied: boolean): void {
-    const a = id ? f.asks.get(id) : undefined
-    if (!id || !a) return
-    f.asks.delete(id)
+    if (!id || !f.asks.delete(id)) return
     this.say(root, { kind: 'perm', phase: 'settled', id, denied })
-    if (f.tools.delete(id)) this.say(root, { kind: 'tool', phase: 'end', id, tool: QUESTION, ...(a.by === root ? {} : { agentId: a.by }) })
+    this.endCall(root, f, id) // the call made up for a question
+  }
+
+  private endCall(root: string, f: Followed, id: string, failed = false): void {
+    const t = f.tools.get(id)
+    if (!t) return
+    f.tools.delete(id)
+    this.say(root, { kind: 'tool', phase: 'end', id, tool: t.name, ...(t.by === root ? {} : { agentId: t.by }), ...(failed ? { ok: false } : {}) })
   }
 
   private done(id: string, f: Followed): boolean {

@@ -46,6 +46,8 @@ describe('move-state.sh', () => {
     expect([readFileSync(join(from, 'token'), 'utf8'), readdirSync(from), lstatSync(join(from, 'token')).isSymbolicLink()]).toEqual(['T', ['token'], true])
     expect(run()).toBe(0) // nothing left to move
     expect(readFileSync(join(to, 'token'), 'utf8')).toBe('T')
+    const other = join(to, '..', 'elsewhere') // the link is not the token: another state folder does not get it
+    expect([Bun.spawnSync(['bash', MOVE, from, other]).exitCode, existsSync(other)]).toEqual([0, false])
     rmSync(join(to, 'token')) // renewed: a dead link is not a token to move
     expect([run(), existsSync(join(to, 'token'))]).toEqual([0, false])
   })
