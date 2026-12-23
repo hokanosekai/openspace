@@ -215,9 +215,10 @@ bun test --timeout 60000 daemon shared web adapters
 claude plugin test .
 bunx tsc --noEmit -p .
 bun scripts/screenshots.ts
+bun scripts/perf.ts <checkout of another version>
 ```
 
-The last one takes the pictures of this page again, with made-up sessions. The type check needs the mod API types, which Claude Code writes when it loads the mod.
+The last two use made-up sessions in a headless Chrome. One takes the pictures of this page again, the other measures what the page costs next to another version. The type check needs the mod API types, which Claude Code writes when it loads the mod.
 
 To release: set the version in the three `plugin.json` files, add its section to [CHANGELOG.md](CHANGELOG.md), push to `main`, then push the tag `v<version>`. The release workflow runs the CI again and publishes.
 

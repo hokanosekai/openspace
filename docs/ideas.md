@@ -42,9 +42,9 @@ It needs the context size and the window of the session, so it depends on what e
 
 Files: `web/desk.ts`, `web/sprites.ts`.
 
-## 4. Cheaper rendering (M)
+## 4. Cheaper rendering (done in 0.12.1)
 
-Spec written: [the same picture for a third of the work](specs/2026-12-23-openspace-render-design.md). Measured on 0.12.0: 11 to 21 % of a core in script, depending on the scene. A throwaway copy does the same picture with 2.6 to 3.4 times less.
+[The same picture for a third of the work](specs/2026-12-23-openspace-render-design.md). What is left is mostly the browser's own work and the street.
 
 ## 5. Several machines (L)
 

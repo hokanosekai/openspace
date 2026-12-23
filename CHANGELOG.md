@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1
+
+- The page draws the same picture with about a third of the work: 2.7 to 3 times less script time than 0.12.0, depending on the scene.
+- A hidden tab draws nothing. It catches up as soon as you come back.
+- `scripts/perf.ts` measures the page against another version of it.
+
 ## 0.12.0
 
 - OpenCode sessions in the office, in pink: tools, subagents, permissions and questions, title, model, effort, branch, context and cost. Install it with `./install.sh --opencode`.
