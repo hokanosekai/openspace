@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- The lift opens its doors when somebody takes it or comes out of it, with a lit cabin behind them.
+
 ## 0.11.0
 
 - The tab shows how many sessions wait for you, in its title and on its new icon.

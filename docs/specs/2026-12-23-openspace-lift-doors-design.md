@@ -18,7 +18,7 @@ It counts for everybody who uses the lift: sessions, subagents, movers with thei
 | | |
 |---|---|
 | Opening, closing | 300 ms each, 3 steps: the page draws every 100 ms |
-| Doors open for somebody who goes in | the lift is where they go, and they are less than 0.4 s away at their speed |
+| Doors open for somebody who goes in | the lift is where they go, and they are less than 0.4 s from the doors at their speed |
 | Doors open for somebody who comes out | from the moment they arrive, until they are a cell away |
 | Wait before stepping out | the time the doors still need: 300 ms when shut, 0 when already open |
 | Before closing | 400 ms with nobody, so that the doors do not flap |
@@ -33,7 +33,7 @@ It counts for everybody who uses the lift: sessions, subagents, movers with thei
 
 - **The step inside.** A new point `LIFT_IN`, one step behind the wall of the lift. Going in ends there and coming out starts there, in place of `LIFT_POS`. The path search does not change: the point is added to the end or the start of the path.
 - **The state.** `Scene` keeps how open the doors are, 0 to 1, moved in `step`. It is worked out from who is there: no event to send, none to miss.
-- **The wait.** A walker that comes out has a short delay before its first step, as the second mover has today. It counts as walking, so nothing else in the scene has to know.
+- **The wait.** A walker that comes out stands still while the doors are not fully open. It counts as walking, so nothing else in the scene has to know.
 - **The drawing.** The shut doors stay in the baked room. When they are not shut, each frame paints the cabin and the two panels over them, before the furniture and the avatars. The panels slide apart into the frame.
 - **The cut.** Every pixel goes through `Painter.px`. It gets an optional clip, set to the opening while somebody inside the lift is drawn, their shadow and their table included. Name tags and bubbles wait until the avatar is out.
 
