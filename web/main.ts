@@ -652,13 +652,19 @@ function tickWeather(now: number): void {
   }
 }
 
-// The room, the mini building and the tags of the shown floor.
-function renderRoom(now: number): void {
-  const underway = reduced ? [] : births.active(now) // the floors being built (the crane stays with reduced motion, nothing else)
+// The floors being built (the crane stays with reduced motion, nothing else): their sessions wait in the lift, on a hidden page too.
+function tickBuilds(now: number): ReturnType<typeof births.active> {
+  const underway = reduced ? [] : births.active(now)
   for (const b of underway) {
     const f = floors.find((x) => x.repo === b.repo)
     if (f) scene.build(f.n, b.end)
   }
+  return underway
+}
+
+// The room, the mini building and the tags of the shown floor.
+function renderRoom(now: number): void {
+  const underway = tickBuilds(now)
   const shown = underway.find((b) => floors.find((x) => x.repo === b.repo)?.n === viewFloor)
   const age = shown === undefined ? undefined : BUILD_MS - (shown.end - now)
   painter.data.set(background)
@@ -672,13 +678,18 @@ function renderRoom(now: number): void {
 }
 
 let last = performance.now()
-setInterval(() => {
+function tick(): void {
   const now = performance.now()
   scene.tick(sessions, Date.now(), now)
   scene.step(now - last)
   scene.prune(now)
   effects.prune(now)
   last = now
+  // nobody looks: the scene goes on, nothing is drawn
+  if (document.hidden) {
+    tickBuilds(now)
+    return
+  }
   tickLight()
   paintCity()
   paintFacade()
@@ -686,7 +697,9 @@ setInterval(() => {
   tickPhase()
   tickWeather(now)
   renderRoom(now)
-}, 100)
+}
+setInterval(tick, 100)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick() })
 
 setInterval(() => { if (selected !== null) select(selected) }, 1000) // the durations of the panel; redrawn only when one changes
 

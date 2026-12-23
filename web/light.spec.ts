@@ -33,3 +33,16 @@ describe('light', () => {
     expect(at(0, 0)).toBe(0)
   })
 })
+
+test('tint gives every value of a channel what multiplying it gives, and leaves an empty pixel alone', () => {
+  for (const mul of [[0.31, 0.42, 0.77], [1, 0.9, 0.5], [1.2, 1, 1]] as const) {
+    const p = new Painter(256, 2)
+    for (let v = 0; v < 256; v++) {
+      p.data.set([v, 255 - v, (v * 7) % 256, v % 2 === 0 ? 255 : 90], v * 4)
+      p.data.set([v, v, v, 0], (256 + v) * 4)
+    }
+    const want = p.data.map((v, i) => (i >= 1024 || i % 4 === 3 ? v : v * (mul[i % 4] as number)))
+    tint(p, mul)
+    expect(p.data).toEqual(want)
+  }
+})

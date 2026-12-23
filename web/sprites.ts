@@ -37,6 +37,21 @@ const hex = (h: string): [number, number, number] => {
   if (!v) { v = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; HEX.set(h, v) }
   return v
 }
+// The same colour as one opaque pixel of the buffer, bytes in the order of every machine a browser runs on (little-endian).
+const greyed = (r: number, g: number, b: number): number => Math.round(Math.round(0.3 * r + 0.59 * g + 0.11 * b) * 0.75 + 60)
+const word = (r: number, g: number, b: number): number => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
+const WORD = new Map<string, number>()
+const GREY_WORD = new Map<string, number>()
+const wordOf = (h: string, grey: boolean): number => {
+  const known = grey ? GREY_WORD : WORD
+  let v = known.get(h)
+  if (v === undefined) {
+    const [r, g, b] = hex(h)
+    const l = greyed(r, g, b)
+    known.set(h, (v = grey ? word(l, l, l) : word(r, g, b)))
+  }
+  return v
+}
 const shade = (c: string, k: number) => {
   const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k))).toString(16).padStart(2, '0')
   const [r, g, b] = hex(c)
@@ -45,6 +60,7 @@ const shade = (c: string, k: number) => {
 
 export class Painter {
   data: Uint8ClampedArray
+  readonly words: Uint32Array // the same buffer, one number per pixel
   alpha = 1
   grey = false
   ox = 0 // everything is drawn this far to the right and down: whole pixels, 0 by default
@@ -53,6 +69,7 @@ export class Painter {
 
   constructor(readonly w: number, readonly h: number) {
     this.data = new Uint8ClampedArray(w * h * 4)
+    this.words = new Uint32Array(this.data.buffer)
   }
 
   px(x: number, y: number, c: string): void {
@@ -60,18 +77,25 @@ export class Painter {
     y = Math.round(y) + this.oy
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return
     if (this.clip !== null && !this.clip(x, y)) return
-    let [r, g, b] = hex(c)
-    if (this.grey) {
-      const l = Math.round(0.3 * r + 0.59 * g + 0.11 * b)
-      r = g = b = Math.round(l * 0.75 + 60)
+    if (this.alpha === 1) {
+      this.words[y * this.w + x] = wordOf(c, this.grey)
+      return
     }
-    const i = (y * this.w + x) * 4
+    this.blend(y * this.w + x, y * this.w + x, c)
+  }
+
+  // Lays a see-through colour over the pixels `from` to `to` of the buffer.
+  private blend(from: number, to: number, c: string): void {
+    let [r, g, b] = hex(c)
+    if (this.grey) r = g = b = greyed(r, g, b)
     const a = this.alpha
     const d = this.data
-    d[i] = d[i] * (1 - a) + r * a
-    d[i + 1] = d[i + 1] * (1 - a) + g * a
-    d[i + 2] = d[i + 2] * (1 - a) + b * a
-    d[i + 3] = Math.max(d[i + 3], Math.round(255 * a))
+    for (let i = from * 4; i <= to * 4; i += 4) {
+      d[i] = d[i] * (1 - a) + r * a
+      d[i + 1] = d[i + 1] * (1 - a) + g * a
+      d[i + 2] = d[i + 2] * (1 - a) + b * a
+      d[i + 3] = Math.max(d[i + 3], Math.round(255 * a))
+    }
   }
 
   // Darkens what is already painted (the shadows): nothing where nothing is painted.
@@ -104,13 +128,31 @@ export class Painter {
     }
   }
 
+  // Paints the pixels whose middle is inside the shape. Row by row: the middles between the 1st and the 2nd edge crossed are inside, then between the 3rd and the 4th.
   fillPoly(poly: P[], c: string | ((x: number, y: number) => string)): void {
     const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1])
     const x0 = Math.floor(Math.min(...xs)), x1 = Math.ceil(Math.max(...xs))
     const y0 = Math.floor(Math.min(...ys)), y1 = Math.ceil(Math.max(...ys))
+    const colour = typeof c === 'string' && this.alpha === 1 ? wordOf(c, this.grey) : 0
+    const cuts: number[] = []
     for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        if (inside(x + 0.5, y + 0.5, poly)) this.px(x, y, typeof c === 'string' ? c : c(x, y))
+      const py = y + 0.5
+      cuts.length = 0
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i], [xj, yj] = poly[j]
+        if ((yi > py) !== (yj > py)) cuts.push(((xj - xi) * (py - yi)) / (yj - yi) + xi)
+      }
+      cuts.sort((a, b) => a - b)
+      for (let k = 0; k + 1 < cuts.length; k += 2) {
+        const from = Math.max(x0, Math.ceil(cuts[k] - 0.5)), to = Math.min(x1, Math.ceil(cuts[k + 1] - 0.5) - 1)
+        if (typeof c !== 'string' || this.clip !== null) {
+          for (let x = from; x <= to; x++) this.px(x, y, typeof c === 'string' ? c : c(x, y))
+          continue
+        }
+        const row = y + this.oy, a = Math.max(0, from + this.ox), b = Math.min(this.w - 1, to + this.ox)
+        if (row < 0 || row >= this.h || a > b) continue
+        if (this.alpha === 1) this.words.fill(colour, row * this.w + a, row * this.w + b + 1)
+        else this.blend(row * this.w + a, row * this.w + b, c)
       }
     }
   }
@@ -549,6 +591,13 @@ const SEAT_ITEMS = DESKS.map((_, i) => deskItems(i))
 type DeskState = { seat: number; mode: ScreenMode; clock: number; night: boolean; typing: { t: number; skin: string } | null; accent: string | null }
 
 function desk(p: Painter, gx: number, gy: number, o: DeskState): void {
+  stamp(p, `desk:${o.seat}:${o.night}:${o.accent}`, (q) => deskBody(q, gx, gy, o))
+  screen(p, gx, gy, o.mode, o.clock)
+  stamp(p, `things:${o.seat}:${o.night}`, (q) => { for (const it of SEAT_ITEMS[o.seat] as DeskItem[]) if (it !== 'lamp') deskItem(q, gx, gy, it, o.seat, o.night) })
+  if (o.typing) typist(p, gx, gy, o.typing)
+}
+
+function deskBody(p: Painter, gx: number, gy: number, o: DeskState): void {
   const items = SEAT_ITEMS[o.seat] as DeskItem[]
   for (const [lx, ly] of [[0.05, 0.75], [1.8, 0.75], [1.8, 0.05]]) p.box(gx + lx, gy + ly, 0.15, 0.15, 0, 9, C.leg, C.leg, C.leg)
   p.box(gx, gy, 2, 0.95, 9, 3, C.deskTop, C.deskL, C.deskR)
@@ -561,11 +610,10 @@ function desk(p: Painter, gx: number, gy: number, o: DeskState): void {
   p.box(gx + 1.5, gy + 0.12, 0.45, 0.25, 12, 1, top, shell, dark)
   p.box(gx + 1.65, gy + 0.2, 0.15, 0.1, 13, 3, shell, shell, dark)
   p.box(gx + 1.45, gy + 0.15, 0.55, 0.12, 16, 8, top, C.mon, dark, o.accent ?? INK)
-  screen(p, gx, gy, o.mode, o.clock)
-  for (const it of items) if (it !== 'lamp') deskItem(p, gx, gy, it, o.seat, o.night)
-  if (!o.typing) return
+}
+
+function typist(p: Painter, gx: number, gy: number, { t, skin }: NonNullable<DeskState['typing']>): void {
   // the typist's forearms come from behind the monitor side of the desk: the hands hover over the back of the keyboard, one up while the other is down
-  const { t, skin } = o.typing
   const f = typingHand(t)
   for (const [u, up] of [[0.33, f === 0], [0.68, f === 1]] as const) {
     const [hx, hy] = at(gx + u, gy + 0.1, 14)
@@ -624,26 +672,58 @@ function shelf(p: Painter, gx: number, gy: number): void {
   }
 }
 
+// ---------- stamps ----------
+// A piece of furniture that always looks the same is drawn once, alone, and its pixels are kept: after that it is copied, in its turn in the depth order.
+// Only for opaque pieces: one that lets the floor show through depends on what is under it. `key` names everything the look and the place depend on.
+type Stamp = { at: number[]; runs: Uint32Array[] } // runs of pixels: where each starts in the buffer
+export const stamps = { kept: new Map<string, Stamp>(), perFrame: 1, left: 0 } // one a frame, from the second frame on: the first picture of a page does not wait for them
+let blank: Painter | null = null
+function stamp(p: Painter, key: string, draw: (p: Painter) => void): void {
+  // a piece that falls into place, fades or is cut by the lift doors is drawn for that moment only
+  if (p.alpha !== 1 || p.grey || p.clip !== null || p.ox !== 0 || p.oy !== 0 || p.w !== CANVAS_W || p.h !== CANVAS_H) return draw(p)
+  let s = stamps.kept.get(key)
+  if (!s) {
+    if (stamps.left <= 0) return draw(p)
+    stamps.left--
+    blank ??= new Painter(CANVAS_W, CANVAS_H)
+    draw(blank)
+    stamps.kept.set(key, (s = cut(blank)))
+    blank.data.fill(0)
+  }
+  for (let i = 0; i < s.at.length; i++) p.words.set(s.runs[i] as Uint32Array, s.at[i])
+}
+function cut(p: Painter): Stamp {
+  const s: Stamp = { at: [], runs: [] }
+  for (let i = 0; i < p.words.length; i++) {
+    if (p.words[i] === 0) continue
+    const from = i
+    while (i < p.words.length && p.words[i] !== 0) i++
+    s.at.push(from)
+    s.runs.push(p.words.slice(from, i))
+  }
+  return s
+}
+
 type Item = { depth: number; draw: () => void }
 const DECOR: ((p: Painter, steamFrame: number | null) => Item)[] = [
-  (p) => ({ depth: 1.2, draw: () => shelf(p, 0.05, 0.1) }),
-  (p, steamFrame) => ({ depth: 14.9, draw: () => coffee(p, 14.1, 0.15, steamFrame) }),
-  (p) => ({ depth: 13.5, draw: () => plant(p, 12.2, 0.3, false) }),
-  (p) => ({ depth: 5.5, draw: () => plant(p, 4.2, 0.25, false) }),
-  (p) => ({ depth: 13.5, draw: () => plant(p, 0.25, 12.2, true) }),
+  (p) => ({ depth: 1.2, draw: () => stamp(p, 'shelf', (q) => shelf(q, 0.05, 0.1)) }),
+  (p, steamFrame) => ({ depth: 14.9, draw: () => (steamFrame === null ? stamp(p, 'coffee', (q) => coffee(q, 14.1, 0.15)) : coffee(p, 14.1, 0.15, steamFrame)) }),
+  (p) => ({ depth: 13.5, draw: () => stamp(p, 'plant:0', (q) => plant(q, 12.2, 0.3, false)) }),
+  (p) => ({ depth: 5.5, draw: () => stamp(p, 'plant:1', (q) => plant(q, 4.2, 0.25, false)) }),
+  (p) => ({ depth: 13.5, draw: () => stamp(p, 'plant:2', (q) => plant(q, 0.25, 12.2, true)) }),
 ]
 
 // The lounge corner on every floor; the hall adds its counter, its coffee bar, the football and ping-pong tables and the arcade cabinet.
 function loungeItems(p: Painter, floor: number, items: Item[], now: number, game: 0 | 1 | 2 | null): void {
   const mid = (b: Block): number => b.gx + b.w / 2 + b.gy + b.d / 2
-  items.push({ depth: mid(LOUNGE.sofa), draw: () => sofa(p, LOUNGE.sofa) })
-  items.push({ depth: mid(LOUNGE.table), draw: () => lowTable(p, LOUNGE.table) })
-  for (const pl of LOUNGE.plants) items.push({ depth: pl.gx + pl.gy + 1, draw: () => plant(p, pl.gx + 0.2, pl.gy + 0.2, false) })
+  items.push({ depth: mid(LOUNGE.sofa), draw: () => stamp(p, 'sofa', (q) => sofa(q, LOUNGE.sofa)) })
+  items.push({ depth: mid(LOUNGE.table), draw: () => stamp(p, 'low-table', (q) => lowTable(q, LOUNGE.table)) })
+  LOUNGE.plants.forEach((pl, i) => items.push({ depth: pl.gx + pl.gy + 1, draw: () => stamp(p, `lounge-plant:${i}`, (q) => plant(q, pl.gx + 0.2, pl.gy + 0.2, false)) }))
   if (floor !== 0) return
-  items.push({ depth: mid(HALL.counter), draw: () => counter(p, HALL.counter) })
-  items.push({ depth: mid(HALL.bar), draw: () => bar(p, HALL.bar) })
-  items.push({ depth: mid(HALL.football), draw: () => foosball(p, HALL.football) })
-  items.push({ depth: mid(HALL.pingpong), draw: () => gameTable(p, HALL.pingpong, '#2c5fa8', '#234c86', '#1b3b69') })
+  items.push({ depth: mid(HALL.counter), draw: () => stamp(p, 'counter', (q) => counter(q, HALL.counter)) })
+  items.push({ depth: mid(HALL.bar), draw: () => stamp(p, 'bar', (q) => bar(q, HALL.bar)) })
+  items.push({ depth: mid(HALL.football), draw: () => stamp(p, 'football', (q) => foosball(q, HALL.football)) })
+  items.push({ depth: mid(HALL.pingpong), draw: () => stamp(p, 'pingpong', (q) => gameTable(q, HALL.pingpong, '#2c5fa8', '#234c86', '#1b3b69')) })
   items.push({ depth: mid(HALL.arcade), draw: () => arcade(p, HALL.arcade, now, game) })
 }
 
@@ -1109,10 +1189,10 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     if (lv <= 0) return
     roomWalls(p, r, lv, items, shut.has(r))
     const t = TABLES[r] as GridPt
-    items.push({ depth: t.gx + 1 + t.gy + 0.5, draw: () => { p.alpha = lv; meetingTable(p, t); p.alpha = 1 } })
+    items.push({ depth: t.gx + 1 + t.gy + 0.5, draw: () => { p.alpha = lv; stamp(p, `meeting:${r}`, (q) => meetingTable(q, t)); p.alpha = 1 } })
     for (let k = 0; k < MEETING_SEATS; k++) {
       const at0 = (CHAIRS[r] as GridPt[])[k] as GridPt
-      items.push({ depth: at0.gx + at0.gy - 0.05, draw: () => { p.alpha = lv; chair(p, at0.gx, at0.gy); p.alpha = 1 } })
+      items.push({ depth: at0.gx + at0.gy - 0.05, draw: () => { p.alpha = lv; stamp(p, `chair:${r}:${k}`, (q) => chair(q, at0.gx, at0.gy)); p.alpha = 1 } })
     }
   })
   for (const a of scene.actors.values()) {
@@ -1228,5 +1308,6 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     }
     plane(p, x - 4, y - 4, b[0] < a[0])
   }
+  stamps.left = stamps.perFrame // for the next frame
   return hits
 }
