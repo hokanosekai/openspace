@@ -77,11 +77,11 @@ Security, before the first remote byte:
 
 Every coding agent in the office, not only three.
 
-Read in the official docs on 2026-12-22. Only OpenCode was also checked in its own binary (2.6.6). Nothing has been recorded from a live session yet, and a doc can be wrong: each agent starts with a spike, as Codex and Antigravity did.
+Read in the official docs on 2026-12-22. Only OpenCode has been recorded from live sessions since (`docs/spikes/opencode.md`). A doc can be wrong: each agent starts with a spike.
 
 | Agent | How it plugs in | Permission asked | Subagents | Context | Notes |
 |---|---|---|---|---|---|
-| [OpenCode](https://opencode.ai/docs/build/plugins/server/) | server plugin, event stream | `permission.asked` | child sessions | tokens and cost per session | title and model too |
+| [OpenCode](https://opencode.ai/docs/build/plugins/server/) | plugin in the terminal, event stream | `permission.asked` | child sessions | tokens and cost per session | title and model too |
 | [Qwen Code](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/hooks.md) | command hooks | `PermissionRequest` | start and stop | tokens and window, on `Stop` | the closest to Claude Code |
 | [Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-reference) | command hooks, `~/.copilot/hooks/` | `notification` | start and stop, not for `general-purpose` | not in the hooks, tokens in its local database | |
 | [Pi](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/extensions.md) | TypeScript extension | only prompts of extensions | none seen | `getContextUsage()` | session name, model, thinking level |
@@ -102,7 +102,6 @@ Before the second new agent, make adding one cheap: today the name, the colour, 
 
 Open questions:
 
-- OpenCode runs its sessions in one server, so the process says nothing about one session. Use its own end events.
 - With fourteen agents, colours stop being enough. The badge has to do the work.
 - An agent that also reads Claude Code's hooks could announce the same session twice.
 
