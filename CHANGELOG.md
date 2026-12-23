@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- OpenCode sessions in the office, in pink: tools, subagents, permissions and questions, title, model, effort, branch, context and cost. Install it with `./install.sh --opencode`.
+- openspace no longer needs Claude Code. The token and the saved office move from `~/.claude/openspace` to `~/.local/state/openspace` (`install.sh` does it), and `./install.sh --claude` installs the Claude Code plugin, as the other options do for their agent.
+- `OPENSPACE_DIR` replaces `CLAUDE_CONFIG_DIR` as the way to move that folder.
+- An agent the page does not know shows in grey under its own id. It used to be refused.
+
 ## 0.11.1
 
 - The lift opens its doors when somebody takes it or comes out of it, with a lit cabin behind them.

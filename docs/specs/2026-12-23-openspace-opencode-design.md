@@ -54,19 +54,28 @@ Today the name of an agent is in `shared/wire.ts`, its colour and badge in `web/
 
 The next agent is then a row, an adapter and an installer option.
 
-## 5. Files
+## 5. No agent is required
+
+The token and the saved office were in `~/.claude/openspace`, so an office for Codex and OpenCode alone still made a folder for Claude Code.
+
+- They live in `~/.local/state/openspace`, or in `OPENSPACE_DIR`. `install.sh` stops the daemon, moves the old files, starts it: same token, same office, the browser stays paired.
+- The Claude Code mod looks in the new folder, then in the old one, because it can be updated before the script runs again.
+- `./install.sh --claude` installs the Claude Code plugin from the clone. Without an option, the daemon alone.
+
+## 6. Files
 
 | File | Change |
 |---|---|
 | `shared/agents.ts` (new) | the table, the neutral row |
 | `shared/wire.ts`, `web/agents.ts`, `web/panel.ts`, `web/sprites.ts`, `daemon/store.ts` | read the table |
-| `shared/tools.ts` | `question` waits. OpenCode's `read`, `grep`, `glob`, `webfetch` and `websearch` send the avatar where Claude Code's do |
+| `shared/tools.ts` | `question` waits. OpenCode's `read`, `grep`, `glob`, `webfetch` and `websearch` send the avatar where Claude Code's do, and its edits and shell calls show the same bubble and screen |
 | `adapters/opencode.ts` (new) | events to wire events. Pure |
 | `agents/opencode/tui.ts` (new) | the plugin: listens, reads the screen, sends |
-| `install.sh` | `--opencode` |
+| `install.sh`, `scripts/` | `--opencode`, `--claude`, the move of the state folder |
+| `daemon/token.ts`, `hooks/register.ts` | the state folder |
 | `README.md`, `docs/ideas.md`, `CHANGELOG.md`, `scripts/screenshots.ts`, three manifests | 0.12.0 |
 
-## 6. Tests
+## 7. Tests
 
 - Mapper, on sanitised recordings: turn, tools, refused permission, question, interrupted turn, background subagent.
 - Two terminals on one server: each reports its own session only.
@@ -74,9 +83,10 @@ The next agent is then a row, an adapter and an installer option.
 - Privacy: the marker test of section 3.
 - Wire: an unknown id is accepted and neutral, a malformed one is refused. A saved state with an unknown agent loads.
 - `install.sh` in a temporary home: link made, link kept, foreign folder left alone.
+- The move: files moved once, a folder in use left alone, nothing foreign deleted.
 - Live: a real session in the office, with a permission, a question, a subagent, `/exit` and a killed client.
 
-## 7. Limits
+## 8. Limits
 
 - The same session open in two terminals is one avatar. When one of them closes, it leaves, then comes back at the next heartbeat of the other.
 - OpenCode's plugin API is young: 2.0 replaced the one of 1.x. The README names the version tested.
