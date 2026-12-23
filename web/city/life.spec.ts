@@ -34,6 +34,21 @@ describe('street life', () => {
     expect(streetAt(T0, DAY, false)).toEqual(streetAt(T0, DAY, false))
     expect(streetAt(T0, DAY, false)).not.toEqual(streetAt(T0 + 20_000, DAY, false))
   })
+  test('moments asked in any order, back in time included, give what each gives on its own', () => {
+    const asks = Array.from({ length: 300 }, (_, i) => ({ t: T0 + ((i * 7919) % 300) * 410, minutes: i % 3 === 0 ? NIGHT : DAY + (i % 2), rainy: i % 5 === 0 }))
+    const other = (): void => { streetAt(T0 + 9e7, 600, true) } // throws away what was kept
+    const alone = asks.map((a) => { other(); return streetAt(a.t, a.minutes, a.rainy) })
+    other()
+    expect(asks.map((a) => streetAt(a.t, a.minutes, a.rainy))).toEqual(alone)
+    const inOrder = asks.map((a, i) => ({ ...a, i })).filter((a) => a.minutes === DAY && !a.rainy).sort((p, q) => q.t - p.t) // backwards, inside one slot too
+    other()
+    for (const a of inOrder) expect(streetAt(a.t, a.minutes, a.rainy)).toEqual(alone[a.i] as ReturnType<typeof streetAt>)
+  })
+  test('what is returned can be changed without changing the next look', () => {
+    const want = structuredClone(streetAt(T0, DAY, false))
+    for (const w of streetAt(T0, DAY, false).people) w.gx = 999
+    expect(streetAt(T0, DAY, false)).toEqual(want)
+  })
   test('the four streets are used, both ways: people on their lines, cars on their side of the road', () => {
     const seen = new Set<string>()
     for (let i = 0; i < 60; i++) {

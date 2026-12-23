@@ -72,31 +72,55 @@ function births(t: number, minutes: number, slotMs: number, back: number, rate: 
   }
 }
 
+// Who is on the way, how they look and where they stop. It only changes when a slot or a minute starts, so it is kept until then: a tick only works out where everybody is.
+type Way = { born: number; v: number; stops: Stop[]; axis: 'x' | 'y'; across: number }
+type Walk = Way & { who: Omit<Person, 'gx' | 'gy' | 'waiting' | 'stride'>; step: number }
+type Drive = Way & { car: Omit<Car, 'gx' | 'gy'> }
+type Plan = { walks: Walk[]; drives: Drive[] }[] // one per street
+let plan: { key: string; streets: Plan } | null = null
+function planOf(t: number, minutes: number, rainy: boolean, warm: number): Plan {
+  const key = [Math.floor(t / PEOPLE_SLOT_MS), Math.floor(t / CAR_SLOT_MS), Math.floor(t / 60_000), minutes, rainy, warm].join()
+  if (plan?.key !== key) plan = { key, streets: STREETS.map((st, n) => planStreet(st, n, t, minutes, rainy, warm)) }
+  return plan.streets
+}
+function planStreet(st: Street, n: number, t: number, minutes: number, rainy: boolean, warm: number): Plan[number] {
+  const walks: Walk[] = [], drives: Drive[] = []
+  const since = (Math.floor(t / PEOPLE_SLOT_MS) * PEOPLE_SLOT_MS) / 1000
+  const crossed = { 1: lanes(st.axis, st.at, 1), [-1]: lanes(st.axis, st.at, -1) }
+  births(t, minutes, PEOPLE_SLOT_MS, reachSlots(WALK_SLOW, PEOPLE_SLOT_MS), peopleRate, `p${n}`, ({ id, dir, born, h }) => {
+    const v = WALK_SLOW + unit(h('v')) * 0.7
+    if (v * (since - born) - LANE_END > LANE_END + 2 * CYCLE * v) return // gone when the slot starts, even with a full wait at both lights
+    const stops = walkStops(born, v, st.axis, crossed[dir], ((Number(id.slice(id.indexOf(':') + 1)) * 3) % SPOTS) * 0.5)
+    const who = { id, street: n, dir, skin: pick(SKIN, h('skin')), hair: pick(HAIR, h('hair')), shirt: pick(SHIRT, h('shirt')), pants: pick(PANTS, h('pants')), umbrella: rainy ? pick(UMBRELLA, h('umb')) : null }
+    walks.push({ who, born, v, stops, axis: st.axis, across: st.walk[dir === 1 ? 0 : 1], step: h('phase') % 4 })
+  })
+  const ahead: Record<number, Stop[]> = { 1: [], [-1]: [] }
+  births(t, minutes, CAR_SLOT_MS, reachSlots(CAR_SLOW, CAR_SLOT_MS) + warm, carRate, `c${n}`, ({ id, dir, born, h }) => {
+    const v = carSpeed(n, dir)
+    const stops = carStops(born, v, st.axis, crossed[dir], ahead[dir] as Stop[])
+    ahead[dir] = stops
+    // each way keeps its side of the road
+    drives.push({ car: { id, street: n, dir, color: pick(CARS, h('color')) }, born, v, stops, axis: st.axis, across: st.at + (st.axis === 'x' ? dir : -dir) * LANE_OFF })
+  })
+  return { walks, drives }
+}
+
 export function streetAt(t: number, minutes: number, rainy: boolean, warm = WARM): StreetState {
   const people: Person[] = [], cars: Car[] = []
   const now = t / 1000
-  STREETS.forEach((st, n) => {
-    const place = (s: number, across: number): { gx: number; gy: number } => (st.axis === 'x' ? { gx: s, gy: across } : { gx: across, gy: s })
-    const crossed = { 1: lanes(st.axis, st.at, 1), [-1]: lanes(st.axis, st.at, -1) }
-    births(t, minutes, PEOPLE_SLOT_MS, reachSlots(WALK_SLOW, PEOPLE_SLOT_MS), peopleRate, `p${n}`, ({ id, dir, born, h }) => {
-      const v = WALK_SLOW + unit(h('v')) * 0.7
-      if (v * (now - born) - LANE_END > LANE_END + 2 * CYCLE * v) return
-      const stops = walkStops(born, v, st.axis, crossed[dir], ((Number(id.slice(id.indexOf(':') + 1)) * 3) % SPOTS) * 0.5)
-      const s = position(born, v, stops, now)
-      if (s > LANE_END) return
-      const still = waiting(born, v, stops, now)
-      people.push({ id, street: n, dir, ...place(dir * s, st.walk[dir === 1 ? 0 : 1]), skin: pick(SKIN, h('skin')), hair: pick(HAIR, h('hair')), shirt: pick(SHIRT, h('shirt')), pants: pick(PANTS, h('pants')), umbrella: rainy ? pick(UMBRELLA, h('umb')) : null, waiting: still, stride: still ? 1 : Math.floor((s * 2 + (h('phase') % 4) + 400) % 2) })
-    })
-    const ahead: Record<number, Stop[]> = { 1: [], [-1]: [] }
-    births(t, minutes, CAR_SLOT_MS, reachSlots(CAR_SLOW, CAR_SLOT_MS) + warm, carRate, `c${n}`, ({ id, dir, born, h }) => {
-      const v = carSpeed(n, dir)
-      const stops = carStops(born, v, st.axis, crossed[dir], ahead[dir] as Stop[])
-      ahead[dir] = stops
-      const s = carAt(born, v, stops, now)
-      // each way keeps its side of the road
-      if (s <= LANE_END && s >= -LANE_END) cars.push({ id, street: n, dir, ...place(dir * s, st.at + (st.axis === 'x' ? dir : -dir) * LANE_OFF), color: pick(CARS, h('color')) })
-    })
-  })
+  const place = (w: Way, s: number): { gx: number; gy: number } => (w.axis === 'x' ? { gx: s, gy: w.across } : { gx: w.across, gy: s })
+  for (const { walks, drives } of planOf(t, minutes, rainy, warm)) {
+    for (const w of walks) {
+      const s = position(w.born, w.v, w.stops, now)
+      if (s > LANE_END) continue
+      const still = waiting(w.born, w.v, w.stops, now)
+      people.push({ ...w.who, ...place(w, w.who.dir * s), waiting: still, stride: still ? 1 : Math.floor((s * 2 + w.step + 400) % 2) })
+    }
+    for (const d of drives) {
+      const s = carAt(d.born, d.v, d.stops, now)
+      if (s <= LANE_END && s >= -LANE_END) cars.push({ ...d.car, ...place(d, d.car.dir * s) })
+    }
+  }
   return { people, cars }
 }
 
