@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -38,13 +38,16 @@ describe('move-state.sh', () => {
     for (const [f, text] of Object.entries(files)) writeFileSync(join(from, f), text, { mode: 0o600 })
     return { from, to, run: () => Bun.spawnSync(['bash', MOVE, from, to]).exitCode }
   }
-  test('moves the token and the office once, private, and removes the empty folder', () => {
+  test('moves the token and the office once, private, and leaves a link where a 0.11 plugin looks', () => {
     const { from, to, run } = setup({ token: 'T', 'state.json': 'S' })
     expect(run()).toBe(0)
     expect([readFileSync(join(to, 'token'), 'utf8'), readFileSync(join(to, 'state.json'), 'utf8')]).toEqual(['T', 'S'])
     expect([statSync(to).mode & 0o777, statSync(join(to, 'token')).mode & 0o777]).toEqual([0o700, 0o600])
-    expect(existsSync(from)).toBe(false)
+    expect([readFileSync(join(from, 'token'), 'utf8'), readdirSync(from), lstatSync(join(from, 'token')).isSymbolicLink()]).toEqual(['T', ['token'], true])
     expect(run()).toBe(0) // nothing left to move
+    expect(readFileSync(join(to, 'token'), 'utf8')).toBe('T')
+    rmSync(join(to, 'token')) // renewed: a dead link is not a token to move
+    expect([run(), existsSync(join(to, 'token'))]).toEqual([0, false])
   })
   test('never replaces a token, never deletes a file it does not know', () => {
     const a = setup({ token: 'old', 'mine.txt': 'x' })

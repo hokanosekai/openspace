@@ -31,8 +31,9 @@ Not shown: `opencode run`, `opencode mini`, the desktop app and the web page. No
 
 - **One plugin, terminal part only.** It runs in the terminal, so its pid is the terminal's. The daemon already removes a session whose pid is gone.
 - **It follows its own sessions.** The plugin hears the events of every terminal. It keeps those of the session on its screen and of its subagents, and drops the rest.
-- **A heartbeat every 15 s**, as the Claude Code mod sends. It repairs whatever was lost.
-- **The daemon does not change its rules.** It learns a new name, and that `question` is a tool that waits for the user.
+- **A heartbeat every 15 s**, as the Claude Code mod sends. It repairs whatever was lost. For that it also lists the running calls.
+- **OpenCode's own state wins.** Every 500 ms the plugin compares the turn, the subagents, the permissions and the questions it follows with what the terminal holds. A cut between the terminal and its server loses events, and nothing else would tell.
+- **One new rule in the daemon.** The table of the agents says who sends a heartbeat: those get the short silence windows, and keep their turn across a long stop of the daemon. It also learns that `question` is a tool that waits for the user.
 - **Never in the way.** Sending has a 500 ms timeout and no retry, nothing waits for it, and every error is swallowed. No toast, no command, no key.
 
 ### Privacy

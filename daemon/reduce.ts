@@ -1,5 +1,6 @@
 // The daemon's state and the deterministic fold of wire events into it (no I/O, the clock is an argument).
 import { MAX_SESSIONS, HALL_SEATS, PID_MAX, SEATS, type AgentKind, type AgentView, type Details, type Effort, type Flight, type Limit, type Mode, type Patch, type RecentEvent, type SessionView, type Status, type WireEvent } from '../shared/wire'
+import { agentRow } from '../shared/agents'
 import { asking } from '../shared/tools'
 import { floorFor, floorsOf, repoKey, type FloorSession } from './floors'
 
@@ -115,7 +116,7 @@ function identify(state: State, s: Session, cwdName: string, label: string | und
 function describe(s: Session, e: Details & { limits?: Limit[] }, now: number): void {
   if (e.title !== undefined) s.title = e.title
   if (e.branch !== undefined) s.branch = e.branch
-  if (e.effort) s.effort = e.effort
+  if (e.effort !== undefined) s.effort = e.effort || undefined
   if (e.mode) s.mode = e.mode
   if (e.limits) {
     s.limits = e.limits
@@ -230,8 +231,8 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
         s.turnActive = false
         s.turnStartedAt = null
         s.failedAt = null
-        // Claude Code background agents can still ask after the main turn ends; the other agents have no such case and may lose the settle
-        if (s.agent !== 'claude-code') s.pendingPerms.clear()
+        // a background subagent can still ask after the main turn ends; without a heartbeat to repair a lost settle, nothing may stay
+        if (!agentRow(s.agent).beats) s.pendingPerms.clear()
         clearTools(s)
         if (e.cost !== undefined) s.cost = e.cost
         else if (e.costAdded) s.cost += e.costAdded
@@ -322,6 +323,10 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
       else {
         s.turnStartedAt = null
         clearTools(s)
+      }
+      if (e.tools) {
+        s.tools = new Map(e.tools.slice(0, CAP).map((t) => [t.id, t.tool]))
+        syncTool(s)
       }
       s.pendingPerms = new Set(e.pendingPerms.slice(0, CAP))
       s.ctxTokens = e.ctxTokens

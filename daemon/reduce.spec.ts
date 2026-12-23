@@ -877,3 +877,19 @@ describe('what the panel tells of a session', () => {
     expect(resolveTo(st, 42, 'API')).toBe(43)
   })
 })
+
+test('the end of a turn drops the waits of an agent without a heartbeat only', () => {
+  for (const [agent, left] of [['codex', 0], ['opencode', 1], ['someone-new', 0]] as const) {
+    const st = emptyState()
+    const e = (body: Body) => ({ agent, pid: 900, sid: 'x', epoch: 0, seq: 0, ...body }) as WireEvent
+    for (const b of [{ kind: 'turn', phase: 'start' }, { kind: 'perm', phase: 'ask', id: 'p', tool: 'x' }, { kind: 'turn', phase: 'end' }] as Body[]) reduce(st, e(b), 1)
+    expect([agent, [...st.sessions.values()][0]?.pendingPerms.size]).toEqual([agent, left])
+  }
+})
+test('an empty effort takes the old one away', () => {
+  const st = emptyState()
+  const e = (effort: 'high' | '') => ({ agent: 'opencode', pid: 900, sid: 'x', epoch: 0, seq: 0, kind: 'session', cwdName: 'a', effort }) as WireEvent
+  reduce(st, e('high'), 1)
+  reduce(st, e(''), 2)
+  expect(view([...st.sessions.values()][0]!)).not.toHaveProperty('effort')
+})

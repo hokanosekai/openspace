@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { PID_MAX, type Body, type WireEvent } from '../shared/wire'
 import { emptyState, reduce, view, type State } from './reduce'
 import { startServer } from './server'
-import { load, MAX_FILE, procSys, save, startTimeOf, type Sys } from './store'
+import { load, MAX_FILE, procSys, save, startTimeOf, type Sys, SHORT_STOP_MS } from './store'
 import { pageSecret } from './token'
 
 const T = 1_800_000_000_000
@@ -290,3 +290,17 @@ test.if(process.platform === 'linux')('a real daemon: events, SIGTERM, start aga
     await p.exited
   }
 }, 20_000)
+
+test('a long stop: an agent with a heartbeat keeps its question and its turn, the heartbeat then says what is left', () => {
+  const st = emptyState()
+  const oc = (body: Body) => ev(body, { agent: 'opencode', pid: 902, sid: 'o1', epoch: 0, seq: 0 })
+  feed(st, T, oc({ kind: 'session', cwdName: 'app' }), oc({ kind: 'turn', phase: 'start' }), oc({ kind: 'tool', phase: 'start', id: 't', tool: 'question' }), oc({ kind: 'perm', phase: 'ask', id: 'f', tool: 'question' }))
+  save(file, st, T, sys)
+  const back = load(file, T + 10 * SHORT_STOP_MS, sys)
+  expect(views(back)[0]).toMatchObject({ status: 'waiting_perm', tool: 'question', turnStartedAt: T })
+  const hb = { kind: 'hb', agents: [], turnActive: true, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'app', model: '' } as const
+  feed(back, T + 11 * SHORT_STOP_MS, oc({ ...hb, tools: [{ id: 'u', tool: 'shell' }] })) // answered during the stop
+  expect(views(back)[0]).toMatchObject({ status: 'working', tool: 'shell' })
+  feed(back, T + 12 * SHORT_STOP_MS, oc(hb))
+  expect(views(back)[0]?.tool).toBe('shell') // a heartbeat without the list says nothing of it
+})

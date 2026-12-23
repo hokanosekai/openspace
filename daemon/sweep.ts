@@ -1,15 +1,16 @@
 // Liveness: a dead pid leaves at once, a silent live one turns stale and leaves later. The daemon's clock decides.
+import { agentRow } from '../shared/agents'
 import { noEffects, PAIR_MS, relayout, remove, resolveTo, type Effects, type Session, type State } from './reduce'
 
 export const STALE_MS = 60_000
 export const GONE_MS = 10 * 60_000
-// Codex and Antigravity send no heartbeat: silence only means the agent waits for the user, so the windows are long.
+// Without a heartbeat (Codex, Antigravity) silence only means the agent waits for the user, so the windows are long.
 export const QUIET_STALE_MS = 15 * 60_000
 export const QUIET_GONE_MS = 30 * 60_000
 export const LATE_MS = 30_000
 
-const staleAfter = (s: Session): number => (s.agent === 'claude-code' ? STALE_MS : QUIET_STALE_MS)
-const goneAfter = (s: Session): number => (s.agent === 'claude-code' ? GONE_MS : QUIET_GONE_MS)
+const staleAfter = (s: Session): number => (agentRow(s.agent).beats ? STALE_MS : QUIET_STALE_MS)
+const goneAfter = (s: Session): number => (agentRow(s.agent).beats ? GONE_MS : QUIET_GONE_MS)
 
 export type Alive = (pid: number) => boolean
 

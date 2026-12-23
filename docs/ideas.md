@@ -96,7 +96,7 @@ Read in the official docs on 2026-12-22. Only OpenCode has been recorded from li
 | [Cline](https://docs.cline.bot/sdk/plugins) | SDK plugin | not seen | not checked | usage in the snapshot | |
 | [Aider](https://aider.chat/docs/usage/notifications.html) | one command when a reply is ready | no | no | no | too little: no start, no tool, no end |
 
-Order: OpenCode, then Qwen Code and Copilot CLI, then the others when somebody uses them.
+Order: OpenCode is in 0.12.0. Next Qwen Code and Copilot CLI, then the others when somebody uses them.
 
 Before the second new agent, make adding one cheap: today the name, the colour, the badge, the adapter and the installer option of an agent live in different files. One table per agent, and an unknown agent gets a neutral colour instead of being refused.
 

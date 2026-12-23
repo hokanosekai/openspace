@@ -131,3 +131,14 @@ describe('agents without a heartbeat', () => {
     expect(statusOf(st.sessions.get(42)!)).toBe('stale')
   })
 })
+
+test('an agent with a heartbeat has the short windows, Claude Code or not', () => {
+  const st = emptyState()
+  reduce(st, { agent: 'opencode', pid: 902, sid: 'o1', epoch: 0, seq: 0, kind: 'session', cwdName: 'r' } as WireEvent, 0)
+  let t = STALE_MS + 1
+  sweep(st, t, t - 5000, () => true)
+  expect(statusOf([...st.sessions.values()][0]!)).toBe('stale')
+  t += GONE_MS + 1
+  sweep(st, t, t - 5000, () => true)
+  expect(st.sessions.size).toBe(0)
+})

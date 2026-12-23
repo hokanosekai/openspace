@@ -18,10 +18,11 @@ const MODEL = { id: 'deepseek-v4-pro', providerID: 'deepseek', variant: 'high' }
 function office(over: Partial<Host> = {}) {
   const sessions = new Map<string, any>()
   const busy = new Set<string>()
+  const lists = { asks: new Map<string, any[]>(), forms: new Map<string, any[]>() }
   const at = { screen: undefined as string | undefined }
   const host: Host = {
     screen: () => at.screen, session: (id) => sessions.get(id), running: (id) => busy.has(id), family: (id) => [...sessions.keys()].filter((k) => k === id || sessions.get(k).parentID === id),
-    asks: () => [], branch: () => ({ provider: 'git', branch: { current: 'main', default: 'main' } }), models: () => [{ id: 'other', providerID: 'deepseek', limit: { context: 5 } }, { ...MODEL, limit: { context: 1_000_000 } }], ...over,
+    asks: (id) => lists.asks.get(id), forms: (id) => lists.forms.get(id), branch: () => ({ provider: 'git', branch: { current: 'main', default: 'main' } }), models: () => [{ id: 'other', providerID: 'deepseek', limit: { context: 5 } }, { ...MODEL, limit: { context: 1_000_000 } }], ...over,
   }
   const t = new Terminal(host, PID, (d) => d.split('/')[2] as string)
   const state = emptyState()
@@ -38,11 +39,22 @@ function office(over: Partial<Host> = {}) {
   }
   const add = (id: string, more: object = {}) => sessions.set(id, { id, model: MODEL, cost: 0.5, title: `Title ${id}`, location: { directory: '/w/app/sub' }, ...more })
   const open = (id: string) => { if (!sessions.has(id)) add(id); at.screen = id; return take(t.look()) }
-  const ev = (type: string, data: object) => take(t.event({ type, data }))
+  // what OpenCode does with the event before a plugin gets it
+  const keep = (type: string, d: any) => {
+    const put = (m: Map<string, any[]>, id: string, x: any) => m.set(id, [...(m.get(id) ?? []), x])
+    const drop = (m: Map<string, any[]>, id: string, gone: string) => { if (m.has(id)) m.set(id, m.get(id)!.filter((x) => x.id !== gone)) }
+    if (type === 'session.execution.started') busy.add(d.sessionID)
+    else if (type.startsWith('session.execution.')) busy.delete(d.sessionID)
+    else if (type === 'permission.asked') put(lists.asks, d.sessionID, d)
+    else if (type === 'permission.replied') drop(lists.asks, d.sessionID, d.requestID)
+    else if (type === 'form.created') put(lists.forms, d.form.sessionID, d.form)
+    else if (type.startsWith('form.')) drop(lists.forms, d.sessionID, d.id)
+  }
+  const ev = (type: string, data: object) => { keep(type, data); return take(t.event({ type, data })) }
   const kinds = (l: WireEvent[]) => l.map((e) => ('phase' in e ? `${e.kind} ${e.phase}` : e.kind))
   const here = () => [...state.sessions.values()].map((s) => s.sid)
   const get = (id: string) => [...state.sessions.values()].find((s) => s.sid === id) as Session
-  return { t, at, sessions, busy, sent, add, open, ev, take, kinds, here, get, look: () => take(t.look()), beat: () => take(t.beat()), close: () => take(t.close()) }
+  return { t, at, state, sessions, busy, lists, keep, sent, add, open, ev, take, kinds, here, get, look: () => take(t.look()), beat: () => take(t.beat()), close: () => take(t.close()) }
 }
 const turn = (o: ReturnType<typeof office>, id: string, how = 'succeeded') => { o.ev('session.execution.started', { sessionID: id }); if (how) o.ev(`session.execution.${how}`, { sessionID: id }) }
 
@@ -96,7 +108,8 @@ describe('the session on screen', () => {
     expect(o.here()).toEqual(['a'])
   })
   test('opened in the middle of its work: turn, subagents and permission are there', () => {
-    const o = office({ asks: (id) => (id === 'k' ? [{ id: 'p', action: 'shell' }] : []) })
+    const o = office()
+    o.lists.asks.set('k', [{ id: 'p', action: 'shell' }])
     o.add('a')
     o.add('k', { parentID: 'a', agent: 'explore', title: 'Look' })
     o.add('old', { parentID: 'a' })
@@ -104,6 +117,49 @@ describe('the session on screen', () => {
     o.open('a')
     const s = o.get('a')
     expect([s.turnActive, [...s.agents.keys()], [...s.pendingPerms]]).toEqual([true, ['k'], ['p']])
+  })
+  test('opened on a question: the hand is up, as a question, until the answer', () => {
+    const o = office()
+    o.add('a')
+    o.busy.add('a')
+    o.open('a')
+    expect(statusOf(o.get('a'))).toBe('working')
+    o.lists.forms.set('a', [{ id: 'f', sessionID: 'a' }]) // OpenCode reads the list a moment later
+    o.look()
+    expect([statusOf(o.get('a')), o.get('a').tool]).toEqual(['waiting_perm', 'question'])
+    expect(o.look()).toEqual([])
+    o.ev('form.replied', { sessionID: 'a', id: 'f' })
+    expect([statusOf(o.get('a')), o.get('a').tool]).toEqual(['working', undefined])
+  })
+  test('the main turn that follows a background subagent keeps the old session', () => {
+    const o = office()
+    o.open('a')
+    turn(o, 'a', '')
+    o.ev('session.created', { sessionID: 'k', parentID: 'a', agent: 'explore', title: 'Look' })
+    o.ev('session.execution.started', { sessionID: 'k' })
+    o.ev('session.execution.succeeded', { sessionID: 'a' })
+    o.open('b')
+    o.ev('session.execution.succeeded', { sessionID: 'k' })
+    o.look()
+    turn(o, 'a', '')
+    o.ev('permission.asked', { sessionID: 'a', id: 'p', action: 'shell' })
+    for (let i = 0; i < 20; i++) o.look()
+    expect(statusOf(o.get('a'))).toBe('waiting_perm')
+    o.ev('session.execution.succeeded', { sessionID: 'a' })
+    expect(o.here()).toEqual(['b'])
+  })
+  test('without such a turn it leaves a few seconds later', () => {
+    const o = office()
+    o.open('a')
+    turn(o, 'a', '')
+    o.ev('session.created', { sessionID: 'k', parentID: 'a' })
+    o.ev('session.execution.started', { sessionID: 'k' })
+    o.ev('session.execution.succeeded', { sessionID: 'a' })
+    o.open('b')
+    o.ev('session.execution.succeeded', { sessionID: 'k' })
+    expect(o.here()).toEqual(['a', 'b'])
+    for (let i = 0; i < 6; i++) o.look()
+    expect(o.here()).toEqual(['b'])
   })
   test('the terminal closes: everybody leaves, once', () => {
     const o = office()
@@ -136,6 +192,66 @@ describe('what it does', () => {
     o.ev('permission.replied', { sessionID: 'k', requestID: 'p', reply: 'once' })
     expect(statusOf(o.get('a'))).toBe('idle')
   })
+  test('and is not asked a second time when that turn ends', () => {
+    const o = office()
+    o.open('a')
+    turn(o, 'a', '')
+    o.ev('session.created', { sessionID: 'k', parentID: 'a' })
+    o.ev('session.execution.started', { sessionID: 'k' })
+    o.ev('permission.asked', { sessionID: 'k', id: 'p', action: 'shell' })
+    const since = o.get('a').waitingSince
+    o.ev('session.execution.succeeded', { sessionID: 'a' })
+    o.look()
+    expect(o.get('a').waitingSince).toBe(since)
+    expect(o.get('a').recent.filter((r) => r.text.startsWith('permission asked')).length).toBe(1)
+  })
+  test('lost events: the next look ends what is over and shows what is there', () => {
+    const o = office()
+    o.open('a')
+    turn(o, 'a', '')
+    o.ev('session.created', { sessionID: 'k', parentID: 'a', agent: 'explore', title: 'Look' })
+    o.ev('session.execution.started', { sessionID: 'k' })
+    o.ev('permission.asked', { sessionID: 'a', id: 'p', action: 'shell' })
+    o.keep('permission.replied', { sessionID: 'a', requestID: 'p' })
+    o.look()
+    expect(statusOf(o.get('a'))).toBe('working')
+    o.keep('session.execution.succeeded', { sessionID: 'k' })
+    o.look()
+    expect(o.get('a').agents.size).toBe(0)
+    o.ev('permission.asked', { sessionID: 'a', id: 'q', action: 'shell' })
+    o.busy.delete('a') // the list keeps its line: OpenCode reads it again only when the session is opened
+    o.look()
+    expect(statusOf(o.get('a'))).toBe('idle')
+    expect(o.look()).toEqual([])
+    o.keep('session.execution.started', { sessionID: 'a' })
+    o.lists.asks.delete('a')
+    o.look()
+    expect(statusOf(o.get('a'))).toBe('working')
+  })
+  test('a subagent that is there but has not started yet stays', () => {
+    const o = office()
+    o.open('a')
+    turn(o, 'a', '')
+    o.ev('session.created', { sessionID: 'k', parentID: 'a', agent: 'explore', title: 'Look' })
+    expect(o.look()).toEqual([])
+    expect(o.kinds(o.ev('session.execution.started', { sessionID: 'k' }))).toEqual([])
+    expect([...o.get('a').agents.keys()]).toEqual(['k'])
+  })
+  test('an OpenCode that does not tell the status: the events decide', () => {
+    const o = office({ running: () => undefined, asks: () => undefined, forms: () => undefined })
+    o.open('a')
+    turn(o, 'a', '')
+    o.ev('permission.asked', { sessionID: 'a', id: 'p', action: 'shell' })
+    o.look()
+    expect(statusOf(o.get('a'))).toBe('waiting_perm')
+  })
+  test('back to a model without an effort: the old one goes', () => {
+    const o = office()
+    o.open('a')
+    o.sessions.get('a').model = { ...MODEL, variant: 'default' }
+    o.look()
+    expect(o.get('a').effort).toBeUndefined()
+  })
   test('an interrupted turn leaves no tool, no wait', () => {
     const o = office()
     o.open('a')
@@ -162,12 +278,13 @@ describe('what it does', () => {
     o.ev('session.step.ended', { sessionID: 'a', tokens: { input: 10, output: 5, reasoning: 1, cache: { read: 100, write: 4 } } })
     o.ev('session.created', { sessionID: 'k', parentID: 'a', agent: 'explore', title: 'Look' })
     o.ev('session.tool.input.started', { sessionID: 'k', id: 'c', name: 'read' })
+    o.ev('session.tool.input.started', { sessionID: 'a', id: 'q', name: 'question' })
     o.ev('permission.asked', { sessionID: 'a', id: 'p', action: 'shell' })
     const fresh = emptyState()
     for (const e of o.beat()) reduce(fresh, e, 1)
     const s = [...fresh.sessions.values()][0] as Session
-    expect({ t: s.turnActive, c: s.ctxTokens, w: s.ctxWindow, cost: s.cost, r: s.repo, m: s.model, p: [...s.pendingPerms], a: [...s.agents.values()].map((x) => [x.type, x.desc, x.tool]) })
-      .toEqual({ t: true, c: 120, w: 1_000_000, cost: 0.5, r: 'app', m: MODEL.id, p: ['p'], a: [['explore', 'Look', 'read']] })
+    expect({ tools: [...s.tools], shown: s.tool, t: s.turnActive, c: s.ctxTokens, w: s.ctxWindow, cost: s.cost, r: s.repo, m: s.model, p: [...s.pendingPerms], a: [...s.agents.values()].map((x) => [x.type, x.desc, x.tool]) })
+      .toEqual({ tools: [['q', 'question']], shown: 'question', t: true, c: 120, w: 1_000_000, cost: 0.5, r: 'app', m: MODEL.id, p: ['p'], a: [['explore', 'Look', 'read']] })
   })
   test('odd shapes say nothing and throw nothing', () => {
     const o = office()

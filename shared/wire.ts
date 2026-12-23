@@ -22,8 +22,8 @@ export const MODES = ['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypa
 export type Mode = (typeof MODES)[number]
 export const effortOf = (v: unknown): Effort | undefined => EFFORTS.find((x) => x === v)
 export const modeOf = (v: unknown): Mode | undefined => MODES.find((x) => x === v)
-// What a tool says of its session beyond its folder. All optional: a missing field keeps the value the daemon has.
-export type Details = { title?: string; branch?: string; effort?: Effort; mode?: Mode }
+// What a tool says of its session beyond its folder. All optional: a missing field keeps the value the daemon has, an empty effort takes it away.
+export type Details = { title?: string; branch?: string; effort?: Effort | ''; mode?: Mode }
 
 // agent missing means claude-code, so an older mod keeps working. pid is the process the hook saw: the session's own for Claude Code, the tool's host process for the others.
 export type Base = { pid: number; sid: string; epoch: number; seq: number; agent?: AgentKind }
@@ -40,7 +40,7 @@ export type Body =
   | { kind: 'tool'; phase: 'start' | 'end'; id: string; tool: string; agentId?: string; to?: string; ok?: false } // ok is sent only when the call failed or was refused
   | { kind: 'msg'; phase: 'in'; agentId?: string }
   | { kind: 'bye'; reason: string }
-  | ({ kind: 'hb'; agents: AgentSnap[]; turnActive: boolean; pendingPerms: string[]; ctxTokens: number; ctxWindow: number; cost: number; cwdName: string; repo?: string; model: string; label?: string; limits?: Limit[] } & Details)
+  | ({ kind: 'hb'; agents: AgentSnap[]; tools?: { id: string; tool: string }[]; turnActive: boolean; pendingPerms: string[]; ctxTokens: number; ctxWindow: number; cost: number; cwdName: string; repo?: string; model: string; label?: string; limits?: Limit[] } & Details)
 export type WireEvent = Base & Body
 
 export type LimitKind = 'five_hour' | 'seven_day'
@@ -92,6 +92,9 @@ function agentsOf(v: unknown): AgentSnap[] {
   })
 }
 
+// The running calls of the main session.
+const toolsOf = (v: unknown): { id: string; tool: string }[] | undefined => (Array.isArray(v) ? v.slice(0, 50).flatMap((x) => { const id = str(x?.id), tool = str(x?.tool); return id && tool ? [{ id, tool }] : [] }) : undefined)
+
 const LIMIT_KINDS: readonly LimitKind[] = ['five_hour', 'seven_day']
 const isLimitKind = (k: unknown): k is LimitKind => LIMIT_KINDS.some((l) => l === k)
 
@@ -112,7 +115,7 @@ export function limitsOf(v: unknown): Limit[] {
   return out
 }
 
-const detailsOf = (o: Record<string, unknown>): Record<string, unknown> => ({ ...opt('title', str(o.title, TITLE_MAX)), ...opt('branch', str(o.branch, BRANCH_MAX)), ...opt('effort', effortOf(o.effort)), ...opt('mode', modeOf(o.mode)) })
+const detailsOf = (o: Record<string, unknown>): Record<string, unknown> => ({ ...opt('title', str(o.title, TITLE_MAX)), ...opt('branch', str(o.branch, BRANCH_MAX)), ...opt('effort', o.effort === '' ? '' : effortOf(o.effort)), ...opt('mode', modeOf(o.mode)) })
 
 function bodyOf(o: Record<string, unknown>): Record<string, unknown> | null {
   switch (o.kind) {
@@ -159,7 +162,7 @@ function bodyOf(o: Record<string, unknown>): Record<string, unknown> | null {
       const pendingPerms = Array.isArray(o.pendingPerms) ? o.pendingPerms.slice(0, 50).flatMap((p) => { const s = str(p); return s ? [s] : [] }) : []
       const limits = limitsOf(o.limits)
       return {
-        kind: 'hb', agents: agentsOf(o.agents), turnActive: o.turnActive === true, pendingPerms,
+        kind: 'hb', agents: agentsOf(o.agents), ...opt('tools', toolsOf(o.tools)), turnActive: o.turnActive === true, pendingPerms,
         ctxTokens: nonNeg(o.ctxTokens) ?? 0, ctxWindow: nonNeg(o.ctxWindow) ?? 0, cost: nonNeg(o.cost) ?? 0,
         cwdName: str(o.cwdName) ?? '', ...opt('repo', str(o.repo, REPO_MAX)), model: str(o.model) ?? '', ...opt('label', str(o.label)),
         ...opt('limits', limits.length > 0 ? limits : undefined), ...detailsOf(o),

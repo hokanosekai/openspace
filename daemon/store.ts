@@ -1,7 +1,7 @@
 // The state on disk, so a restarted daemon shows the same office. A cache of what the page shows: anything wrong in it is dropped, never repaired.
 import { chmodSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 
-import { isAgentKind } from '../shared/agents'
+import { agentRow, isAgentKind } from '../shared/agents'
 import { HALL_SEATS, MAX_SESSIONS, PID_MAX, SEATS, effortOf, limitsOf, modeOf, type AgentView } from '../shared/wire'
 import { repoKey } from './floors'
 import { busy, CAP, emptyState, keyOf, noEffects, RECENT, relayout, syncTool, waits, type Session, type State } from './reduce'
@@ -135,8 +135,8 @@ function unpack(v: unknown, sys: Sys): Session {
 function skipDown(s: Session, down: number, now: number): void {
   s.lastSeen += down
   if (s.staleSince !== null) s.staleSince += down
-  // Claude Code tells all of it again in its next heartbeat. The others have none, so after a long stop nobody knows.
-  if (s.agent === 'claude-code' || down < SHORT_STOP_MS) return
+  // The next heartbeat tells all of it again. Without one, nobody knows after a long stop.
+  if (agentRow(s.agent).beats || down < SHORT_STOP_MS) return
   if (busy(s)) s.idleSince = now
   s.turnActive = false
   s.turnStartedAt = null

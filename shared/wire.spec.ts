@@ -191,3 +191,11 @@ describe('session details', () => {
     for (const k of ['branch', 'effort', 'mode', 'limits']) expect(e).not.toHaveProperty(k)
   })
 })
+
+test('a heartbeat may list the running calls; an empty effort passes', () => {
+  const hb = { pid: 1, sid: 's', epoch: 0, seq: 0, agent: 'opencode', kind: 'hb', effort: '' }
+  expect(parseEvent({ ...hb, tools: [{ id: 'a', tool: 'read', input: 'x' }, null, { id: 3, tool: 'x' }, { id: 'b' }] })).toMatchObject({ tools: [{ id: 'a', tool: 'read' }], effort: '' })
+  expect((parseEvent({ ...hb, tools: [{ id: 'a', tool: 'read', input: 'x' }] }) as any).tools[0]).toEqual({ id: 'a', tool: 'read' })
+  expect((parseEvent({ ...hb, tools: Array(80).fill({ id: 'a', tool: 'b' }) }) as any).tools.length).toBe(50)
+  expect(parseEvent({ ...hb, tools: 'x' })).not.toHaveProperty('tools')
+})

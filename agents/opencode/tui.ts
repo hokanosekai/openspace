@@ -47,9 +47,10 @@ export function hostOf(c: any): Host {
   return {
     screen: () => quiet(() => { const r = c.ui.router.current(); return r?.type === 'session' && typeof r.sessionID === 'string' ? r.sessionID : undefined }),
     session: (id) => quiet(() => c.data.session.get(id)),
-    running: (id) => quiet(() => c.data.session.status(id)) === 'running',
+    running: (id) => { const s = quiet(() => c.data.session.status(id)); return typeof s === 'string' ? s === 'running' : undefined },
     family: (id) => quiet(() => c.data.session.family(id)),
     asks: (id) => quiet(() => c.data.session.permission.list(id)),
+    forms: (id) => quiet(() => c.data.session.form.list(id)),
     branch: (location) => quiet(() => c.data.location.vcs.info(location)),
     models: (location) => quiet(() => c.data.location.model.list(location)),
   }

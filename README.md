@@ -191,11 +191,11 @@ What the page shows (session names, branches, subagent texts, last events) is al
 
 ```
 systemctl --user disable --now openspaced
-rm -rf ~/.local/share/openspace ~/.local/bin/openspaced ~/.local/bin/openspace-hook ~/.config/systemd/user/openspaced.service ~/.local/state/openspace
+rm -rf ~/.local/share/openspace ~/.local/bin/openspaced ~/.local/bin/openspace-hook ~/.config/systemd/user/openspaced.service ~/.local/state/openspace ~/.claude/openspace
 systemctl --user daemon-reload
 ```
 
-Then `/plugin uninstall openspace@openspace`. The paths above are the defaults: `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `OPENSPACE_DIR` move them.
+Then `/plugin uninstall openspace@openspace`. `~/.claude/openspace` is there only if you had 0.11 or older. The paths above are the defaults: `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `OPENSPACE_DIR` move them.
 
 Remove the Codex, Antigravity and OpenCode plugins as described in their sections.
 
