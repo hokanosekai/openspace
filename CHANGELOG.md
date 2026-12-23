@@ -4,6 +4,7 @@
 
 - OpenCode sessions in the office, in pink: tools, subagents, permissions and questions, title, model, effort, branch, context and cost. Install it with `./install.sh --opencode`.
 - openspace no longer needs Claude Code. The token and the saved office move from `~/.claude/openspace` to `~/.local/state/openspace` (`install.sh` does it), and `./install.sh --claude` installs the Claude Code plugin, as the other options do for their agent.
+- `./install.sh --all` adds every agent found on the machine. Without an option, the script says which ones are not in the office yet.
 - `OPENSPACE_DIR` replaces `CLAUDE_CONFIG_DIR` as the way to move that folder.
 - An agent the page does not know shows in grey under its own id. It used to be refused.
 

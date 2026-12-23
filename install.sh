@@ -2,7 +2,8 @@
 # Installs the openspace daemon for this user: ~/.local/share/openspace, ~/.local/bin/openspaced,
 # ~/.local/bin/openspace-hook (the command the Codex and Antigravity hooks call) and a systemd --user unit,
 # then starts it. Run it again after a mod update or a bun upgrade.
-# Without an option it installs the daemon alone. One option per agent to follow: --claude, --codex, --antigravity, --opencode. None needs another.
+# Without an option it installs the daemon alone, and says which agents of this machine are not followed yet.
+# One option per agent to follow: --claude, --codex, --antigravity, --opencode. None needs another. --all: every agent found.
 set -euo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${XDG_DATA_HOME:-$HOME/.local/share}/openspace"
@@ -21,7 +22,17 @@ for ARG in "$@"; do
     --codex) WITH_CODEX=1 ;;
     --antigravity) WITH_ANTIGRAVITY=1 ;;
     --opencode) WITH_OPENCODE=1 ;;
-    *) echo "openspace: unknown option $ARG (known: --claude, --codex, --antigravity, --opencode)" >&2; exit 2 ;;
+    --all)
+      while read -r AGENT _; do
+        case "$AGENT" in
+          claude) WITH_CLAUDE=1 ;;
+          codex) WITH_CODEX=1 ;;
+          antigravity) WITH_ANTIGRAVITY=1 ;;
+          opencode) WITH_OPENCODE=1 ;;
+        esac
+      done < <(bash "$SRC/scripts/agents.sh")
+      ;;
+    *) echo "openspace: unknown option $ARG (known: --all, --claude, --codex, --antigravity, --opencode)" >&2; exit 2 ;;
   esac
 done
 
@@ -143,3 +154,19 @@ fi
 
 echo "openspace installed. Open this link once in your browser:"
 "$BIN" pair
+
+FOUND=0
+OPTIONS=""
+NAMES=""
+while read -r AGENT FOLLOWED NAME; do
+  FOUND=1
+  if [ "$FOLLOWED" = no ]; then
+    OPTIONS+=" --$AGENT"
+    NAMES+="${NAMES:+, }$NAME"
+  fi
+done < <(bash "$SRC/scripts/agents.sh")
+if [ "$FOUND" = 0 ]; then
+  echo "No agent found on this machine: the office stays empty until you install Claude Code, Codex, Antigravity or OpenCode, then run this again with --all."
+elif [ -n "$OPTIONS" ]; then
+  echo "Found on this machine but not in the office: $NAMES. To add: $SRC/install.sh$OPTIONS"
+fi

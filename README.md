@@ -40,17 +40,19 @@ Each tool gives what it can, and a value it does not give has no row:
 
 ## Install
 
-Linux, with [Bun](https://bun.sh) (found through `mise which bun`, then `PATH`) and systemd `--user`. Clone the repo, then run the script with one option per agent you use:
+Linux, with [Bun](https://bun.sh) (found through `mise which bun`, then `PATH`) and systemd `--user`. Clone the repo and run the script:
 
 ```
 git clone https://github.com/hokanosekai/openspace
 cd openspace
-./install.sh --claude --codex --antigravity --opencode
+./install.sh --all
 ```
 
-No agent needs another one: with Codex and OpenCode only, run `./install.sh --codex --opencode`. Without an option, the script installs the daemon alone. Keep the clone: the Claude Code, Codex and Antigravity plugins are loaded from it.
+`--all` adds the openspace plugin to every agent found on the machine. To choose, use one option per agent instead: `--claude`, `--codex`, `--antigravity`, `--opencode`. No agent needs another one. Without an option, the script installs the daemon alone and tells you which agents are not in the office yet.
 
-The script copies the daemon, builds the page into `~/.local/share/openspace`, writes `~/.local/bin/openspaced` and a user unit, starts it, and prints a pairing link. Open that link in your browser: it works once, for 10 minutes. Run the script again after an update or a Bun upgrade; the options are only needed the first time.
+Keep the clone: the Claude Code and Antigravity plugins are loaded from it.
+
+The script copies the daemon, builds the page into `~/.local/share/openspace`, writes `~/.local/bin/openspaced` and a user unit, starts it, and prints a pairing link. Open that link in your browser: it works once, for 10 minutes. Run the script again after an update or a Bun upgrade; the options are only needed the first time. Codex keeps its own copy of the plugin: run `--codex` again when the changelog says that its hooks changed.
 
 `OPENSPACE_PORT` and `OPENSPACE_DIR` (where the token and the saved office live, `~/.local/state/openspace` by default), if set when you run the script, are written into the unit, the `openspaced` wrapper and the Codex, Antigravity and OpenCode plugins. For Claude Code, set the plugin option `port` too, and keep `OPENSPACE_DIR` in the environment of its sessions.
 

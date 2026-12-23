@@ -60,7 +60,7 @@ The token and the saved office were in `~/.claude/openspace`, so an office for C
 
 - They live in `~/.local/state/openspace`, or in `OPENSPACE_DIR`. `install.sh` stops the daemon, moves the old files, starts it: same token, same office, the browser stays paired.
 - The Claude Code mod looks in the new folder, then in the old one, because it can be updated before the script runs again.
-- `./install.sh --claude` installs the Claude Code plugin from the clone. Without an option, the daemon alone.
+- `./install.sh --claude` installs the Claude Code plugin from the clone, `--all` the plugin of every agent found on the machine. Without an option, the daemon alone, and a line that names the agents not followed yet with the command to add them: a plugin is never added to an agent without being asked.
 
 ## 6. Files
 

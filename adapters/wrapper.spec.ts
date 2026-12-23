@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -55,5 +55,37 @@ describe('move-state.sh', () => {
     const b = setup({ token: 'T', 'mine.txt': 'x' })
     expect(b.run()).toBe(0)
     expect(existsSync(join(b.from, 'mine.txt'))).toBe(true)
+  })
+})
+
+describe('agents.sh', () => {
+  const AGENTS = join(import.meta.dir, '..', 'scripts', 'agents.sh')
+  // A home, the commands it has, the files it has. Only the commands named here and the system ones are on PATH.
+  const look = (commands: string[], files: Record<string, string>, env: Record<string, string> = {}) => {
+    const home = mkdtempSync(join(tmpdir(), 'os agents-'))
+    mkdirSync(join(home, 'bin'))
+    for (const c of ['bash', 'grep']) symlinkSync(Bun.which(c) as string, join(home, 'bin', c))
+    for (const c of commands) writeFileSync(join(home, 'bin', c), '#!/bin/sh\necho started >> "$HOME/started"\n', { mode: 0o755 })
+    for (const [f, text] of Object.entries(files)) { mkdirSync(join(home, f, '..'), { recursive: true }); writeFileSync(join(home, f), text) }
+    const r = Bun.spawnSync([join(home, 'bin', 'bash'), AGENTS], { env: { HOME: home, PATH: join(home, 'bin'), ...Object.fromEntries(Object.entries(env).map(([k, v]) => [k, join(home, v)])) } })
+    expect([r.exitCode, r.stderr.toString(), existsSync(join(home, 'started'))]).toEqual([0, '', false])
+    return r.stdout.toString().trim().split('\n').filter(Boolean)
+  }
+  const ALL = ['claude', 'codex', 'antigravity', 'opencode']
+  test('nothing on the machine, nothing said', () => expect(look([], {})).toEqual([]))
+  test('found, none followed', () => {
+    expect(look(ALL, { '.claude/settings.json': '{}', '.codex/config.toml': '[plugins."other@x"]' })).toEqual(['claude no Claude Code', 'codex no Codex', 'antigravity no Antigravity', 'opencode no OpenCode'])
+  })
+  test('found and followed, a plugin that is turned off included', () => {
+    const files = { '.claude/settings.json': '{"enabledPlugins":{"openspace@openspace":false}}', '.codex/config.toml': '[plugins."openspace@openspace"]\nenabled = true\n', '.gemini/config/plugins/openspace': '', '.config/opencode/plugins/openspace': '' }
+    expect(look(ALL, files).map((l) => l.split(' ')[1])).toEqual(['yes', 'yes', 'yes', 'yes'])
+  })
+  test('the folders the agents were moved to', () => {
+    const files = { 'c/plugins/installed_plugins.json': '{"openspace@openspace":[]}', 'x/config.toml': '[plugins."openspace@openspace"]', 'conf/opencode/plugins/openspace': '' }
+    expect(look(['claude', 'codex', 'opencode'], files, { CLAUDE_CONFIG_DIR: 'c', CODEX_HOME: 'x', XDG_CONFIG_HOME: 'conf' }).map((l) => l.split(' ')[1])).toEqual(['yes', 'yes', 'yes'])
+  })
+  test('Antigravity without its command: its folder is enough, the one of Gemini CLI is not', () => {
+    expect(look([], { '.gemini/antigravity/x': '' })).toEqual(['antigravity no Antigravity'])
+    expect(look([], { '.gemini/settings.json': '{}' })).toEqual([])
   })
 })
