@@ -1,29 +1,51 @@
 // The shared secret between the mods and the daemon: one file, 0600, in a 0700 folder.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export function configDir(env: Record<string, string | undefined> = process.env): string {
   return join(env.CLAUDE_CONFIG_DIR || join(env.HOME ?? '', '.claude'), 'openspace')
 }
 
+// The token in the file: null when there is no file, '' when it holds something else.
+function readToken(file: string): string | null {
+  let t: string
+  try {
+    t = readFileSync(file, 'utf8').trim()
+  } catch (err) {
+    if ((err as { code?: string }).code === 'ENOENT') return null
+    throw err
+  }
+  if (!/^[0-9a-f]{64}$/.test(t)) return ''
+  chmodSync(file, 0o600)
+  return t
+}
+
 export function ensureToken(dir: string): string {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   chmodSync(dir, 0o700)
   const file = join(dir, 'token')
-  if (existsSync(file)) {
-    const t = readFileSync(file, 'utf8').trim()
-    if (/^[0-9a-f]{64}$/.test(t)) {
-      chmodSync(file, 0o600)
-      return t
-    }
-  }
+  const found = readToken(file)
+  if (found) return found
   const t = randomBytes(32).toString('hex')
   const tmp = join(dir, `token.${process.pid}.${randomBytes(4).toString('hex')}.tmp`)
   writeFileSync(tmp, `${t}\n`, { mode: 0o600, flag: 'wx' })
   chmodSync(tmp, 0o600)
-  renameSync(tmp, file)
-  return t
+  if (found === '') {
+    renameSync(tmp, file)
+    return t
+  }
+  // The daemon and `openspaced pair` start together at the first install: a link never replaces a file, so the first one wins and the other takes its token.
+  try {
+    linkSync(tmp, file)
+    return t
+  } catch (err) {
+    const first = (err as { code?: string }).code === 'EEXIST' ? readToken(file) : null
+    if (first) return first
+    throw err
+  } finally {
+    rmSync(tmp, { force: true })
+  }
 }
 
 // What the page's cookie holds: made from the token, never the token itself. The browser sends a cookie of 127.0.0.1 to every port there, so it must open the page's routes only, never /ingest. A new token makes a new one.

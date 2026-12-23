@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { chmodSync, mkdtempSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -14,6 +14,16 @@ describe('token', () => {
     expect(statSync(dir).mode & 0o777).toBe(0o700)
     expect(ensureToken(dir)).toBe(a)
   })
+  test('processes that start together all get the token of the file', async () => {
+    const code = `const { ensureToken } = await import(${JSON.stringify(join(import.meta.dir, 'token.ts'))}); const [dir, at] = process.argv.slice(-2); while (Date.now() < Number(at)); process.stdout.write(ensureToken(dir))`
+    for (let round = 0; round < 5; round++) {
+      const dir = join(mkdtempSync(join(tmpdir(), 'os-tok-')), 'openspace')
+      const at = String(Date.now() + 250)
+      const got = await Promise.all([0, 1, 2, 3].map(() => new Response(Bun.spawn([process.execPath, '-e', code, dir, at]).stdout).text()))
+      expect(new Set(got)).toEqual(new Set([readFileSync(join(dir, 'token'), 'utf8').trim()]))
+      expect(readdirSync(dir)).toEqual(['token'])
+    }
+  }, 20_000)
   test('configDir follows CLAUDE_CONFIG_DIR, else ~/.claude', () => {
     expect(configDir({ CLAUDE_CONFIG_DIR: '/c', HOME: '/h' })).toBe('/c/openspace')
     expect(configDir({ HOME: '/h' })).toBe('/h/.claude/openspace')
