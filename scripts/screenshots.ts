@@ -9,7 +9,7 @@ const OUT = join(ROOT, 'docs', 'images')
 const TMP = mkdtempSync(join(tmpdir(), 'openspace-shots-'))
 const PORT = '17493'
 const BASE = `http://127.0.0.1:${PORT}`
-const env = { ...process.env, CLAUDE_CONFIG_DIR: join(TMP, 'conf'), OPENSPACE_PORT: PORT, OPENSPACE_PUBLIC: join(TMP, 'dist') }
+const env = { ...process.env, OPENSPACE_DIR: join(TMP, 'conf', 'openspace'), OPENSPACE_PORT: PORT, OPENSPACE_PUBLIC: join(TMP, 'dist') }
 const started: Bun.Subprocess[] = []
 const start = (cmd: string[], o: { err?: boolean } = {}) => {
   const p = Bun.spawn(cmd, { env, stdout: 'ignore', stderr: o.err ? 'pipe' : 'ignore' })
@@ -32,6 +32,7 @@ const FAKES: Fake[] = [
   { agent: 'antigravity', repo: 'lighthouse', title: 'Sketch the new settings page', branch: 'main', model: 'gemini-4-neon-medium', ctx: [64_000, 0], tool: 'view_file' },
   { repo: 'lighthouse', title: 'Release checklist', branch: 'main', model: SONNET, effort: 'low', cost: 0.31, ctx: [41_000, 1_000_000], tool: 'Bash', perm: true },
   { repo: 'lighthouse', title: 'Review the payment module', branch: 'review/pay', model: CLAUDE, effort: 'high', cost: 6.05, ctx: [402_000, 1_000_000], subagents: [['Explore', 'Map the module'], ['reviewer', 'Check the edge cases'], ['general-purpose', 'Run the test suite']] },
+  { agent: 'opencode', repo: 'lighthouse', title: 'Tidy up the CSS', branch: 'style/tidy', model: 'deepseek-v4-pro', effort: 'high', cost: 0.42, ctx: [120_000, 1_048_576], tool: 'edit' },
   { repo: 'tidepool', title: 'Port the parser to Rust', branch: 'rust', model: CLAUDE, effort: 'xhigh', cost: 9.4, ctx: [530_000, 1_000_000], tool: 'Edit' },
   { agent: 'codex', repo: 'tidepool', title: 'Write the benchmarks', branch: 'bench', model: 'gpt-6.3-astra', effort: 'high', ctx: [99_000, 258_400], tool: 'Bash' },
   { repo: 'postcards', title: 'Translate the emails', branch: 'main', model: 'claude-haiku-5-5', cost: 0.12, ctx: [22_000, 200_000], idle: true },
@@ -53,7 +54,7 @@ async function fill(): Promise<void> {
     await send(f, i, start(['sleep', '120']).pid, [
       { kind: 'session', cwdName: f.repo, repo: f.repo, title: f.title, branch: f.branch, model: f.model, effort: f.effort, mode: f.mode, ...(limits ? { limits: [{ kind: 'five_hour', pct: limits[0] }, { kind: 'seven_day', pct: limits[1] }] } : {}) },
       ...(f.idle ? [] : [{ kind: 'turn', phase: 'start' }]),
-      ...(claude ? [{ kind: 'hb', agents: [], turnActive: !f.idle, pendingPerms: [], ctxTokens: f.ctx[0], ctxWindow: f.ctx[1], cost: f.cost, cwdName: f.repo, model: f.model }] : [{ kind: 'step', ctxTokens: f.ctx[0], ctxWindow: f.ctx[1] }]),
+      ...(f.cost !== undefined ? [{ kind: 'hb', agents: [], turnActive: !f.idle, pendingPerms: [], ctxTokens: f.ctx[0], ctxWindow: f.ctx[1], cost: f.cost, cwdName: f.repo, model: f.model }] : [{ kind: 'step', ctxTokens: f.ctx[0], ctxWindow: f.ctx[1] }]),
       ...['Read', 'Grep'].flatMap((tool, k) => [{ kind: 'tool', phase: 'start', id: `r${k}`, tool }, { kind: 'tool', phase: 'end', id: `r${k}`, tool }]),
       ...(f.tool ? [{ kind: 'tool', phase: 'start', id: 't', tool: f.tool }] : []),
       ...(f.perm ? [{ kind: 'perm', phase: 'ask', id: 't', tool: f.tool }] : []),
@@ -116,8 +117,10 @@ try {
     await Bun.sleep(9000) // everybody walks to their place
     await b.shot(name)
     if (name !== 'office-day') continue
-    for (const [file, title] of [['panel-claude', 'Rework the login flow'], ['panel-codex', 'Speed up the image pipeline'], ['panel-antigravity', 'Sketch the new settings page']] as const) {
-      if (!(await b.js(pick(title)))) throw new Error(`no avatar for "${title}"`)
+    for (const [file, title] of [['panel-claude', 'Rework the login flow'], ['panel-codex', 'Speed up the image pipeline'], ['panel-antigravity', 'Sketch the new settings page'], ['panel-opencode', 'Tidy up the CSS']] as const) {
+      let found = false
+      for (let i = 0; i < 20 && !(found = Boolean(await b.js(pick(title)))); i++) await Bun.sleep(500) // a busy machine draws slowly
+      if (!found) throw new Error(`no avatar for "${title}"`)
       await Bun.sleep(200)
       await b.shot(file, JSON.parse(await b.js(PANEL)))
     }

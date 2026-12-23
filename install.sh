@@ -2,21 +2,26 @@
 # Installs the openspace daemon for this user: ~/.local/share/openspace, ~/.local/bin/openspaced,
 # ~/.local/bin/openspace-hook (the command the Codex and Antigravity hooks call) and a systemd --user unit,
 # then starts it. Run it again after a mod update or a bun upgrade.
-# Options: --codex adds the Codex plugin, --antigravity adds the Antigravity plugin.
+# Without an option it installs the daemon alone. One option per agent to follow: --claude, --codex, --antigravity, --opencode. None needs another.
 set -euo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${XDG_DATA_HOME:-$HOME/.local/share}/openspace"
 BIN="$HOME/.local/bin/openspaced"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 HOOK_BIN="$HOME/.local/bin/openspace-hook"
+STATE="${OPENSPACE_DIR:-$HOME/.local/state/openspace}"
 
+WITH_CLAUDE=0
 WITH_CODEX=0
 WITH_ANTIGRAVITY=0
+WITH_OPENCODE=0
 for ARG in "$@"; do
   case "$ARG" in
+    --claude) WITH_CLAUDE=1 ;;
     --codex) WITH_CODEX=1 ;;
     --antigravity) WITH_ANTIGRAVITY=1 ;;
-    *) echo "openspace: unknown option $ARG (known: --codex, --antigravity)" >&2; exit 2 ;;
+    --opencode) WITH_OPENCODE=1 ;;
+    *) echo "openspace: unknown option $ARG (known: --claude, --codex, --antigravity, --opencode)" >&2; exit 2 ;;
   esac
 done
 
@@ -42,13 +47,15 @@ find "$DEST.new" -name '*.spec.ts' -delete
 rm -f "$DEST.new/adapters/testkit.ts"
 "$BUN" build "$SRC/web/main.ts" --outdir "$DEST.new/dist" --target browser --minify
 cp "$SRC/web/index.html" "$SRC/web/style.css" "$DEST.new/dist/"
+# Built at every install: a link made by an earlier --opencode follows.
+bash "$SRC/scripts/opencode-plugin.sh" "$BUN" "$SRC" "$DEST.new/opencode" "${OPENSPACE_PORT:-7477}" "$STATE/token"
 rm -rf "$DEST"
 mv "$DEST.new" "$DEST"
 
-# Settings the daemon, `openspaced pair` and the mod must agree on: kept from install time.
+# Settings the daemon and `openspaced pair` must agree on: kept from install time.
 WRAP_ENV=""
 UNIT_ENV=""
-for NAME in CLAUDE_CONFIG_DIR OPENSPACE_PORT; do
+for NAME in OPENSPACE_DIR OPENSPACE_PORT; do
   VALUE="${!NAME:-}"
   [ -n "$VALUE" ] || continue
   WRAP_ENV+="export $NAME=$(printf '%q' "$VALUE")"$'\n'
@@ -63,13 +70,13 @@ mkdir -p "$(dirname "$BIN")" "$UNIT_DIR"
 } > "$BIN"
 chmod 755 "$BIN"
 
-# The command the Codex and Antigravity hooks call. They do not inherit CLAUDE_CONFIG_DIR, so the port and the token file are written into it.
-bash "$SRC/scripts/hook-wrapper.sh" "$HOOK_BIN" "$BUN" "$DEST/adapters/hook.ts" "${OPENSPACE_PORT:-7477}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/openspace/token"
+# The command the Codex and Antigravity hooks call. They do not inherit our settings, so the port and the token file are written into it.
+bash "$SRC/scripts/hook-wrapper.sh" "$HOOK_BIN" "$BUN" "$DEST/adapters/hook.ts" "${OPENSPACE_PORT:-7477}" "$STATE/token"
 
 {
   cat <<UNIT
 [Unit]
-Description=openspace: live view of local Claude Code sessions
+Description=openspace: live view of the coding agent sessions on this machine
 
 [Service]
 ExecStart=$BUN $DEST/daemon/main.ts
@@ -86,8 +93,24 @@ UNIT
 } > "$UNIT_DIR/openspaced.service"
 
 systemctl --user daemon-reload
+systemctl --user stop openspaced.service 2>/dev/null || true # it saves the office when it stops
+bash "$SRC/scripts/move-state.sh" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/openspace" "$STATE"
 systemctl --user enable openspaced.service
 systemctl --user restart openspaced.service
+
+if [ "$WITH_CLAUDE" = 1 ]; then
+  if command -v claude >/dev/null 2>&1; then
+    # marketplace add fails when another one has the name: plugin install decides the outcome
+    timeout 60 claude plugin marketplace add "$SRC" </dev/null || echo "openspace: claude plugin marketplace add failed (already added?), trying plugin install anyway." >&2
+    if timeout 60 claude plugin install openspace@openspace </dev/null; then
+      echo "Claude Code: plugin installed. Run /reload-plugins in the sessions that are already open."
+    else
+      echo "openspace: the Claude Code plugin could not be installed (see above). The daemon is installed." >&2
+    fi
+  else
+    echo "openspace: --claude given but claude is not on PATH, skipped." >&2
+  fi
+fi
 
 if [ "$WITH_CODEX" = 1 ]; then
   if command -v codex >/dev/null 2>&1; then
@@ -105,13 +128,16 @@ if [ "$WITH_CODEX" = 1 ]; then
 fi
 
 if [ "$WITH_ANTIGRAVITY" = 1 ]; then
-  PLUGINS="$HOME/.gemini/config/plugins"
-  mkdir -p "$PLUGINS"
-  if [ -e "$PLUGINS/openspace" ] && [ ! -L "$PLUGINS/openspace" ]; then
-    echo "openspace: $PLUGINS/openspace exists and is not a link, left alone." >&2
-  else
-    ln -sfn "$SRC/agents/antigravity" "$PLUGINS/openspace"
-    echo "Antigravity: plugin linked at $PLUGINS/openspace. Restart Antigravity to load it."
+  LINK="$HOME/.gemini/config/plugins/openspace"
+  if bash "$SRC/scripts/link-plugin.sh" "$SRC/agents/antigravity" "$LINK"; then
+    echo "Antigravity: plugin linked at $LINK. Restart Antigravity to load it."
+  fi
+fi
+
+if [ "$WITH_OPENCODE" = 1 ]; then
+  LINK="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/openspace"
+  if bash "$SRC/scripts/link-plugin.sh" "$DEST/opencode" "$LINK"; then
+    echo "OpenCode: plugin linked at $LINK. Restart the terminals that are already open to load it."
   fi
 fi
 

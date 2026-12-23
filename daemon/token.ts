@@ -3,8 +3,9 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export function configDir(env: Record<string, string | undefined> = process.env): string {
-  return join(env.CLAUDE_CONFIG_DIR || join(env.HOME ?? '', '.claude'), 'openspace')
+// The folder of openspace itself, whatever agents are installed: the token and the saved office. hooks/register.ts and install.sh follow the same rule.
+export function stateDir(env: Record<string, string | undefined> = process.env): string {
+  return env.OPENSPACE_DIR || join(env.HOME ?? '', '.local', 'state', 'openspace')
 }
 
 // The token in the file: null when there is no file, '' when it holds something else.

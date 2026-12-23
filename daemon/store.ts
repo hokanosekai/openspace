@@ -1,7 +1,8 @@
 // The state on disk, so a restarted daemon shows the same office. A cache of what the page shows: anything wrong in it is dropped, never repaired.
 import { chmodSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 
-import { AGENT_KINDS, HALL_SEATS, MAX_SESSIONS, PID_MAX, SEATS, effortOf, limitsOf, modeOf, type AgentView } from '../shared/wire'
+import { isAgentKind } from '../shared/agents'
+import { HALL_SEATS, MAX_SESSIONS, PID_MAX, SEATS, effortOf, limitsOf, modeOf, type AgentView } from '../shared/wire'
 import { repoKey } from './floors'
 import { busy, CAP, emptyState, keyOf, noEffects, RECENT, relayout, syncTool, waits, type Session, type State } from './reduce'
 
@@ -102,7 +103,7 @@ function agentOf(v: unknown): AgentView {
 // One saved session, every field checked. Throws Bad.
 function unpack(v: unknown, sys: Sys): Session {
   const o = obj(v)
-  const agent = need(AGENT_KINDS.find((k) => k === o.agent))
+  const agent = need(isAgentKind(o.agent) ? o.agent : undefined)
   const claude = agent === 'claude-code'
   const id = int(o.id), pid = int(o.pid), sid = str(o.sid)
   if (pid === 0 || pid > PID_MAX || (claude ? id !== pid : id <= PID_MAX || sid === '')) throw new Bad()

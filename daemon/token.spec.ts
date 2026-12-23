@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { configDir, ensureToken, sameToken } from './token'
+import { ensureToken, sameToken, stateDir } from './token'
 
 describe('token', () => {
   test('created once with 0600 in a 0700 folder, then reused', () => {
@@ -24,9 +24,9 @@ describe('token', () => {
       expect(readdirSync(dir)).toEqual(['token'])
     }
   }, 20_000)
-  test('configDir follows CLAUDE_CONFIG_DIR, else ~/.claude', () => {
-    expect(configDir({ CLAUDE_CONFIG_DIR: '/c', HOME: '/h' })).toBe('/c/openspace')
-    expect(configDir({ HOME: '/h' })).toBe('/h/.claude/openspace')
+  test('stateDir is a folder of our own, whatever Claude Code uses', () => {
+    expect(stateDir({ OPENSPACE_DIR: '/o', HOME: '/h' })).toBe('/o')
+    expect(stateDir({ CLAUDE_CONFIG_DIR: '/c', HOME: '/h' })).toBe('/h/.local/state/openspace')
   })
   test('sameToken refuses null, other lengths and other values', () => {
     const t = 'a'.repeat(64)

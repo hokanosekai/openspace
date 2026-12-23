@@ -14,6 +14,9 @@ describe('inMeeting', () => {
     expect(inMeeting(s({ status: 'working', tool: 'Agent' }))).toBe(true)
     expect(inMeeting(s({ status: 'working', tool: 'Task' }))).toBe(true)
   })
+  test('OpenCode: a session in its subagent call', () => {
+    expect(inMeeting(s({ status: 'working', tool: 'subagent' }))).toBe(true)
+  })
   test('Codex: a session in collaborationwait_agent with a live subagent', () => {
     expect(inMeeting(s({ status: 'working', tool: 'collaborationwait_agent' }))).toBe(true)
   })

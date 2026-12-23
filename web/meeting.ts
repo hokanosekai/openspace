@@ -3,8 +3,8 @@ import type { SessionView } from '../shared/wire'
 import type { GridPt } from './layout'
 import { SPOTS, meetingSpot } from './spots'
 
-// The tools that only wait on subagents: Agent and Task for Claude Code, collaborationwait_agent for Codex.
-const WAIT_TOOLS = new Set(['Agent', 'Task', 'collaborationwait_agent'])
+// The tools that only wait on subagents: Agent and Task for Claude Code, collaborationwait_agent for Codex, subagent for OpenCode.
+const WAIT_TOOLS = new Set(['Agent', 'Task', 'collaborationwait_agent', 'subagent'])
 
 // A session is in a meeting when it has a live subagent and does nothing else of its own: no tool of its own is running (it ended its turn and waits),
 // or its only running tool is a wait on subagents. Its own tool, with subagents running, sends it back to its desk with them beside it.

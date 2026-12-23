@@ -1,7 +1,9 @@
 // All pixel art, drawn by code into an RGBA buffer: room, furniture, avatars, bubbles, planes. Original sprites.
 import { fnv1a } from '../shared/hash'
-import type { AgentKind, AgentView, SessionView, Status } from '../shared/wire'
-import { drawMark, MARKS } from './agents'
+import { agentRow, type AgentKind } from '../shared/agents'
+import { editing, inShell } from '../shared/tools'
+import type { AgentView, SessionView, Status } from '../shared/wire'
+import { drawMark } from './agents'
 import { arcadeFrame, arcadeGame, arcadeTick, blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, ballAt, drops, mouth, rod, runGait, swing, talkOf, thumb, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
 import { avatarRows, miniRows } from './art'
 import { handAngles } from './clock'
@@ -722,11 +724,11 @@ const GLYPH: Record<string, string[]> = {
 }
 
 export function glyphOf(tool: string): string {
-  if (tool === 'Bash' || tool === 'BashOutput' || tool === 'PowerShell') return 'bash'
-  if (/^(Edit|MultiEdit|Write|NotebookEdit)$/.test(tool)) return 'edit'
-  if (tool === 'Read') return 'read'
-  if (/^Web(Fetch|Search)$/.test(tool)) return 'web'
-  if (tool === 'Grep' || tool === 'Glob') return 'grep'
+  if (inShell(tool)) return 'bash'
+  if (editing(tool)) return 'edit'
+  if (tool === 'Read' || tool === 'read') return 'read'
+  if (/^web(fetch|search)$/i.test(tool)) return 'web'
+  if (/^(grep|glob)$/i.test(tool)) return 'grep'
   return 'dots'
 }
 
@@ -1083,7 +1085,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
       desk(p, d.gx, d.gy, {
         seat: i, mode: s !== undefined && (away.has(s.id) || scene.held(s.id)) && !asleep ? 'saver' : screenMode(s, asleep), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
         typing: typist === undefined ? null : { t: now + phaseOf(typist.id), skin: lookOf(typist.key, typist.family).skin },
-        accent: s === undefined ? null : MARKS[s.agent].accent,
+        accent: s === undefined ? null : agentRow(s.agent).accent,
       })
       p.alpha = 1
     }) })

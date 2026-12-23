@@ -36,12 +36,18 @@ async function guard(f: () => Promise<void>): Promise<void> {
 
 const configDir = async ($: any): Promise<string> => (await $.env.get('CLAUDE_CONFIG_DIR')) || `${await $.env.get('HOME')}/.claude`
 
+// The second place is where the daemon kept it until 0.11: the mod can be updated before install.sh runs again.
 async function readToken($: any): Promise<string> {
-  try {
-    return String(await $.fs.read(`${await configDir($)}/openspace/token`)).trim()
-  } catch {
-    return ''
+  const dir = (await $.env.get('OPENSPACE_DIR')) || `${await $.env.get('HOME')}/.local/state/openspace`
+  for (const file of [`${dir}/token`, `${await configDir($)}/openspace/token`]) {
+    try {
+      const token = String(await $.fs.read(file)).trim()
+      if (token) return token
+    } catch {
+      // not there
+    }
   }
+  return ''
 }
 
 // The name Claude Code keeps for the session (given with /rename, or made from the conversation). Only that field is taken from its file.

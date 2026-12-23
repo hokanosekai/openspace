@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { AGENT_KINDS, AGENT_NAMES, ISLAND_SIZE, ISLANDS, MAX_STR, PID_MAX, SEATS, TASK_MAX, islandOf, parseEvent } from './wire'
+import { AGENT_KINDS } from './agents'
+import { ISLAND_SIZE, ISLANDS, MAX_STR, PID_MAX, SEATS, TASK_MAX, islandOf, parseEvent } from './wire'
 
 const base = { pid: 42, sid: 's1', epoch: 1, seq: 0 }
 
@@ -164,11 +165,11 @@ describe('agent field', () => {
     expect('agent' in (parseEvent(bye) as object)).toBe(false)
     for (const agent of AGENT_KINDS) expect((parseEvent({ ...bye, agent }) as { agent: string }).agent).toBe(agent)
   })
-  test('an unknown or non-string agent rejects the event', () => {
-    for (const agent of ['gemini', '', 'Codex', 7, null, {}, ['codex']]) expect(parseEvent({ ...bye, agent })).toBeNull()
+  test('a malformed agent rejects the event', () => {
+    for (const agent of ['', 'Codex', 'a b', '<b>', '-x', 'x'.repeat(25), 7, null, {}, ['codex']]) expect(parseEvent({ ...bye, agent })).toBeNull()
   })
-  test('every kind has a display name', () => {
-    expect(AGENT_NAMES).toEqual({ 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' })
+  test('an agent we have no row for is accepted', () => {
+    expect(parseEvent({ ...bye, agent: 'new-tool-2' })).toHaveProperty('agent', 'new-tool-2')
   })
   test('PID_MAX is the largest pid the wire accepts', () => {
     expect(PID_MAX).toBe(4194304)

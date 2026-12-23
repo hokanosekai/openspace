@@ -141,7 +141,7 @@ describe('a session that cannot be used is dropped alone', () => {
     ['a text without end', (s) => { s.title = 'x'.repeat(5000) }],
     ['a missing field', (s) => { delete s.turns }],
     ['a negative time', (s) => { s.lastSeen = -1 }],
-    ['an unknown agent', (s) => { s.agent = 'other' }],
+    ['an agent id that is not one', (s) => { s.agent = 'Not one' }],
     ['an unknown effort', (s) => { s.effort = 'huge' }],
     ['an id that is not its pid', (s) => { s.id = 44 }],
     ['no epoch', (s) => { s.epoch = null }],
@@ -261,7 +261,7 @@ test.if(process.platform === 'linux')('a real daemon: events, SIGTERM, start aga
   await probe.stop(true)
   const url = `http://127.0.0.1:${port}`
   const run = async () => {
-    const p = Bun.spawn([process.execPath, join(import.meta.dir, 'main.ts')], { env: { ...process.env, CLAUDE_CONFIG_DIR: conf, OPENSPACE_PORT: String(port) }, stdout: 'ignore', stderr: 'inherit' })
+    const p = Bun.spawn([process.execPath, join(import.meta.dir, 'main.ts')], { env: { ...process.env, OPENSPACE_DIR: join(conf, 'openspace'), OPENSPACE_PORT: String(port) }, stdout: 'ignore', stderr: 'inherit' })
     for (let i = 0; i < 200; i++) {
       if (await fetch(url).then(() => true, () => false)) return p
       await Bun.sleep(25)

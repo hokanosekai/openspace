@@ -1,6 +1,6 @@
 // Living desks: the few things on a desk (seeded by seat), and what its monitor shows (by the tool of the session that sits there).
 import { fnv1a } from '../shared/hash'
-import { toolKind } from '../shared/tools'
+import { editing, inShell, toolKind } from '../shared/tools'
 import type { SessionView } from '../shared/wire'
 import { at } from './proj'
 import type { Painter } from './sprites'
@@ -30,8 +30,8 @@ export function screenMode(s: Pick<SessionView, 'status' | 'tool'> | undefined, 
   if (s.status !== 'working') return 'saver'
   const t = s.tool
   if (!t) return 'scroll'
-  if (/^(Edit|MultiEdit|Write|NotebookEdit)$/.test(t)) return 'code'
-  if (t === 'Bash' || t === 'BashOutput' || t === 'PowerShell') return 'term'
+  if (editing(t)) return 'code'
+  if (inShell(t)) return 'term'
   if (toolKind(t) === 'web') return 'web'
   return 'scroll'
 }

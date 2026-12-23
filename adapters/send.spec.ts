@@ -27,11 +27,11 @@ describe('tokenOf', () => {
     writeFileSync(file, `${TOKEN}\n`)
     expect(tokenOf({ OPENSPACE_TOKEN_FILE: file })).toBe(TOKEN)
   })
-  test('falls back to <config dir>/openspace/token', () => {
+  test('falls back to the token of the state folder', () => {
     const dir = tmp()
     mkdirSync(join(dir, 'openspace'))
     writeFileSync(join(dir, 'openspace', 'token'), `${TOKEN}\n`)
-    expect(tokenOf({ CLAUDE_CONFIG_DIR: dir })).toBe(TOKEN)
+    expect(tokenOf({ OPENSPACE_DIR: join(dir, 'openspace') })).toBe(TOKEN)
   })
   test('an unreadable file gives an empty token, never a throw', () => {
     expect(tokenOf({ OPENSPACE_TOKEN_FILE: join(tmp(), 'missing') })).toBe('')

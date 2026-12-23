@@ -38,8 +38,8 @@ describe('desk slots', () => {
 describe('screenMode', () => {
   const m = (status: 'working' | 'idle' | 'waiting_perm' | 'stale', tool?: string) => screenMode({ status, ...(tool ? { tool } : {}) })
   test('code for edits, a terminal for shells, a page for web tools', () => {
-    for (const t of ['Edit', 'Write', 'NotebookEdit', 'MultiEdit']) expect(m('working', t)).toBe('code')
-    for (const t of ['Bash', 'BashOutput', 'PowerShell']) expect(m('working', t)).toBe('term')
+    for (const t of ['Edit', 'Write', 'NotebookEdit', 'MultiEdit', 'edit', 'write', 'patch']) expect(m('working', t)).toBe('code')
+    for (const t of ['Bash', 'BashOutput', 'PowerShell', 'shell']) expect(m('working', t)).toBe('term')
     for (const t of ['WebFetch', 'WebSearch', 'mcp__claude-in-chrome__navigate']) expect(m('working', t)).toBe('web')
   })
   test('any other work, or thinking, scrolls', () => {

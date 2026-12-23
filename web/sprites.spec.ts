@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { AGENT_KINDS, HALL_SEATS, SEATS, islandOf, type SessionView } from '../shared/wire'
-import { MARKS } from './agents'
+import { AGENT_KINDS, agentRow } from '../shared/agents'
+import { HALL_SEATS, SEATS, islandOf, type SessionView } from '../shared/wire'
 import { CANVAS_H, CANVAS_W, DESKS, HALL, rugColor, TABLES } from './layout'
 import { Scene } from './scene'
 import { arcadeGame, phaseOf, type Pose } from './anim'
@@ -335,7 +335,7 @@ describe('living desks', () => {
   }
   test('the monitor of a desk takes the colour of the tool of its session', () => {
     for (const agent of AGENT_KINDS) {
-      const { accent } = MARKS[agent]
+      const { accent } = agentRow(agent)
       const painted = (f: Painter) => { let n = 0; for (let i = 0; i < f.data.length; i += 4) if ([1, 3, 5].every((c, k) => f.data[i + k] === parseInt(accent.slice(c, c + 2), 16))) n++; return n }
       expect(painted(frame([sv(1, 0, { repo: 'r', agent })]))).toBeGreaterThan(20) // the badge alone has at most 8
       expect(painted(frame([]))).toBe(0)
@@ -1041,4 +1041,9 @@ describe('kept tables', () => {
     expect(rug.length).toBeGreaterThan(200)
     expect(changed(frame(none, keep('absent', 'absent'))).size).toBe(0) // none set: no rug, nothing of the island
   })
+})
+
+test('the bubble of a tool is the same for every agent', () => {
+  for (const [a, b] of [['Edit', 'edit'], ['Write', 'patch'], ['Bash', 'shell'], ['Read', 'read'], ['Grep', 'glob'], ['WebFetch', 'websearch']] as const) expect(glyphOf(b)).toBe(glyphOf(a))
+  expect(glyphOf('question')).toBe('dots')
 })

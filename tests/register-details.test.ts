@@ -10,7 +10,7 @@ test('the heartbeat carries the session name, the branch of a worktree and the e
   let root = '/w/app/src'
   const every: { ms: number; fn: () => void }[] = []
   const files: Record<string, string> = {
-    '/home/me/.claude/openspace/token': 'tok',
+    '/home/me/.local/state/openspace/token': 'tok',
     '/home/me/.claude/sessions/4401.json': JSON.stringify({ pid: 4401, name: 'Fix the lift token=abc123', cwd: '/CANARY', status: 'CANARY' }),
     '/w/app/.git': 'gitdir: /r/.git/worktrees/app\n',
     '/r/.git/worktrees/app/HEAD': 'ref: refs/heads/feat/x\n',

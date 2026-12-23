@@ -2,10 +2,10 @@
 import { join } from 'node:path'
 
 import { startServer } from './server'
-import { configDir, ensureToken } from './token'
+import { ensureToken, stateDir } from './token'
 
 const port = Number(process.env.OPENSPACE_PORT ?? 7477)
-const dir = configDir()
+const dir = stateDir()
 const token = ensureToken(dir)
 
 if (process.argv[2] === 'pair') {

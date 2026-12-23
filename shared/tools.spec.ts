@@ -1,13 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 
-import { toolKind } from './tools'
+import { asking, toolKind } from './tools'
 
 describe('toolKind', () => {
   test('read tools', () => {
-    for (const t of ['Read', 'Grep', 'Glob', 'LS', 'NotebookRead']) expect(toolKind(t)).toBe('read')
+    for (const t of ['Read', 'Grep', 'Glob', 'LS', 'NotebookRead', 'read', 'grep', 'glob']) expect(toolKind(t)).toBe('read')
   })
   test('web tools, browser mcp included', () => {
-    for (const t of ['WebFetch', 'WebSearch', 'mcp__claude-in-chrome__navigate', 'mcp__playwright__browser_click', 'mcp__x__Browser_open']) expect(toolKind(t)).toBe('web')
+    for (const t of ['WebFetch', 'WebSearch', 'webfetch', 'websearch', 'mcp__claude-in-chrome__navigate', 'mcp__playwright__browser_click', 'mcp__x__Browser_open']) expect(toolKind(t)).toBe('web')
+  })
+  test('the tools that wait for an answer', () => {
+    for (const t of ['AskUserQuestion', 'ExitPlanMode', 'question']) expect(asking(t)).toBe(true)
+    for (const t of ['Bash', 'shell', undefined]) expect(asking(t)).toBe(false)
   })
   test('planning tools', () => {
     for (const t of ['EnterPlanMode', 'ExitPlanMode', 'TaskCreate', 'TaskUpdate', 'TodoWrite']) expect(toolKind(t)).toBe('plan')

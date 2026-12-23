@@ -1,7 +1,8 @@
 // The floating detail panel. Text only through textContent.
-import { AGENT_NAMES, type AgentKind, type LimitKind, type SessionView } from '../shared/wire'
+import { agentRow, type AgentKind } from '../shared/agents'
+import { type LimitKind, type SessionView } from '../shared/wire'
 import { asking } from '../shared/tools'
-import { drawMark, MARK_H, MARK_W, MARKS } from './agents'
+import { drawMark, MARK_H, MARK_W } from './agents'
 import { Painter } from './sprites'
 
 const STATUS: Record<SessionView['status'], string> = { working: 'working', waiting_perm: 'waiting for permission', idle: 'idle', stale: 'no signal' }
@@ -52,10 +53,10 @@ function statusText(s: SessionView, now: number): string {
 // The rows of the first block of the panel: who, where, what, how much. A row whose value is not known is left out.
 export function detailsOf(s: SessionView, pseudo: string, now: number): [string, string][] {
   const rows: [string, string][] = [
-    ['Agent', AGENT_NAMES[s.agent]], ['Avatar', pseudo], ['Model', [s.model, s.effort].filter(Boolean).join(' · ')],
+    ['Agent', agentRow(s.agent).name], ['Avatar', pseudo], ['Model', [s.model, s.effort].filter(Boolean).join(' · ')],
     ['Repo', [s.repo, s.branch].filter(Boolean).join(' · ')], ['Folder', s.cwdName === s.repo ? '' : s.cwdName],
     ['Status', statusText(s, now)], ['Mode', s.mode ?? ''],
-    ['Cost', s.agent === 'claude-code' ? `$${s.cost.toFixed(2)}` : 'plan'], ['Quota', quotaOf(s, now)],
+    ['Cost', agentRow(s.agent).cost === 'dollars' ? `$${s.cost.toFixed(2)}` : agentRow(s.agent).cost], ['Quota', quotaOf(s, now)],
     ['Here', `${lasted(now - s.arrivedAt)} · ${counted(s.turns, 'turn')} · ${counted(s.toolCalls, 'tool')}`],
   ]
   return rows.filter(([, v]) => v !== '')
@@ -85,7 +86,7 @@ export function renderPanel(root: HTMLElement, s: SessionView | null, pseudo: st
   const title = headingOf(s, pseudo)
   const h2 = el('h2', '', title)
   h2.title = title // a long name is cut on screen
-  head.style.borderBottomColor = MARKS[s.agent].accent
+  head.style.borderBottomColor = agentRow(s.agent).accent
   head.append(badge(s.agent), h2)
   const close = el('button', 'close', 'x')
   close.setAttribute('aria-label', 'Close the panel')

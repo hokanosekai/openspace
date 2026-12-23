@@ -1,4 +1,7 @@
 // Wire format between the mod and the daemon, and the views the daemon sends to the page.
+import { isAgentKind, type AgentKind } from './agents'
+
+export type { AgentKind }
 export const MAX_STR = 120
 export const TASK_MAX = 80
 export const REPO_MAX = 60
@@ -10,10 +13,6 @@ export const islandOf = (seat: number): number => Math.floor(seat / ISLAND_SIZE)
 
 export type AgentSnap = { agentId: string; type: string; desc: string; tool?: string; task?: string }
 export const PID_MAX = 4194304 // the largest pid Linux hands out: ids above it belong to the daemon
-export const AGENT_KINDS = ['claude-code', 'codex', 'antigravity'] as const
-export type AgentKind = (typeof AGENT_KINDS)[number]
-export const AGENT_NAMES: Readonly<Record<AgentKind, string>> = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' }
-const isAgentKind = (v: unknown): v is AgentKind => AGENT_KINDS.some((k) => k === v)
 
 export const TITLE_MAX = 80
 export const BRANCH_MAX = 60

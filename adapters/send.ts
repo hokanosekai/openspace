@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { configDir } from '../daemon/token'
+import { stateDir } from '../daemon/token'
 import type { WireEvent } from '../shared/wire'
 
 export const TIMEOUT_MS = 500
@@ -15,7 +15,7 @@ export function portOf(env: Env = process.env): number {
 }
 
 export function tokenOf(env: Env = process.env): string {
-  const file = env.OPENSPACE_TOKEN_FILE || join(configDir(env), 'token')
+  const file = env.OPENSPACE_TOKEN_FILE || join(stateDir(env), 'token')
   try {
     return readFileSync(file, 'utf8').trim()
   } catch {
