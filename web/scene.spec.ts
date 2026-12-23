@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { Outcome, Plan, PlanIn } from './idle'
-import { LIFT_POS, seatSpots } from './layout'
+import { LIFT_IN, LIFT_POS, seatSpots } from './layout'
 import { napOf } from './idle'
 import { BOOK_MS, HOLD_CAP_MS, STARTLE_MS, FLIGHT_MS, route, RUN, Scene, SPEED, type Actor, type Helper, type PlanFn } from './scene'
 import { SPOTS, meetingSpot, placeGroups } from './spots'
@@ -14,7 +14,7 @@ describe('Scene', () => {
     const sc = new Scene()
     sc.sync([sv(1, 0)])
     const a = sc.actors.get(1)!
-    expect(a.pos).toEqual(LIFT_POS)
+    expect(a.pos).toEqual(LIFT_IN)
     for (let i = 0; i < 200; i++) sc.step(100)
     expect(a.path.length).toBe(0)
     expect(a.pos).toEqual(seatSpots(0).stand)
@@ -847,7 +847,7 @@ describe('the empty desk', () => {
 
 describe('the floor of an act', () => {
   const homeAt = (id: number, floor: number, repo: string, over: Partial<SessionView> = {}) => sv(id, 0, { floor, repo, ...over })
-  const settleOn = (sc: Scene, m: Map<number, SessionView>) => run(sc, m, 6000)
+  const settleOn = (sc: Scene, m: Map<number, SessionView>) => run(sc, m, 7000)
   test('an act on another floor rides the lift there, and the session keeps its own floor', () => {
     const { sc, m } = liveWith({ plan: planOf({ 1: visit(2) }) }, homeAt(1, 1, 'a'), homeAt(2, 2, 'b'))
     sc.setView(1)
@@ -1127,7 +1127,7 @@ describe('the lift', () => {
     sc.sync([sv(1, 5, { floor: 1 })])
     const a = sc.actors.get(1)!
     expect(a.floor).toBe(1)
-    expect(a.pos).toEqual(LIFT_POS)
+    expect(a.pos).toEqual(LIFT_IN)
     expect(a.path.length).toBeGreaterThan(0)
     run(sc)
     expect(a.pos).toEqual(seatSpots(5).stand)
@@ -1997,7 +1997,7 @@ describe('holds', () => {
     sc.setView(1)
     const a = sc.actors.get(1)!
     expect(sc.held(1)).toBe(false)
-    expect(a.pos).toEqual(LIFT_POS)
+    expect(a.pos).toEqual(LIFT_IN)
     expect(a.path.length).toBeGreaterThan(0)
   })
   test('a held session is not planned: its tool sends nobody anywhere until the hold is over', () => {

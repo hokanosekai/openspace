@@ -80,7 +80,7 @@ describe('the floor being built', () => {
     expect(same(frame(0), frame())).toBe(false)
     expect(same(frame(1500), frame())).toBe(false)
     expect(same(frame(3400), frame())).toBe(false)
-    expect(same(frame(BUILD_MS - 1), frame())).toBe(false) // the last workers are still at the lift
+    expect(same(frame(BUILD_MS - 150), frame())).toBe(false) // the last workers are still at the lift
   })
   test('the scaffold and the workers are drawn while the floor is built, and gone at the end', () => {
     const p = new Painter(CANVAS_W, CANVAS_H)

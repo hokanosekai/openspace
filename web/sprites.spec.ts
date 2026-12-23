@@ -212,6 +212,7 @@ describe('walk, back view, badge', () => {
     const sc = new Scene()
     const m = new Map([[1, sv(1, 5)]])
     sc.sync(m.values())
+    sc.step(400) // out of the lift
     const box = drawFrame(p, sc, m, t).find((h) => h.kind === 'session')!.box // the avatar only: the monitors of the room animate too
     let h = 0
     for (let y = box.y; y < box.y + box.h; y++) for (let x = box.x; x < box.x + box.w; x++) for (let k = 0; k < 3; k++) h = (Math.imul(h, 31) + (p.data[(y * p.w + x) * 4 + k] as number)) | 0

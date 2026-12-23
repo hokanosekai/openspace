@@ -13,6 +13,7 @@ export const CANVAS_H = ORIGIN.y + (RW + RD) * 6 + 14
 // The lift is on the left wall: avatars arrive and leave through it, and change floor through it. The meeting tables (2 by 1 cells, 6 seats each) sit in the strip at the front, each in a walled room.
 export const LIFT_CELL = { x: 0, y: 13 }
 export const LIFT_POS = { gx: 0.5, gy: 13.5 }
+export const LIFT_IN = { gx: -0.6, gy: 13.5 } // in the cabin, behind the wall (gx < 0): a way to the lift ends there, a way out starts there
 
 export type GridPt = { gx: number; gy: number }
 export type Desk = { gx: number; gy: number }

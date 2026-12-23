@@ -51,7 +51,7 @@ describe('movers: arrival', () => {
     expect(sc.movers.map((v) => v.table).sort()).toEqual([0, 1])
     expect(tab(sc, 0, 0, true)).toBe('in')
     expect(sc.held(1)).toBe(true)
-    run(sc, m, 500)
+    run(sc, m, 700) // the doors open first
     for (const v of sc.movers) expect(Math.hypot(v.pos.gx - LIFT_POS.gx, v.pos.gy - LIFT_POS.gy)).toBeGreaterThan(0.5)
     until(sc, m, () => tab(sc, 0, 0, true) === 'set' && tab(sc, 0, 1, true) === 'set')
     until(sc, m, () => !sc.held(1))
@@ -71,7 +71,7 @@ describe('movers: arrival', () => {
   for (const floor of [0, 1]) {
     ISLAND_ORIGINS.forEach((_, k) => {
       if (!islandOnFloor(floor, k)) return
-      test(`floor ${floor} island ${k}: both tables are set within 4.5 s and the session is held until then`, () => {
+      test(`floor ${floor} island ${k}: both tables are set within 4.8 s and the session is held until then`, () => {
         const { sc, m } = floor1({}, floor)
         m.set(1, sv(1, k * ISLAND_SIZE, { repo: 'r', floor }))
         sc.sync(m.values())
@@ -81,7 +81,7 @@ describe('movers: arrival', () => {
           t += 100
           if (!(sc.tableState(floor, k, 0, false) === 'set' && sc.tableState(floor, k, 1, false) === 'set')) expect(sc.held(1)).toBe(true)
         }
-        expect(t).toBeLessThanOrEqual(4500)
+        expect(t).toBeLessThanOrEqual(4800)
         until(sc, m, () => !sc.held(1))
       })
     })

@@ -47,6 +47,7 @@ export class Painter {
   grey = false
   ox = 0 // everything is drawn this far to the right and down: whole pixels, 0 by default
   oy = 0
+  clip: ((x: number, y: number) => boolean) | null = null // when set, px only paints where it says yes
 
   constructor(readonly w: number, readonly h: number) {
     this.data = new Uint8ClampedArray(w * h * 4)
@@ -56,6 +57,7 @@ export class Painter {
     x = Math.round(x) + this.ox
     y = Math.round(y) + this.oy
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return
+    if (this.clip !== null && !this.clip(x, y)) return
     let [r, g, b] = hex(c)
     if (this.grey) {
       const l = Math.round(0.3 * r + 0.59 * g + 0.11 * b)
@@ -244,8 +246,8 @@ export function drawRoom(p: Painter, light: Light = DAY_LIGHT): void {
   const lift: P[] = [at(0, 12.7), at(0, 14.3), at(0, 14.3, 34), at(0, 12.7, 34)]
   p.fillPoly(lift, '#aab2c4')
   p.strokePoly(lift, INK)
-  p.fillPoly([at(0, 12.85, 3), at(0, 13.4, 3), at(0, 13.4, 30), at(0, 12.85, 30)], '#7d869a')
-  p.fillPoly([at(0, 13.6, 3), at(0, 14.15, 3), at(0, 14.15, 30), at(0, 13.6, 30)], '#7d869a')
+  p.fillPoly([at(0, 12.85, 3), at(0, 13.4, 3), at(0, 13.4, 30), at(0, 12.85, 30)], PANEL)
+  p.fillPoly([at(0, 13.6, 3), at(0, 14.15, 3), at(0, 14.15, 30), at(0, 13.6, 30)], PANEL)
   p.line(...at(0, 13.5, 1), ...at(0, 13.5, 33), INK)
   p.fillPoly([at(0, 13.2, 36), at(0, 13.8, 36), at(0, 13.8, 39), at(0, 13.2, 39)], '#ff9a1f')
   const mb: P[] = [at(0, 14.9, 15), at(0, 16.6, 15), at(0, 16.6, 37), at(0, 14.9, 37)]
@@ -273,6 +275,36 @@ export function drawRoom(p: Painter, light: Light = DAY_LIGHT): void {
   p.line(...fC, ...fB, INK)
   p.line(...at(0, 0, WALL), ...at(0, RD, WALL), C.trimd)
   p.line(...at(0, 0, WALL), ...at(RW, 0, WALL), C.trimd)
+}
+
+// ---------- the lift, while its doors are not shut (shut, they are part of the room) ----------
+const PANEL = '#7d869a'
+const DOORWAY = { a: 12.85, mid: 13.5, b: 14.15, top: 30 } // the opening in the left wall, along gy
+const CABIN = 1.1 // cells deep
+const gapOf = (open: number): P[] => {
+  const w = (DOORWAY.b - DOORWAY.mid) * open
+  return [at(0, DOORWAY.mid - w), at(0, DOORWAY.mid + w), at(0, DOORWAY.mid + w, DOORWAY.top), at(0, DOORWAY.mid - w, DOORWAY.top)]
+}
+
+// Through the doorway the eye meets the floor, the side wall on the left or the back wall, whichever comes first behind that pixel. A handrail runs along both walls.
+function cabin(p: Painter, open: number): void {
+  p.fillPoly(gapOf(open), (x, y) => {
+    const gy = (ORIGIN.x - x - 0.5) / 12
+    const z = ORIGIN.y + gy * 6 - y - 0.5
+    const side = gy - DOORWAY.a, ground = z / 12
+    const depth = Math.min(side, ground, CABIN)
+    if (depth === ground) return '#8f7560'
+    const h = z - depth * 12
+    if (h >= 9 && h < 11) return '#a58a5c'
+    return depth === side ? '#d9cba6' : '#f3e8c8'
+  })
+  // the panels, slid into the frame on each side
+  const w = (DOORWAY.b - DOORWAY.mid) * open
+  for (const [a, b, edge] of [[DOORWAY.a, DOORWAY.mid - w, DOORWAY.mid - w], [DOORWAY.mid + w, DOORWAY.b, DOORWAY.mid + w]] as const) {
+    if (b - a > 0.05) p.fillPoly([at(0, a, 3), at(0, b, 3), at(0, b, DOORWAY.top), at(0, a, DOORWAY.top)], PANEL)
+    p.line(...at(0, edge, 0), ...at(0, edge, DOORWAY.top), INK)
+  }
+  p.line(...at(0, DOORWAY.a, DOORWAY.top), ...at(0, DOORWAY.b, DOORWAY.top), INK)
 }
 
 // ---------- rugs (they depend on who sits where, so they are drawn each frame under the furniture) ----------
@@ -995,6 +1027,20 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
   // a table that is being carried away still has its rug under it: the rug goes when the last one is gone, and comes with the first one set (not with the first one carried in)
   const islands = ISLAND_ORIGINS.map((_, k) => (states.some((v, i) => (v === 'set' || v === 'out') && islandOf(i) === k) ? 1 : 0))
   if (opts.build !== undefined && stepAt(opts.build).drops[0] === null) islands.fill(0) // the rug comes with the first island
+  const open = scene.doors.open
+  if (open > 0) cabin(p, open)
+  // Whoever is in the cabin is behind the wall: only what the doorway shows is painted, and the tags and the bubbles wait until it is out.
+  const gap = gapOf(open)
+  const through = (draw: () => void): void => {
+    if (open === 0) return
+    const n = hits.length, o = overlays.length
+    p.clip = (x, y) => inside(x + 0.5, y + 0.5, gap)
+    draw()
+    p.clip = null
+    hits.length = n
+    overlays.length = o
+  }
+  const placed = (w: { pos: GridPt }, draw: () => void): (() => void) => (w.pos.gx < 0 ? () => through(draw) : draw)
   drawRugs(p, floor, repos, islands)
   // The hall shows both rooms; a repo floor the first, and the second only while a meeting is in it. The second room fades in and out like an island.
   const inUse = scene.roomsInUse(floor)
@@ -1015,8 +1061,8 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     p.oy += dz
   })
   if (step === null || step.drops.every((d) => d === 0)) applyMask(p, mask)
-  if (opts.build !== undefined) items.push(...constructionItems(p, opts.build))
-  for (const m of scene.movers) if (m.floor === floor) items.push(...moverItems(p, m, now))
+  if (opts.build !== undefined) items.push(...constructionItems(p, opts.build, through))
+  for (const m of scene.movers) if (m.floor === floor) items.push(...moverItems(p, m, now, through))
   const typists = new Map<number, Actor>() // seat -> whoever types at that desk
   let sipper = false
   for (const a of scene.actors.values()) {
@@ -1076,8 +1122,8 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     const { flip, back } = facingOf(a)
     const pose0 = poseOf(poseIn(scene, a, status, s?.tool, walking))
     const seated = a.place === 'sofa' && !walking && (pose0 === 'magazine' || pose0 === 'phone' || pose0 === 'book' || pose0 === 'talk' || pose0 === 'idle')
-    if (!seated && pose0 !== 'lie') avatarShadow(p, ...at(a.pos.gx, a.pos.gy), 6, 2)
-    items.push({ depth: seated || pose0 === 'lie' ? SOFA_DEPTH : a.pos.gx + a.pos.gy, draw: () => {
+    if (!seated && pose0 !== 'lie' && a.pos.gx >= 0) avatarShadow(p, ...at(a.pos.gx, a.pos.gy), 6, 2)
+    items.push({ depth: seated || pose0 === 'lie' ? SOFA_DEPTH : a.pos.gx + a.pos.gy, draw: placed(a, () => {
       const t = now + phaseOf(a.id)
       const pose = pose0
       if (status === 'stale' || pose === 'nap' || pose === 'lie') { p.alpha = status === 'stale' ? 0.55 : 1; p.grey = status === 'stale' }
@@ -1125,7 +1171,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
       if (status === 'working') { const g = s.tool ? glyphOf(s.tool) : `think${dots(t)}`; overlays.push(() => bubble(p, fx + 10, box.y + 2, g)) }
       if (status === 'waiting_perm' && Math.floor(now / 400) % 3 !== 2) overlays.push(() => bubble(p, fx + 13, box.y - 1, 'bang', '#ff9a1f', INK, '#ffffff'))
       if (status === 'idle' && a.place === 'desk') { const lift = Math.floor(now / 300) % 3; overlays.push(() => zz(p, fx + 8, box.y - 2 - lift)) }
-    } })
+    }) })
   }
   // The ball of a game goes back and forth between the two players, in an arc over the table.
   for (const a of scene.actors.values()) {
@@ -1145,12 +1191,12 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     const look = miniLook(lookOf(h.agentId, h.family))
     const { flip, back } = facingOf(h)
     const walking = h.path.length > 0
-    avatarShadow(p, ...at(h.pos.gx, h.pos.gy), 4, 1.5)
+    if (h.pos.gx >= 0) avatarShadow(p, ...at(h.pos.gx, h.pos.gy), 4, 1.5)
     const badge = s && s.seat !== null ? rugColorOf(repos[islandOf(s.seat)]) ?? look.shirt : look.shirt
     // The left-side spots sort before their own desk: at home, a subagent is drawn just after the desk so its top cannot cover it.
     const desk = s && s.seat !== null && h.place === 'desk' ? (DESKS[s.seat] as (typeof DESKS)[number]) : null
     const depth = desk ? Math.max(h.pos.gx + h.pos.gy, deskDepth(desk) + 0.01) : h.pos.gx + h.pos.gy
-    items.push({ depth, draw: () => {
+    items.push({ depth, draw: placed(h, () => {
       const [x, y] = at(h.pos.gx, h.pos.gy)
       const box = sprite(p, miniRows(back ? 'back' : 'front', walking ? gaitOf(now + phaseOfKey(h.agentId)) : 'stand'), x, y, look, false, flip, 0, false, opts.selected === h.id ? HALO : '', 0.55)
       chestBadge(p, box.x, box.y, badge)
@@ -1159,12 +1205,13 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
       if (kind) box.w += 4
       if (ag.tool) { const g = glyphOf(ag.tool); overlays.push(() => bubble(p, x + 8, box.y + 1, g)) }
       hits.push({ key: `agent:${h.id}:${h.agentId}`, id: h.id, box, label: { x: x + 5, y: box.y - 1 }, name: ag.type, kind: 'agent', status: s?.status ?? 'idle', task: ag.task || ag.desc })
-    } })
+    }) })
   }
   items.sort((a, b) => a.depth - b.depth).forEach((i) => i.draw())
   if (opts.light) {
     tint(p, opts.light.mul)
     if (night > 0.35) nightLights(p, typists, night)
+    if (night > 0.35 && open > 0) glow(p, ...at(0.5, DOORWAY.mid, 2), 15, 8, '#ffe2a0', 0.22 * night * open) // the light of the cabin falls into the room
   }
   if (asleep) tint(p, ASLEEP_MUL)
   overlays.forEach((f) => f())

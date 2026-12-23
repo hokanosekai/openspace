@@ -1,7 +1,8 @@
 // Who is where in the room: actors and subagents walking to their desk, to a spot by kind of work, or to the lift; paper planes in flight.
 import { asking, toolKind } from '../shared/tools'
 import { islandOf, type SessionView } from '../shared/wire'
-import { ISLAND_ORIGINS, islandOnFloor, LIFT_POS, RD, RW, seatSpots, walkableOn, type GridPt } from './layout'
+import { Doors, DOORS_AHEAD_MS } from './doors'
+import { ISLAND_ORIGINS, islandOnFloor, LIFT_IN, LIFT_POS, RD, RW, seatSpots, walkableOn, type GridPt } from './layout'
 import { lookKey, modelFamily, type Family } from './look'
 import { assignRooms, destOf, inMeeting, roomKey, type Slot } from './meeting'
 import { DEFAULTS, freeze, napOf, Planner, slotOf, type Config, type Held, type Outcome, type Plan, type PlanIn } from './idle'
@@ -15,7 +16,7 @@ export const RUN = 2 // the walk back to the desk of a session that works again 
 export const STARTLE_MS = 700 // a sleeper that wakes sits up and holds still this long before it moves
 export const BOOK_MS = 1500 // taking a book from the shelf, or putting it back, takes this long
 export const MOVER_DWELL_MS = 400 // putting a table down, or taking it up
-export const MOVER_SPEED = 5.5 // cells per second: the movers hurry, the farthest table of a floor is set within about 4.5 s of the arrival
+export const MOVER_SPEED = 5.5 // cells per second: the movers hurry, the farthest table of a floor is set within about 4.8 s of the arrival
 export const HOLD_CAP_MS = 5000 // no hold lasts longer than this, whatever asked for it
 export const MOVER_LAG_MS = 500 // the second mover of an island leaves the lift this long after the first, so the two are never one on top of the other
 export const MOVER_CAP_MS = 12_000 // the guard of a session that waits in the lift for its table: it comes out when the table is set, or at the latest then
@@ -83,15 +84,29 @@ const cellOf = (p: GridPt) => ({ x: Math.floor(p.gx), y: Math.floor(p.gy) })
 const same = (a: GridPt, b: GridPt) => a.gx === b.gx && a.gy === b.gy
 const spotKey = (floor: number, i: number): string => `${floor}:${i}`
 
-// The way between two points on a floor: the hall walks over the cells of the desks it has no seats for.
+// The way between two points on a floor: the hall walks over the cells of the desks it has no seats for. A way to the lift goes on into its cabin.
 export function route(from: GridPt, to: GridPt, floor: number): GridPt[] {
   const cells = bfs((x, y) => walkableOn(floor, x, y), cellOf(from), cellOf(to))
   if (!cells) return [{ ...to }]
   const pts = cells.slice(1).map((c) => ({ gx: c.x + 0.5, gy: c.y + 0.5 }))
   pts.pop()
   pts.push({ ...to })
+  if (same(to, LIFT_POS)) pts.push({ ...LIFT_IN })
   return pts
 }
+
+const lengthOf = (w: { pos: GridPt; path: GridPt[] }): number => {
+  let sum = 0
+  let from = w.pos
+  for (const p of w.path) {
+    sum += Math.hypot(p.gx - from.gx, p.gy - from.gy)
+    from = p
+  }
+  return sum
+}
+// It goes to the lift, or it is in the cabin or a cell away from its doors, coming out. Nobody else gets that close (a test walks every way).
+const takesLift = (w: { pos: GridPt; path: GridPt[] }, goingIn: boolean, speed: number): boolean =>
+  goingIn ? lengthOf(w) - (LIFT_POS.gx - LIFT_IN.gx) < (speed * DOORS_AHEAD_MS) / 1000 : w.pos.gx < 0 || Math.hypot(w.pos.gx - LIFT_POS.gx, w.pos.gy - LIFT_POS.gy) < 1
 
 export class Scene {
   actors = new Map<number, Actor>()
@@ -106,6 +121,7 @@ export class Scene {
   private tables = new Map<string, TableState>() // the tables a scene keeps in a state that is not the data's: a table set while its island is empty, absent while its island is used
   private mono = 0 // the clock of the last tick
   movers: Mover[] = [] // on the shown floor only
+  doors: Doors // of the lift, on the shown floor
   private usedPrev = new Map<string, boolean>() // floor:island -> whether it had a seated session at the last tick
   private moverHeld = new Set<number>() // the sessions that wait in the lift for the table of their island
   private still: boolean
@@ -120,6 +136,7 @@ export class Scene {
   // still: no scene at all (reduced motion): the tables follow the data at once.
   constructor(opts: { idle?: Config; plan?: PlanFn; still?: boolean } = {}) {
     this.still = opts.still === true
+    this.doors = new Doors(this.still)
     this.cfg = opts.idle ?? DEFAULTS
     this.planFn = opts.plan ?? ((i) => this.planner.at(i))
   }
@@ -160,7 +177,7 @@ export class Scene {
       }
       if (!a) {
         this.actors.set(s.id, {
-          id: s.id, key: lookKey(s), keyPinned: s.sid !== '', family: modelFamily(s.model), pos: inst ? { ...spot } : { ...LIFT_POS }, path: inst ? [] : route(LIFT_POS, spot, s.floor), target: spot, home: spot,
+          id: s.id, key: lookKey(s), keyPinned: s.sid !== '', family: modelFamily(s.model), pos: inst ? { ...spot } : { ...LIFT_IN }, path: inst ? [] : route(LIFT_IN, spot, s.floor), target: spot, home: spot,
           place: 'desk', spot: null, hyst: new Hysteresis(), leaving: false, floor: s.floor, riding: null, repo: s.repo,
           base: s.floor, act: null, actRepo: null, idleAway: false, run: false, book: false, nap: null, napSpots: [], startle: 0, dwell: 0,
         })
@@ -277,7 +294,22 @@ export class Scene {
     }
   }
 
+  // Somebody goes through the doors of the lift on the shown floor. The builders of a new floor are not walkers of the scene: they get to the lift when the construction ends.
+  private liftBusy(): boolean {
+    const end = this.builds.get(this.view)
+    if (end !== undefined && end - this.mono < DOORS_AHEAD_MS) return true
+    if (this.movers.some((m) => takesLift(m, m.phase === 'back' || m.phase === 'carry', MOVER_SPEED))) return true
+    const on = (w: Actor | Helper): boolean => w.floor === this.view && !this.holds.has(w.id) && takesLift(w, w.leaving || w.riding !== null, 'run' in w && w.run ? SPEED * RUN : SPEED)
+    return [...this.actors.values()].some(on) || [...this.helpers.values()].some(on)
+  }
+
+  // In the cabin, on its way out, with the doors not open yet.
+  private shutIn(w: { pos: GridPt; floor: number }, goingIn: boolean): boolean {
+    return !goingIn && w.pos.gx < 0 && w.floor === this.view && this.doors.open < 1
+  }
+
   step(dtMs: number): void {
+    this.doors.step(dtMs, this.liftBusy())
     this.stepMovers(dtMs)
     const d = (SPEED * dtMs) / 1000
     for (const a of [...this.actors.values()]) {
@@ -285,6 +317,7 @@ export class Scene {
         if (a.leaving) this.actors.delete(a.id) // it left while waiting in the lift: it is invisible, nothing to walk
         continue
       }
+      if (this.shutIn(a, a.leaving || a.riding !== null)) continue
       this.advance(a, a.run ? d * RUN : d)
       if (a.riding !== null && a.path.length === 0) this.arrive(a, a.riding)
       if (a.leaving && a.path.length === 0) this.actors.delete(a.id)
@@ -294,6 +327,7 @@ export class Scene {
         if (h.leaving) this.helpers.delete(key)
         continue
       }
+      if (this.shutIn(h, h.leaving || h.riding !== null)) continue
       this.advance(h, d)
       if (h.riding !== null && h.path.length === 0) this.arrive(h, h.riding)
       if (h.leaving && h.path.length === 0) this.helpers.delete(key)
@@ -404,7 +438,7 @@ export class Scene {
   private startMover(floor: number, k: number, t: number, kind: 'arrive' | 'depart'): void {
     const carrying = kind === 'arrive'
     if (carrying) this.tables.set(tableKey(floor, k, t), 'in')
-    this.movers.push({ floor, island: k, table: t, pos: { ...LIFT_POS }, path: route(LIFT_POS, standOf(k, t, floor), floor), kind, phase: 'walk', wait: 0, carrying, lag: t * MOVER_LAG_MS })
+    this.movers.push({ floor, island: k, table: t, pos: { ...LIFT_IN }, path: route(LIFT_IN, standOf(k, t, floor), floor), kind, phase: 'walk', wait: 0, carrying, lag: t * MOVER_LAG_MS })
   }
 
   private stepMovers(dtMs: number): void {
@@ -414,6 +448,7 @@ export class Scene {
         m.lag -= dtMs
         continue
       }
+      if (this.shutIn(m, m.phase === 'back' || m.phase === 'carry')) continue
       this.advance(m as unknown as Walker, d)
       if (m.path.length > 0) continue
       const key = tableKey(m.floor, m.island, m.table)
@@ -472,13 +507,13 @@ export class Scene {
     if (!a || a.leaving) return
     // out of the lift, to where it was going (its desk, or the place it had been given), subagents too
     if (a.riding === null) {
-      a.pos = { ...LIFT_POS }
-      a.path = route(LIFT_POS, a.target, a.floor)
+      a.pos = { ...LIFT_IN }
+      a.path = route(LIFT_IN, a.target, a.floor)
     }
     for (const h of this.helpers.values()) {
       if (h.id !== id || h.leaving || h.riding !== null) continue
-      h.pos = { ...LIFT_POS }
-      h.path = route(LIFT_POS, h.target, h.floor)
+      h.pos = { ...LIFT_IN }
+      h.path = route(LIFT_IN, h.target, h.floor)
     }
   }
 
@@ -516,7 +551,9 @@ export class Scene {
     this.tables.clear() // a kept table belongs to the floor under its old number: no floor inherits it
     this.view = floor
     this.dropScenes()
-    if (settle) this.settle(floor)
+    if (!settle) return
+    this.settle(floor)
+    this.doors.reset(this.liftBusy())
   }
 
   settle(floor: number): void {
@@ -597,8 +634,8 @@ export class Scene {
     w.riding = null
     w.target = w.home
     if (to === this.view) {
-      w.pos = { ...LIFT_POS }
-      w.path = route(LIFT_POS, w.home, to)
+      w.pos = { ...LIFT_IN }
+      w.path = route(LIFT_IN, w.home, to)
     } else {
       w.pos = { ...w.home }
       w.path = []

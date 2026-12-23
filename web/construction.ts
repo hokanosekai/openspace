@@ -1,7 +1,7 @@
 // The construction of a new floor, as the shown floor plays it from its birth: a bare slab with a scaffold and two workers, the walls rise, the furniture lands, the scaffold and the workers go.
 // Pure: the age of the construction (ms since the birth) in, what to draw out.
 import { BUILD_MS } from './births'
-import { LIFT_POS, ORIGIN, CANVAS_H, CANVAS_W, RD, RW, WALL } from './layout'
+import { LIFT_IN, LIFT_POS, ORIGIN, CANVAS_H, CANVAS_W, RD, RW, WALL } from './layout'
 import { at } from './proj'
 import type { Painter } from './sprites'
 
@@ -29,16 +29,21 @@ export function stepAt(age: number): Step {
 }
 
 // A mover in overalls, and the table he carries (lifted a little, in front of him): items of the depth sort like the avatars.
-export function moverItems(p: Painter, m: { pos: { gx: number; gy: number }; path: { gx: number; gy: number }[]; carrying: boolean }, now: number): Item[] {
+// through: draws what is behind the wall of the lift, cut by its doors.
+export function moverItems(p: Painter, m: { pos: { gx: number; gy: number }; path: { gx: number; gy: number }[]; carrying: boolean }, now: number, through: (draw: () => void) => void = (draw) => draw()): Item[] {
   const next = m.path[0]
   const front = next === undefined ? true : next.gx - m.pos.gx + (next.gy - m.pos.gy) > 0
-  const out = [worker(p, m.pos.gx, m.pos.gy, front, next === undefined ? 0 : Math.floor(now / 220) % 2, null)]
+  const out = [worker(p, m.pos.gx, m.pos.gy, front, next === undefined ? 0 : Math.floor(now / 220) % 2, null)].map((it) => (m.pos.gx < 0 ? { ...it, draw: () => through(it.draw) } : it))
   if (m.carrying) {
     out.push({
       depth: m.pos.gx + m.pos.gy - 0.3, // behind him: he holds it from the front end, his head and legs stay in view
       draw: () => {
         p.oy -= 4
-        p.box(m.pos.gx - 2.2, m.pos.gy - 1.3, 2.8, 1.1, 8, 3, '#d9c7a0', '#b39e74', '#97835d')
+        const x0 = m.pos.gx - 2.2, x1 = x0 + 2.8
+        const board = (a: number, b: number): void => p.box(a, m.pos.gy - 1.3, b - a, 1.1, 8, 3, '#d9c7a0', '#b39e74', '#97835d')
+        // near the lift a part of the table is still behind the wall
+        if (x0 < 0) through(() => board(x0, x1))
+        if (x1 > 0) board(Math.max(0, x0), x1)
         p.oy += 4
       },
     })
@@ -110,9 +115,13 @@ export function worker(p: Painter, gx: number, gy: number, front: boolean, strid
   }
 }
 
-// The two workers: one hammers on the scaffold, the other carries a plank across the floor and back. At the end they walk to the lift.
-export function workerItems(p: Painter, age: number, leave: number): Item[] {
-  const lift = (a: { gx: number; gy: number }): { gx: number; gy: number } => ({ gx: a.gx + (LIFT_POS.gx - a.gx) * leave, gy: a.gy + (LIFT_POS.gy - a.gy) * leave })
+// The two workers: one hammers on the scaffold, the other carries a plank across the floor and back. At the end they walk to the lift, and into it.
+const DOORSTEP = 0.85 // the share of the way out that ends in front of the doors
+export function workerItems(p: Painter, age: number, leave: number, through: (draw: () => void) => void = (draw) => draw()): Item[] {
+  const lift = (a: { gx: number; gy: number }): { gx: number; gy: number } => {
+    const t = Math.min(1, leave / DOORSTEP), u = Math.max(0, (leave - DOORSTEP) / (1 - DOORSTEP))
+    return { gx: a.gx + (LIFT_POS.gx - a.gx) * t + (LIFT_IN.gx - LIFT_POS.gx) * u, gy: a.gy + (LIFT_POS.gy - a.gy) * t }
+  }
   if (leave >= 1) return []
   const a = lift({ gx: 7.5, gy: 2.4 })
   const phase = (age / 1800) % 2
@@ -121,13 +130,14 @@ export function workerItems(p: Painter, age: number, leave: number): Item[] {
   const items = [worker(p, a.gx, a.gy, false, 0, leave > 0 ? null : (Math.floor(age / 250) % 2) as 0 | 1), worker(p, b.gx, b.gy, phase < 1, Math.floor(age / 220) % 2, null)]
   const plank = (): void => { const [px, py] = at(b.gx, b.gy); p.rect(Math.round(px) - 9, Math.round(py) - 14, 18, 3, WOOD[0]); p.rect(Math.round(px) - 9, Math.round(py) - 11, 18, 1, WOOD[2]) }
   items.push({ depth: b.gx + b.gy + 0.01, draw: plank })
+  if (a.gx < 0) return items.map((it) => ({ ...it, draw: () => through(it.draw) }))
   return items
 }
 
 // What the bare floor shows besides the furniture: the scaffold, until the end of the construction, and the workers.
-export function constructionItems(p: Painter, age: number): Item[] {
+export function constructionItems(p: Painter, age: number, through?: (draw: () => void) => void): Item[] {
   const s = stepAt(age)
-  const out: Item[] = workerItems(p, age, s.leave)
+  const out: Item[] = workerItems(p, age, s.leave, through)
   if (s.leave < 1) {
     const sc = scaffold(p)
     out.push({ ...sc, draw: () => { p.alpha = 1 - s.leave; sc.draw(); p.alpha = 1 } })
