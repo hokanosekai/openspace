@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1
+
+- A Claude Code session sent to the background no longer shows twice. The process left in the terminal gives up its desk, and gets one again when the session comes back to it.
+
 ## 0.13.0
 
 - Sheets pile up on the desk of a session as its context grows, in four heights: 100k, 200k, 300k and 360k tokens, or 25, 50, 75 and 90 % of a window smaller than 400k. A compaction takes them away.

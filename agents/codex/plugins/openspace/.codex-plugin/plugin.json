@@ -1,6 +1,6 @@
 {
   "name": "openspace",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "Shows this Codex session in the openspace office on 127.0.0.1. Observe only: sends tool names and statuses, never prompts or tool input.",
   "license": "MIT",
   "keywords": [

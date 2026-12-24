@@ -1,6 +1,6 @@
 {
   "name": "openspace",
   "displayName": "openspace",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "Shows this Antigravity conversation in the openspace office on 127.0.0.1. Observe only: sends tool names and statuses, never prompts, tool arguments or results."
 }
