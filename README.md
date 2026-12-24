@@ -168,7 +168,7 @@ Some facts are not in the hook calls, so `openspace-hook` also opens local files
 - Codex: the end (512 KB) of the session's rollout for the context window, the quota percentages and reset times, and the effort. `~/.codex/session_index.jsonl` for the session name.
 - Antigravity: the end (512 KB) of the conversation's transcript for two token counts. `conversation_summaries.db` for the conversation title.
 
-Those files hold your conversations. Only the fields above are taken out of them, and a test checks that no other text gets through. The Claude Code mod reads one field, the name, of `~/.claude/sessions/<pid>.json`.
+Those files hold your conversations. Only the fields above are taken out of them, and a test checks that no other text gets through. The Claude Code mod reads one field, the name, of `~/.claude/sessions/<pid>.json`. The daemon reads two ids in the same file, the background job a process runs and the one it is parked on, to show a session sent to the background only once.
 
 The OpenCode plugin runs in the terminal, where the whole conversation is in reach. It takes the session id and title, the folder, the branch, the model, the token counts and the cost, the names of the tools with a failed flag, the ids and actions of the permissions ("shell", never the command), and the type and title of the subagents. Never a prompt, an answer, a tool input or output, or the text of a question. A test checks it.
 

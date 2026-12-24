@@ -1,6 +1,7 @@
 // openspaced: `openspaced` runs the daemon, `openspaced pair` prints a pairing link that works once.
 import { join } from 'node:path'
 
+import { readJob, sessionsDir } from './parked'
 import { startServer } from './server'
 import { ensureToken, stateDir } from './token'
 
@@ -32,7 +33,7 @@ async function pairCode(): Promise<string | null> {
 }
 
 const publicDir = process.env.OPENSPACE_PUBLIC ?? join(import.meta.dir, '..', 'dist')
-const daemon = startServer({ port, token, publicDir, store: join(dir, 'state.json') })
+const daemon = startServer({ port, token, publicDir, store: join(dir, 'state.json'), jobOf: readJob(sessionsDir()) })
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {
     daemon.stop()

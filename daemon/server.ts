@@ -5,6 +5,7 @@ import { join, normalize, sep } from 'node:path'
 import { parseEvent, type Patch } from '../shared/wire'
 import { cookieToken, hostOk, MAX_BODY, MAX_EVENTS, SECURITY_HEADERS } from './guard'
 import { floorInfos, floorsOf } from './floors'
+import { dropParked, goesOnIn, type JobOf } from './parked'
 import { emptyState, floorSession, noEffects, patches, reduce, view, type State } from './reduce'
 import { Hub } from './sse'
 import { load, save, type Sys } from './store'
@@ -12,7 +13,7 @@ import { isAlive, sweep, type Alive } from './sweep'
 import { PairCodes, pageSecret, sameToken } from './token'
 import { weatherOf } from './weather'
 
-export type Options = { port: number; token: string; publicDir: string; now?: () => number; alive?: Alive; sweepMs?: number; pingMs?: number; store?: string; sys?: Sys; saveMs?: number } // store: the state file, nothing is read or written without it
+export type Options = { port: number; token: string; publicDir: string; now?: () => number; alive?: Alive; sweepMs?: number; pingMs?: number; store?: string; sys?: Sys; saveMs?: number; jobOf?: JobOf } // jobOf: without it nobody is parked. store: the state file, nothing is read or written without it
 
 const RESAVE_MS = 20_000 // a quiet office is written again, so the file says when the daemon was last up even after a crash
 
@@ -21,6 +22,7 @@ const HELP = '<!doctype html><meta charset="utf-8"><title>openspace</title><p>Ru
 export function startServer(o: Options) {
   const now = o.now ?? Date.now
   const state: State = o.store === undefined ? emptyState() : load(o.store, now(), o.sys)
+  const jobOf: JobOf = o.jobOf ?? (() => ({}))
   const hub = new Hub()
   const page = pageSecret(o.token)
   const codes = new PairCodes()
@@ -45,6 +47,7 @@ export function startServer(o: Options) {
   const sweeper = setInterval(() => {
     const t = now()
     const fx = sweep(state, t, lastSweep, o.alive ?? isAlive)
+    dropParked(state, jobOf, fx)
     lastSweep = t
     publish(patches(state, fx))
   }, o.sweepMs ?? 5000)
@@ -93,7 +96,10 @@ export function startServer(o: Options) {
     const t = now()
     for (const x of list) {
       const e = parseEvent(x)
-      if (e) reduce(state, e, t, fx)
+      if (!e) continue
+      // a parked process still beats: it must not take a new desk
+      if ((e.agent ?? 'claude-code') === 'claude-code' && !state.sessions.has(e.pid) && goesOnIn(state, e.pid, jobOf) !== null) continue
+      reduce(state, e, t, fx)
     }
     publish(patches(state, fx))
     return new Response(null, { status: 204, headers: headers() })

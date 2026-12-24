@@ -250,3 +250,21 @@ describe('floors and weather', () => {
     }
   })
 })
+
+test('a session sent to the background has one desk, and gets the first one back when it returns', async () => {
+  srv.stop()
+  let parked = true
+  srv = startServer({ port: 0, token: TOKEN, publicDir: pubDir, alive: () => true, sweepMs: 20, pingMs: 60_000, jobOf: (pid) => (pid === 71 && parked ? { parkedOn: 'j' } : pid === 72 ? { job: 'j' } : {}) })
+  base = `http://127.0.0.1:${srv.server.port}`
+  const pids = () => [...srv.state.sessions.keys()]
+  const hello = (pid: number) => post([ev({ pid, kind: 'session', cwdName: 'infra' })])
+  await hello(71)
+  await hello(72)
+  for (let i = 0; i < 100 && pids().length > 1; i++) await Bun.sleep(10)
+  expect(pids()).toEqual([72])
+  await hello(71)
+  expect(pids()).toEqual([72])
+  parked = false
+  await hello(71)
+  expect(pids()).toEqual([72, 71])
+})
