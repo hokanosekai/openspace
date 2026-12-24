@@ -69,6 +69,7 @@ async function measure(root: string, scene: Scene): Promise<Cost> {
       const who = { agent: ['claude-code', 'codex', 'opencode', 'antigravity'][i % 4], pid: start(['sleep', '120']).pid, sid: `perf-${i}`, epoch: 1 }
       const events = [
         { kind: 'session', cwdName: 'lighthouse', repo: 'lighthouse', title: `Session ${i}`, branch: 'main' },
+        { kind: 'step', ctxTokens: 100_000 * (i % 5), ctxWindow: 1_000_000 },
         ...(scene.idle ? [] : [{ kind: 'turn', phase: 'start' }, { kind: 'tool', phase: 'start', id: 't', tool: i % 2 ? 'Bash' : 'Edit' }]),
       ].map((e) => ({ ...who, seq: seq++, ...e }))
       const r = await fetch(`${BASE}/ingest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Openspace-Token': token }, body: JSON.stringify(events) })

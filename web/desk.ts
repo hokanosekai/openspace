@@ -91,6 +91,26 @@ export function deskItem(p: Painter, gx: number, gy: number, item: DeskItem, sea
   }
 }
 
+// The pile of sheets says how much context the session carries, 0 (none) to 4. Not a share of the window alone: on 1M most sessions are compacted near 370k, long before it fills.
+export const FULL_CONTEXT = 400_000
+const PILE_FROM = [0.25, 0.5, 0.75, 0.9]
+export const pileOf = ({ ctxTokens, ctxWindow }: Pick<SessionView, 'ctxTokens' | 'ctxWindow'>): number => {
+  const full = ctxWindow > 0 ? Math.min(ctxWindow, FULL_CONTEXT) : FULL_CONTEXT
+  return PILE_FROM.filter((share) => ctxTokens >= share * full).length
+}
+// Where the pile stands, in front of the keyboard's left end. It takes the place of the 'paper' item. On the right it would hide the screen.
+export const PILE_SLOT = { gx: 0.02, gy: 0.56, w: 0.38, d: 0.3 }
+const PILE_H = [0, 2, 4, 7, 10]
+export function pile(p: Painter, gx: number, gy: number, level: number): void {
+  const h = PILE_H[level] ?? 0
+  if (h === 0) return
+  const { gx: x0, gy: y0, w, d } = PILE_SLOT
+  p.box(gx + x0, gy + y0, w, d, 12, h, '#ffffff', '#e4e4ec', '#c9c9d6')
+  // one outline for the whole pile, and a grey edge every 2 pixels on its left face
+  const [xa, ya] = at(gx + x0, gy + y0 + d, 12), [xb] = at(gx + x0 + w, gy + y0 + d, 12)
+  for (let z = 2; z < h; z += 2) for (let x = xa + 1; x < xb; x++) p.px(x, ya - z + ((x - xa) >> 1), '#a9a9ba')
+}
+
 const CODE = ['#ff7ab6', '#7dd3fc', '#ffd84a', '#a3e635']
 const SAVER_PATH: [number, number][] = [[2, 2], [3, 3], [4, 4], [3, 5], [2, 4], [2, 3]]
 const BG: Record<Exclude<ScreenMode, 'off'>, string> = { saver: '#10142b', scroll: '#171a26', code: '#1e2233', term: '#0b120c', web: '#e9eef7' }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { DESK_ITEMS, DESK_SLOTS, deskItems, mugColor, MUGS, screenMode } from './desk'
+import { DESK_ITEMS, DESK_SLOTS, deskItems, FULL_CONTEXT, mugColor, MUGS, PILE_SLOT, pileOf, screenMode } from './desk'
 import { SEATS } from '../shared/wire'
 
 describe('deskItems', () => {
@@ -21,6 +21,27 @@ describe('deskItems', () => {
   test('a mug has one of the mug colours, stable per seat', () => {
     for (let seat = 0; seat < SEATS; seat++) expect(MUGS).toContain(mugColor(seat))
     expect(mugColor(3)).toBe(mugColor(3))
+  })
+})
+
+describe('the pile of sheets', () => {
+  const of = (ctxTokens: number, ctxWindow: number) => pileOf({ ctxTokens, ctxWindow })
+  test('grows at 25, 50, 75 and 90 % of the window, or of 400k when the window is larger or not known', () => {
+    for (const [window, full] of [[200_000, 200_000], [258_400, 258_400], [1_000_000, FULL_CONTEXT], [1_048_576, FULL_CONTEXT], [0, FULL_CONTEXT]] as const) {
+      expect(of(0, window)).toBe(0)
+      ;[0.25, 0.5, 0.75, 0.9].forEach((share, i) => {
+        expect(of(share * full - 1, window)).toBe(i)
+        expect(of(share * full, window)).toBe(i + 1)
+      })
+      expect(of(full * 3, window)).toBe(4)
+    }
+  })
+  test('stands clear of every item but the sheet of paper, whose place it takes', () => {
+    for (const it of DESK_ITEMS) {
+      const q = DESK_SLOTS[it], p = PILE_SLOT
+      const apart = p.gx + p.w <= q.gx || q.gx + q.w <= p.gx || p.gy + p.d <= q.gy || q.gy + q.d <= p.gy
+      expect(apart).toBe(it !== 'paper')
+    }
   })
 })
 

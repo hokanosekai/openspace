@@ -311,6 +311,7 @@ export function reduce(state: State, e: WireEvent, now: number, fx: Effects = no
         s.title = '' // the next heartbeat brings the new one
         s.turns = 0
         s.toolCalls = 0
+        s.ctxTokens = 0
         clearTools(s)
         note(s, now, '/clear')
       } else remove(state, s.id, fx)

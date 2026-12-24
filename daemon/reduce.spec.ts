@@ -215,6 +215,14 @@ describe('hardening', () => {
     feed(st, ev({ kind: 'hb', agents: [], turnActive: false, pendingPerms: [], ctxTokens: 0, ctxWindow: 0, cost: 0, cwdName: 'a', model: '' }))
     expect(one(st).tool).toBeUndefined()
   })
+  test('bye clear puts the context at 0, and the next heartbeat still wins', () => {
+    const st = emptyState()
+    feed(st, ev({ kind: 'session', cwdName: 'a' }), ev({ kind: 'step', ctxTokens: 300_000, ctxWindow: 1_000_000 }), ev({ kind: 'bye', reason: 'clear' }))
+    const s = one(st)
+    expect([s.ctxTokens, s.ctxWindow]).toEqual([0, 1_000_000])
+    feed(st, ev({ kind: 'step', ctxTokens: 21_000 }))
+    expect(s.ctxTokens).toBe(21_000)
+  })
   test('bye clear empties the tools', () => {
     const st = emptyState()
     feed(st, ev({ kind: 'tool', phase: 'start', id: 'b1', tool: 'Bash' }), ev({ kind: 'bye', reason: 'clear' }))

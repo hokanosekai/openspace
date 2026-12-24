@@ -10,7 +10,7 @@ import { handAngles } from './clock'
 import { DAY_LIGHT, lit, mixHex, moonT, sunT, type Light } from './daycycle'
 import { at, type P } from './proj'
 import { islandOf, ISLAND_SIZE } from '../shared/wire'
-import { deskItem, deskItems, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
+import { deskItem, deskItems, pile, pileOf, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
 import { drawEffect, type Effects } from './effects'
 import { glow, tint } from './light'
 import { BAR_MACHINE, BAR_TOP, CANVAS_H, CANVAS_W, DESKS, HALL, ISLAND_ORIGINS, ISLAND_RECTS, islandOnFloor, LOUNGE, ORIGIN, RD, RW, ROOM_DOORS, ROOM_FLOORS, ROOM_ROW, ROOM_WALLS, rugColor, rugRepos, seatSpots, TABLES, WALL, WALL_T, type Block, type GridPt } from './layout'
@@ -588,13 +588,15 @@ function gameTable(p: Painter, b: Block, top: string, left: string, right: strin
 
 // ---------- furniture ----------
 const SEAT_ITEMS = DESKS.map((_, i) => deskItems(i))
-type DeskState = { seat: number; mode: ScreenMode; clock: number; night: boolean; typing: { t: number; skin: string } | null; accent: string | null }
+type DeskState = { seat: number; mode: ScreenMode; clock: number; night: boolean; typing: { t: number; skin: string } | null; accent: string | null; pile: number }
 
 function desk(p: Painter, gx: number, gy: number, o: DeskState): void {
   stamp(p, `desk:${o.seat}:${o.night}:${o.accent}`, (q) => deskBody(q, gx, gy, o))
   screen(p, gx, gy, o.mode, o.clock)
-  stamp(p, `things:${o.seat}:${o.night}`, (q) => { for (const it of SEAT_ITEMS[o.seat] as DeskItem[]) if (it !== 'lamp') deskItem(q, gx, gy, it, o.seat, o.night) })
+  const paper = o.pile === 0 // a pile stands where the sheet of paper lies
+  stamp(p, `things:${o.seat}:${o.night}:${paper}`, (q) => { for (const it of SEAT_ITEMS[o.seat] as DeskItem[]) if (it !== 'lamp' && (paper || it !== 'paper')) deskItem(q, gx, gy, it, o.seat, o.night) })
   if (o.typing) typist(p, gx, gy, o.typing)
+  if (o.pile > 0) stamp(p, `pile:${o.seat}:${o.pile}`, (q) => pile(q, gx, gy, o.pile))
 }
 
 function deskBody(p: Painter, gx: number, gy: number, o: DeskState): void {
@@ -1166,6 +1168,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
         seat: i, mode: s !== undefined && (away.has(s.id) || scene.held(s.id)) && !asleep ? 'saver' : screenMode(s, asleep), clock: now + (s ? phaseOf(s.id) : 0), night: night > 0.35,
         typing: typist === undefined ? null : { t: now + phaseOf(typist.id), skin: lookOf(typist.key, typist.family).skin },
         accent: s === undefined ? null : agentRow(s.agent).accent,
+        pile: s === undefined ? 0 : pileOf(s),
       })
       p.alpha = 1
     }) })
