@@ -33,14 +33,7 @@ Files: `daemon/main.ts`, `daemon/server.ts`, a new `daemon/store.ts`.
 
 ## 3. Context on the desk (S)
 
-The context gauge is only in the panel, one session at a time.
-
-- From 75 % of the context window, sheets pile up on the desk. The pile grows until compaction.
-- `/clear` or a compaction empties the desk.
-
-It needs the context size and the window of the session, so it depends on what each agent gives (Claude Code gives both).
-
-Files: `web/desk.ts`, `web/sprites.ts`.
+Spec written, not coded: [context on the desk](specs/2026-12-24-openspace-context-pile-design.md). Sheets pile up as the context grows, on a scale that stops at 400k tokens: a share of the window says nothing when sessions compact at 37 % of it.
 
 ## 4. Cheaper rendering (done in 0.12.1)
 
