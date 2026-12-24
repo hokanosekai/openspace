@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- Sheets pile up on the desk of a session as its context grows, in four heights: 100k, 200k, 300k and 360k tokens, or 25, 50, 75 and 90 % of a window smaller than 400k. A compaction takes them away.
+- `/clear` puts the context back to 0 at once, on the desk and in the panel.
+
 ## 0.12.1
 
 - The page draws the same picture with about a third of the work: 2.7 to 3 times less script time than 0.12.0, depending on the scene.

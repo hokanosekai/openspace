@@ -31,9 +31,9 @@ Open question: a pid can be reused after a reboot. Store the boot id and drop th
 
 Files: `daemon/main.ts`, `daemon/server.ts`, a new `daemon/store.ts`.
 
-## 3. Context on the desk (S)
+## 3. Context on the desk (done in 0.13.0)
 
-Spec written, not coded: [context on the desk](specs/2026-12-24-openspace-context-pile-design.md). Sheets pile up as the context grows, on a scale that stops at 400k tokens: a share of the window says nothing when sessions compact at 37 % of it.
+[Context on the desk](specs/2026-12-24-openspace-context-pile-design.md). Sheets pile up as the context grows, on a scale that stops at 400k tokens: a share of the window says nothing when sessions compact at 37 % of it.
 
 ## 4. Cheaper rendering (done in 0.12.1)
 

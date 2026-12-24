@@ -12,6 +12,7 @@ Your Claude Code, Codex, Antigravity and OpenCode sessions, live in a pixel-art 
 - An orange bubble when a session waits for you: a permission, a question, a plan to approve.
 - Subagents walk in when they start and leave when they finish. A session that waits for them holds a meeting.
 - Avatars move with the work: bookshelf to read, windows for the web, whiteboard to plan. When idle they get a coffee, sit on the sofa or play ping-pong.
+- Sheets pile up on a desk as the context of its session grows. The desk is clear again after a compaction or a `/clear`.
 - The light follows your clock. The sky follows your Claude Code quota, from clear to storm.
 
 ![Another floor at night in the rain, with the lit windows of the floor below](docs/images/office-night.png)
