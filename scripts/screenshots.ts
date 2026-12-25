@@ -107,7 +107,7 @@ try {
   await b.open(link)
   const floor = (n: number) => b.js(`document.querySelectorAll('.slab')[${n}].click()`)
   const slabs = Number(await b.js(`document.querySelectorAll('.slab').length`))
-  for (const [name, query, repo] of [['office-day', 'time=14:00&usage=10', 'lighthouse'], ['office-night', 'time=22:30&usage=80', 'tidepool']] as const) {
+  for (const [name, query, repo] of [['office-day', 'time=14:00&weather=clear&date=2026-06-21', 'lighthouse'], ['office-night', 'time=22:30&weather=rain&date=2026-10-20', 'tidepool']] as const) {
     await b.open(`${BASE}/?${query}`)
     for (let i = 0; i < slabs; i++) {
       await floor(i)

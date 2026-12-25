@@ -13,11 +13,11 @@ Your Claude Code, Codex, Antigravity and OpenCode sessions, live in a pixel-art 
 - Subagents walk in when they start and leave when they finish. A session that waits for them holds a meeting.
 - Avatars move with the work: bookshelf to read, windows for the web, whiteboard to plan. When idle they get a coffee, sit on the sofa or play ping-pong.
 - Sheets pile up on a desk as the context of its session grows. The desk is clear again after a compaction or a `/clear`.
-- The light follows your clock. The sky follows your Claude Code quota, from clear to storm.
+- Outside, it is the time and the season of where you are: the real sunrise and sunset, bare trees in winter. With `openspaced weather <city>`, the real weather too.
 
 ![Another floor at night in the rain, with the lit windows of the floor below](docs/images/office-night.png)
 
-Everything runs on your machine. The page is read only: it never acts on a session.
+Everything runs on your machine. The one exception is the weather, off until you ask for it. The page is read only: it never acts on a session.
 
 ## The detail panel
 
@@ -130,6 +130,7 @@ To remove it: `rm ~/.config/opencode/plugins/openspace` (the link only) and rest
 ## Usage
 
 - `openspaced pair` in a terminal prints a new link to the page.
+- `openspaced weather Rennes` turns the real weather on for a city, `openspaced weather off` turns it off. See [The weather](#the-weather).
 - `/openspace` in Claude Code says whether the session reaches the daemon.
 - The mouse wheel, PageUp and PageDown change floor, and so does a click on the small building on the right.
 - Hold Alt to see every name.
@@ -137,6 +138,22 @@ To remove it: `rm ~/.config/opencode/plugins/openspace` (the link only) and rest
 - The `alerts` button turns on the browser notifications, off by default. You get one when a permission or a question still waits after 10 seconds, and when a turn of a minute or more ends, only while you are not looking at the page. A click on it opens the session.
 
 [docs/room.md](docs/room.md) explains every detail of the room.
+
+## The weather
+
+Off by default. The sun and the seasons work without it: they come from the date and from the city of your time zone, with no network.
+
+| Command | Effect |
+|---|---|
+| `openspaced weather <city>` | looks the city up, says which one it took, turns the weather on |
+| `openspaced weather 48.1, -1.7` | the same with coordinates, when the city found is not the right one |
+| `openspaced weather auto` | the weather of the city of your time zone |
+| `openspaced weather off` | no more calls |
+| `openspaced weather` | the place, the last reading and its age |
+
+The data comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), whose free API is for non-commercial use. The daemon asks it, never the page: one call every 15 minutes at most, only while a page is open. Open-Meteo gets the name of the city when you run the command, then its coordinates rounded to 0.1 degree (about 10 km), and your IP address as with any request. It says it keeps its logs for 90 days. Nothing about your sessions is sent.
+
+The choice is saved in `~/.local/state/openspace/weather.json`, so a new `./install.sh` keeps it.
 
 ## How it works
 

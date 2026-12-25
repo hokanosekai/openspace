@@ -3,7 +3,7 @@
 What comes next, in order. An idea gets its own spec in `docs/specs/` before any code.
 Size: S is a few hours, M a day or two, L a project.
 
-Every idea keeps the rules of the project: local only, hooks that observe and never block, no conversation, command or error text out of a session, no dependency in the page.
+Every idea keeps the rules of the project: local only (the weather is the one exception, off until asked for), hooks that observe and never block, no conversation, command or error text out of a session, no dependency in the page.
 
 ## 1. Alerts (S)
 

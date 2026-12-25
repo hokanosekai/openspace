@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.0
+
+- The real weather outside: `openspaced weather <city>` turns it on, from Open-Meteo. Off by default, and then nothing leaves the machine. New skies: overcast, fog and snow, and light or heavy rain.
+- The real sun: day and night follow the sunrise and sunset of the place, or of the city of your time zone.
+- The seasons: blossom in spring, orange and red trees in autumn, bare ones in winter, white roofs and pavements when there is snow on the ground.
+- A decorated tree and lights in the hall, from 1 December to 6 January.
+- The sky no longer shows the Claude Code quota. It is still in the panel of each session.
+- `?usage=` is gone. `?weather=`, `?season=` and `?date=` force what is outside.
+- Going back and forth between pages no longer leaves the office on "connecting" after a few times.
+
 ## 0.13.1
 
 - A Claude Code session sent to the background no longer shows twice. The process left in the terminal gives up its desk, and gets one again when the session comes back to it.
