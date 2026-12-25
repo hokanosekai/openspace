@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { lightAt } from './daycycle'
-import { drawSky, skyColours } from './sky'
+import { drawSky, skyColours, throughWindows } from './sky'
 import { Painter } from './sprites'
 
 const sky = (h: number, m = 0) => {
@@ -95,5 +95,17 @@ describe('sky weather at night', () => {
     p.alpha = 0.5
     drawSky(p, lightAt(t), 'storm')
     expect(p.alpha).toBe(0.5)
+  })
+})
+
+describe('through the windows', () => {
+  test('a clear sky is the light as it is; fog greys the panes and hides the sun and the moon', () => {
+    const noon = lightAt(12 * 60), night = lightAt(0)
+    expect(throughWindows(noon, 'clear')).toEqual(noon)
+    expect(noon.sun).toBe(0.5)
+    for (const k of ['overcast', 'fog', 'rain', 'snow', 'storm'] as const) {
+      expect(throughWindows(noon, k)).toMatchObject({ ...skyColours(noon, k), sun: null })
+      expect(throughWindows(night, k).moon).toBeNull()
+    }
   })
 })

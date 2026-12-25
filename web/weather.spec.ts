@@ -1,30 +1,24 @@
 import { describe, expect, test } from 'bun:test'
 
-import { FLASH_MS, LIGHTNING_MIN, LIGHTNING_SPAN, Lightning, dropAt, dropCount, usageParam, weatherOf } from './weather'
-
-describe('weatherOf', () => {
-  test('clear under 50, cloudy to 75, rain to 90, storm from 90', () => {
-    expect([0, 49.9, 50, 74.9, 75, 89.9, 90, 100].map(weatherOf)).toEqual(['clear', 'clear', 'cloudy', 'cloudy', 'rain', 'rain', 'storm', 'storm'])
-  })
-})
-
-describe('usageParam', () => {
-  test('0 to 100, clamped, missing or odd is ignored', () => {
-    expect(usageParam('?usage=95')).toBe(95)
-    expect(usageParam('?usage=250')).toBe(100)
-    expect(usageParam('?usage=-4')).toBe(0)
-    expect(usageParam('?usage=abc')).toBeNull()
-    expect(usageParam('?usage=')).toBeNull()
-    expect(usageParam('')).toBeNull()
-  })
-})
+import type { WeatherKind } from '../shared/sky'
+import { FLASH_MS, LIGHTNING_MIN, LIGHTNING_SPAN, Lightning, dropAt, fallCount, flakeAt } from './weather'
 
 describe('rain', () => {
-  test('a few dozen drops for rain, more for a storm, none otherwise', () => {
-    expect(dropCount('clear')).toBe(0)
-    expect(dropCount('cloudy')).toBe(0)
-    expect(dropCount('rain')).toBe(40)
-    expect(dropCount('storm')).toBe(70)
+  test('nothing falls from a dry sky; more falls when it is heavy', () => {
+    const n = (kind: WeatherKind, heavy = false) => fallCount({ kind, heavy })
+    expect((['clear', 'cloudy', 'overcast', 'fog'] as const).map((k) => n(k))).toEqual([0, 0, 0, 0])
+    expect(n('rain')).toBeLessThan(n('rain', true))
+    expect(n('rain', true)).toBeLessThan(n('storm', true))
+    expect(n('snow')).toBeLessThan(n('snow', true))
+  })
+  test('a flake stays in the box and comes down slower than a drop', () => {
+    for (let i = 0; i < 110; i++) for (const t of [0, 5000, 1_234_567]) {
+      const f = flakeAt(i, t, 320, 180)
+      expect(f.x >= 0 && f.x < 320 && f.y >= 0 && f.y < 180).toBe(true)
+    }
+    const fell = (f: typeof dropAt) => f(3, 1000, 320, 1_000_000).y - f(3, 0, 320, 1_000_000).y
+    expect(fell(flakeAt)).toBeGreaterThan(0)
+    expect(fell(flakeAt)).toBeLessThan(fell(dropAt))
   })
   test('a drop is deterministic, stays in the box, falls over time and falls slower when asked', () => {
     const a = dropAt(3, 1000, 320, 180), b = dropAt(3, 1000, 320, 180)

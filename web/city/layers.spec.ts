@@ -4,9 +4,9 @@ import { Brush, type Look } from './brush'
 import { drawCity, drawFront, drawHorizon, HORIZON_BASE, sortIso, standing, type Area } from './layers'
 import { HOUSES } from './plan'
 
-const DAY: Look = { mul: [1, 1, 1], glow: 0, haze: [176, 222, 246], share: 0.36, shutters: false }
-const NIGHT: Look = { mul: [0.56, 0.62, 0.86], glow: 1, haze: [38, 50, 98], share: 0.36, shutters: true }
-const DUSK: Look = { mul: [1, 0.82, 0.7], glow: 0.71, haze: [255, 138, 92], share: 0.36, shutters: false }
+const DAY: Look = { mul: [1, 1, 1], glow: 0, haze: [176, 222, 246], share: 0.36, shutters: false, season: 'summer', snow: false, fog: false }
+const NIGHT: Look = { mul: [0.56, 0.62, 0.86], glow: 1, haze: [38, 50, 98], share: 0.36, shutters: true, season: 'summer', snow: false, fog: false }
+const DUSK: Look = { mul: [1, 0.82, 0.7], glow: 0.71, haze: [255, 138, 92], share: 0.36, shutters: false, season: 'summer', snow: false, fog: false }
 const SMALL: Area = { w: 500, h: 883, ox: 256, oy: 640 }
 const px = (buf: Uint8ClampedArray, a: Area, x: number, y: number) => [...buf.slice((y * a.w + x) * 4, (y * a.w + x) * 4 + 4)]
 

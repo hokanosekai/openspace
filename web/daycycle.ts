@@ -1,32 +1,51 @@
-// The day, from the browser's local time. Pure: minutes since midnight in, a phase blend and the colours that go with it out.
+// The day, from the browser's local time and the sun of the place. Pure: minutes since midnight and the boundaries of the day in, a phase blend and the colours that go with it out.
 export type Phase = 'night' | 'dawn' | 'day' | 'dusk'
 export type Blend = { a: Phase; b: Phase; k: number } // k 0 is all a, 1 is all b
 
 export const HALF_WINDOW = 15 // minutes either side of a boundary: the blend lasts 30 minutes
-const BOUNDS: { at: number; from: Phase; to: Phase }[] = [
-  { at: 6 * 60, from: 'night', to: 'dawn' },
-  { at: 8 * 60, from: 'dawn', to: 'day' },
-  { at: 18 * 60, from: 'day', to: 'dusk' },
-  { at: 21 * 60, from: 'dusk', to: 'night' },
-]
+const DAY_MIN = 1440
+const wrap = (m: number): number => ((m % DAY_MIN) + DAY_MIN) % DAY_MIN
+// Where minute m is in the turn that starts at minute `from`.
+const since = (from: number, m: number): number => wrap(m - from)
 
-export function phaseOfMinute(m: number): Phase {
-  if (m >= 21 * 60 || m < 6 * 60) return 'night'
-  if (m < 8 * 60) return 'dawn'
-  if (m < 18 * 60) return 'day'
-  return 'dusk'
+// The boundaries of a day, in minutes of the page's clock. They follow each other round the clock and can cross midnight (a place in another time zone).
+// `all`: the sun does not set, or does not rise, that day.
+export type Day = { dawn: number; day: number; dusk: number; night: number; rise: number; set: number; all?: 'day' | 'night' }
+// The day when no place is known.
+export const FIXED_DAY: Day = { dawn: 6 * 60, day: 8 * 60, dusk: 18 * 60, night: 21 * 60, rise: 6 * 60, set: 18 * 60 }
+
+// Dawn from 30 min before sunrise to 60 after, dusk from 60 min before sunset to 30 after. A very short day or night keeps a phase of each, 30 minutes apart so that no two blends meet.
+export function dayOf(rise: number, set: number): Day {
+  const light = since(rise, set), noon = rise + light / 2, midnight = noon + DAY_MIN / 2
+  const day = Math.min(rise + 60, noon - HALF_WINDOW), dusk = Math.max(rise + light - 60, noon + HALF_WINDOW)
+  const dawn = Math.min(Math.max(rise - 30, midnight - DAY_MIN + HALF_WINDOW), day - 2 * HALF_WINDOW)
+  const night = Math.max(Math.min(rise + light + 30, midnight - HALF_WINDOW), dusk + 2 * HALF_WINDOW)
+  return { dawn: wrap(dawn), day: wrap(day), dusk: wrap(dusk), night: wrap(night), rise: wrap(rise), set: wrap(set) }
+}
+export const allDay = (all: 'day' | 'night'): Day => ({ ...FIXED_DAY, all })
+
+export function phaseOfMinute(m: number, d: Day = FIXED_DAY): Phase {
+  if (d.all) return d.all
+  const t = since(d.dawn, m)
+  if (t < since(d.dawn, d.day)) return 'dawn'
+  if (t < since(d.dawn, d.dusk)) return 'day'
+  return t < since(d.dawn, d.night) ? 'dusk' : 'night'
 }
 
-export function blendAt(minutes: number): Blend {
-  const m = ((minutes % 1440) + 1440) % 1440
-  for (const b of BOUNDS) if (m >= b.at - HALF_WINDOW && m < b.at + HALF_WINDOW) return { a: b.from, b: b.to, k: (m - (b.at - HALF_WINDOW)) / (2 * HALF_WINDOW) }
-  const p = phaseOfMinute(m)
+export function blendAt(minutes: number, d: Day = FIXED_DAY): Blend {
+  if (!d.all) {
+    for (const [at, a, b] of [[d.dawn, 'night', 'dawn'], [d.day, 'dawn', 'day'], [d.dusk, 'day', 'dusk'], [d.night, 'dusk', 'night']] as const) {
+      const t = since(at - HALF_WINDOW, minutes)
+      if (t < 2 * HALF_WINDOW) return { a, b, k: t / (2 * HALF_WINDOW) }
+    }
+  }
+  const p = phaseOfMinute(minutes, d)
   return { a: p, b: p, k: 0 }
 }
 
 // The phase the HUD shows: the one the blend is closer to.
-export const phaseNow = (minutes: number): Phase => {
-  const { a, b, k } = blendAt(minutes)
+export const phaseNow = (minutes: number, d: Day = FIXED_DAY): Phase => {
+  const { a, b, k } = blendAt(minutes, d)
   return k < 0.5 ? a : b
 }
 
@@ -36,13 +55,15 @@ export type Light = {
   mul: readonly [number, number, number] // the room tint: every pixel of the frame is multiplied by it
   night: number // 0 by day, 1 at night: stars, lamps and screens glow from about 0.35
   minutes: number
+  sun: number | null // where the sun and the moon are along their arcs: 0 rises, 1 sets, null while below the horizon
+  moon: number | null
 }
 
 const IDX: Record<Phase, number> = { night: 0, dawn: 1, day: 2, dusk: 3 }
 const STEPS = 6 // the blend is rebuilt in 6 steps, not every frame
 // Changes only when the picture has to change: a new phase or the next step of a blend.
-export const lightKey = (minutes: number): number => {
-  const { a, b, k } = blendAt(minutes)
+export const lightKey = (minutes: number, d: Day = FIXED_DAY): number => {
+  const { a, b, k } = blendAt(minutes, d)
   return IDX[a] * 100 + IDX[b] * 10 + Math.round(k * STEPS)
 }
 
@@ -60,30 +81,27 @@ export const mixHex = (x: string, y: string, k: number): string => {
 }
 
 // The light of a minute, the blend rounded to its step so that the same key always gives the same picture.
-export function lightAt(minutes: number): Light {
-  const { a, b, k: raw } = blendAt(minutes)
+export function lightAt(minutes: number, d: Day = FIXED_DAY): Light {
+  const { a, b, k: raw } = blendAt(minutes, d)
   const k = Math.round(raw * STEPS) / STEPS
   const A = PAL[a], B = PAL[b]
   const lerp = (x: number, y: number) => x + (y - x) * k
   return {
     top: mixHex(A.top, B.top, k), bottom: mixHex(A.bottom, B.bottom, k),
     mul: [lerp(A.mul[0], B.mul[0]), lerp(A.mul[1], B.mul[1]), lerp(A.mul[2], B.mul[2])],
-    night: lerp(A.night, B.night), minutes: ((minutes % 1440) + 1440) % 1440,
+    night: lerp(A.night, B.night), minutes: wrap(minutes), sun: sunT(minutes, d), moon: moonT(minutes, d),
   }
 }
 
-export const DAY_LIGHT: Light = lightAt(12 * 60)
+// Where the sun or the moon is along its arc. The moon is up from sunset to sunrise.
+const along = (from: number, to: number, m: number): number | null => {
+  const t = since(from, m), span = since(from, to)
+  return t <= span ? t / span : null
+}
+export const sunT = (minutes: number, d: Day = FIXED_DAY): number | null => (d.all === 'night' ? null : d.all === 'day' ? wrap(minutes) / DAY_MIN : along(d.rise, d.set, minutes))
+export const moonT = (minutes: number, d: Day = FIXED_DAY): number | null => (d.all === 'day' ? null : d.all === 'night' ? wrap(minutes) / DAY_MIN : along(d.set, d.rise, minutes))
 
-// Where the sun or the moon is along its arc: 0 rises, 1 sets, null while it is below the horizon.
-export const sunT = (minutes: number): number | null => {
-  const m = ((minutes % 1440) + 1440) % 1440
-  return m >= 6 * 60 && m <= 18 * 60 ? (m - 6 * 60) / (12 * 60) : null
-}
-export const moonT = (minutes: number): number | null => {
-  const m = ((minutes % 1440) + 1440) % 1440
-  const n = m >= 18 * 60 ? m - 18 * 60 : m + 6 * 60
-  return n <= 12 * 60 ? n / (12 * 60) : null
-}
+export const DAY_LIGHT: Light = lightAt(12 * 60)
 
 // Colour divided by the room tint, so that a pixel baked into the room background comes out as the colour itself once the frame is tinted (sky in the windows glows).
 export function lit(c: string, mul: readonly [number, number, number]): string {

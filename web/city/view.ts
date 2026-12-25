@@ -1,9 +1,10 @@
 // Where the layers of the city go on the page, how they move between floors, and when they are drawn again. Pure.
-import { lightKey, type Light } from '../daycycle'
+import type { WeatherKind } from '../../shared/sky'
+import type { Season } from '../../shared/season'
+import { FIXED_DAY, lightKey, type Day, type Light } from '../daycycle'
 import { SLIDE_MS } from '../floors'
 import { ORIGIN } from '../layout'
 import { skyColours } from '../sky'
-import type { WeatherKind } from '../weather'
 import { FLOOR, rgb, type Look } from './brush'
 import { CITY_TOP } from './generate'
 import { HORIZON_TOP, type Area } from './layers'
@@ -72,15 +73,22 @@ export const windowShare = (step: number): number => {
   return step % 2 ? (a + b) / 2 : a
 }
 
-export function lookOf(light: Light, weather: WeatherKind, minutes: number): Look {
+// What the time of the year does to the city.
+export type Year = { season: Season; snow: boolean }
+export const SUMMER: Year = { season: 'summer', snow: false }
+
+export function lookOf(light: Light, weather: WeatherKind, minutes: number, year: Year = SUMMER): Look {
   return {
     mul: light.mul,
     glow: Math.min(1, Math.max(0, (light.night - 0.15) / 0.35)),
     haze: rgb(skyColours(light, weather).bottom),
     share: windowShare(windowStep(minutes)),
     shutters: light.night > 0.7,
+    season: year.season,
+    snow: year.snow,
+    fog: weather === 'fog',
   }
 }
 
 // What the still layers show, as a string: they are drawn again when it changes. The shown floor is not in it.
-export const cityKey = (v: View, weather: WeatherKind, minutes: number): string => `${v.w}|${v.h}|${v.ox}|${v.oy}|${lightKey(minutes)}|${weather}|${windowStep(minutes)}`
+export const cityKey = (v: View, weather: WeatherKind, minutes: number, year: Year = SUMMER, day: Day = FIXED_DAY): string => `${v.w}|${v.h}|${v.ox}|${v.oy}|${lightKey(minutes, day)}|${weather}|${windowStep(minutes)}|${year.season}|${year.snow}`

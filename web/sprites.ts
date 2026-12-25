@@ -7,7 +7,7 @@ import { drawMark } from './agents'
 import { arcadeFrame, arcadeGame, arcadeTick, blinking, dots, gaitOf, idleAct, keyLit, lean, pageFrame, phaseOf, phaseOfKey, poseOf, ballAt, drops, mouth, rod, runGait, swing, talkOf, thumb, scroll, sipping, steam, stretching, typingHand, waveHand, type Pose, type PoseIn } from './anim'
 import { avatarRows, miniRows } from './art'
 import { handAngles } from './clock'
-import { DAY_LIGHT, lit, mixHex, moonT, sunT, type Light } from './daycycle'
+import { DAY_LIGHT, lit, mixHex, type Light } from './daycycle'
 import { at, type P } from './proj'
 import { islandOf, ISLAND_SIZE } from '../shared/wire'
 import { deskItem, deskItems, pile, pileOf, screen, screenMode, type DeskItem, type ScreenMode } from './desk'
@@ -213,7 +213,7 @@ function windowSky(p: Painter, light: Light): void {
       dot(Math.round(bx) + x, Math.round(by) + y, c)
     }
   }
-  const sun = sunT(light.minutes), moon = moonT(light.minutes)
+  const { sun, moon } = light
   if (sun !== null) body(sun, lit('#fff2a0', light.mul), false)
   if (moon !== null) body(moon, lit('#f4f1d0', light.mul), true)
   if (light.night > 0.45) {
@@ -642,6 +642,36 @@ function plant(p: Painter, gx: number, gy: number, big: boolean): void {
   for (const [bx, by, r, c] of blobs) for (let y = -r + 1; y < r; y++) for (let x = -r + 1; x < r; x++) if (x * x + y * y < (r - 1) * (r - 1)) p.px(cx + bx + x, cy + by + y, c)
 }
 
+// ---------- December in the hall ----------
+const BULBS = ['#ff5a4a', '#ffd84a', '#4fc3ff', '#ff8ad0', '#7dff8a']
+// A fir in the pot of the big plant, with its balls and a star.
+function decoratedTree(p: Painter, gx: number, gy: number): void {
+  p.box(gx, gy, 0.6, 0.6, 0, 6, '#7a3f22', '#c8653a', '#a84f2a')
+  const [cx, cy] = at(gx + 0.3, gy + 0.3, 6)
+  const x0 = Math.round(cx), y0 = Math.round(cy)
+  const wide = (y: number): number => (y < 10 ? 9 - y * 0.5 : y < 19 ? 7.5 - (y - 10) * 0.5 : 5.5 - (y - 19) * 0.6) // three skirts, from the bottom up
+  for (let y = 0; y < 28; y++) {
+    const w = Math.round(wide(y)), hem = y === 0 || y === 10 || y === 19
+    for (let x = -w; x <= w; x++) p.px(x0 + x, y0 - y, Math.abs(x) === w || hem ? INK : x < -w / 3 ? '#57bd5f' : x < w / 3 ? '#3fa34d' : '#2f8a3e')
+  }
+  ;[[-5, 3], [3, 2], [0, 6], [-3, 9], [5, 7], [-4, 13], [2, 12], [0, 16], [3, 17], [-2, 21], [1, 24]].forEach(([x, y], i) => p.px(x0 + (x as number), y0 - (y as number), BULBS[i % BULBS.length] as string))
+  for (const [x, y] of [[0, 28], [0, 29], [0, 30], [-1, 29], [1, 29]] as const) p.px(x0 + x, y0 - y, '#ffe14a')
+}
+// Bulbs on a wire along the top of the two walls, hung every two cells.
+function wallLights(p: Painter): void {
+  const sag = (u: number): number => WALL - 2 - Math.round(4 * Math.sin((Math.PI * (u % 2)) / 2))
+  const hang = (n: number, wall: (u: number, z: number) => P): void => {
+    for (let k = 0; k < n * 12; k++) p.px(...wall(k / 12, sag(k / 12)), '#2f4a3a')
+    for (let k = 0; k * 0.5 + 0.25 < n; k++) {
+      const u = k * 0.5 + 0.25, [x, y] = wall(u, sag(u) - 1)
+      p.px(x, y, BULBS[k % BULBS.length] as string)
+      p.px(x, y + 1, BULBS[k % BULBS.length] as string)
+    }
+  }
+  hang(RD, (u, z) => at(0, u, z))
+  hang(RW, (u, z) => at(u, 0, z))
+}
+
 // `lift` is the height of what it stands on (the wall one stands on the floor), `w` its width.
 function coffee(p: Painter, gx: number, gy: number, steamFrame: number | null = null, lift = 0, w = 1.2): void {
   const k = (w - 0.6) / 4
@@ -714,6 +744,8 @@ const DECOR: ((p: Painter, steamFrame: number | null) => Item)[] = [
   (p) => ({ depth: 5.5, draw: () => stamp(p, 'plant:1', (q) => plant(q, 4.2, 0.25, false)) }),
   (p) => ({ depth: 13.5, draw: () => stamp(p, 'plant:2', (q) => plant(q, 0.25, 12.2, true)) }),
 ]
+
+const BIG_PLANT = DECOR[4]
 
 // The lounge corner on every floor; the hall adds its counter, its coffee bar, the football and ping-pong tables and the arcade cabinet.
 function loungeItems(p: Painter, floor: number, items: Item[], now: number, game: 0 | 1 | 2 | null): void {
@@ -1058,7 +1090,7 @@ export type Hit = { key: string; id: number; box: Box; label: { x: number; y: nu
 const masks = new Map<string, Mask>() // the furniture's shadows, baked on first use, one per set of furniture shown
 // fades: absent, everything is at its state at once. asleep: the floor is dark, screens and lamps are off.
 // away: the ids of the sessions whose avatar is not on their floor: their desk shows an empty chair, pushed back and turned, and the screen in standby.
-export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number; fades?: Fades; asleep?: boolean; away?: ReadonlySet<number>; build?: number }
+export type FrameOpts = { light?: Light; effects?: Effects; selected?: number | null; floor?: number; fades?: Fades; asleep?: boolean; away?: ReadonlySet<number>; build?: number; festive?: boolean }
 export const ASLEEP_MUL: readonly [number, number, number] = [0.55, 0.58, 0.74] // what is left of each channel on a sleeping floor
 
 export const HALO = '#fff3a0'
@@ -1125,6 +1157,8 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     overlays.length = o
   }
   const placed = (w: { pos: GridPt }, draw: () => void): (() => void) => (w.pos.gx < 0 ? () => through(draw) : draw)
+  const december = floor === 0 && opts.festive === true
+  if (december) stamp(p, 'wall-lights', wallLights)
   drawRugs(p, floor, repos, islands)
   // The hall shows both rooms; a repo floor the first, and the second only while a meeting is in it. The second room fades in and out like an island.
   const inUse = scene.roomsInUse(floor)
@@ -1179,7 +1213,7 @@ export function drawFrame(p: Painter, scene: Scene, sessions: Map<number, Sessio
     }
   })
   for (const make of DECOR) {
-    const it = make(p, sipper ? steam(now) : null)
+    const it = make === BIG_PLANT && december ? { depth: 13.5, draw: () => stamp(p, 'decorated-tree', (q) => decoratedTree(q, 0.25, 12.2)) } : make(p, sipper ? steam(now) : null)
     items.push({ depth: it.depth, draw: landed(make === DECOR[0] ? 2 : 1, it.draw) })
   }
   // somebody is playing once the player stands at the cabinet: the game is drawn from its session and the slot

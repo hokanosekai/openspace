@@ -7,7 +7,7 @@ import { CITY_END, CURB, ground, groundAt, HALF, Lights, ROADS_X, ROADS_Y } from
 import { HOUSES, LAMPS, PROPS, SHOPS } from './plan'
 import { lookOf } from './view'
 
-const DAY: Look = { mul: [1, 1, 1], glow: 0, haze: [176, 222, 246], share: 0, shutters: false }
+const DAY: Look = { mul: [1, 1, 1], glow: 0, haze: [176, 222, 246], share: 0, shutters: false, season: 'summer', snow: false, fog: false }
 const onRoad = (v: number, roads: readonly number[], half: number): boolean => roads.some((r) => Math.abs(v - r) < half)
 const boxes = [...HOUSES, ...SHOPS]
 

@@ -1,5 +1,5 @@
 // The ground of the city: roads and pavements on two axes, then what fills the blocks. Each pixel is found on the grid, faded by its distance, and lit by the lamps and the shop windows.
-import { draw, GZ, rgb, type Brush, type Paint } from './brush'
+import { draw, GZ, rgb, SNOW, SNOW_SHADE, type Brush, type Paint } from './brush'
 
 // The middle of the roads, on the two axes. Our two streets are those at 20.575 and 21.575, the two behind are at -5.175; they go on every 24 cells.
 export const ROADS_X = [-101.2, -77.2, -53.2, -29.2, -5.175, 20.575, 44.575, 68.575, 92.575] as const
@@ -57,6 +57,11 @@ export function groundAt(gx: number, gy: number, block: (gx: number, gy: number)
   return draw(Math.floor(gx * 2), Math.floor(gy * 2)) < 0.14 ? '#83b060' : chess(gx, gy) ? '#739f56' : '#7aa75b' // gardens
 }
 
+// What the snow does not hide: the roads and their marks, the car parks, the kerbs. The pavements are trodden, the rest is white.
+const CLEARED = new Set(['#4a4d5a', '#5b5e6b', '#d6d3c8', '#e6dfb8', '#e8e3d6'])
+const TRODDEN = new Set(['#bfb9aa', '#c8c2b4'])
+export const snowed = (col: string, gx: number, gy: number): string => (CLEARED.has(col) ? col : TRODDEN.has(col) ? (chess(gx, gy) ? '#cdd4df' : '#d5dce6') : chess(gx, gy) ? SNOW_SHADE : SNOW)
+
 // ---------- the light on the ground ----------
 export type Spill = readonly [number, number, number, number] // the pool in front of a shop window: x0, x1, y0, y1
 // The lamps and pools that can reach a cell, so a pixel looks at a few of them and not at all of them.
@@ -110,7 +115,8 @@ export function ground(b: Brush, lights: Lights, block?: (gx: number, gy: number
       if (s < CITY_END - bayer * 6) continue
       const l = Math.max(0, Math.min(0.88, (-s - 8) / 62))
       b.hz = Math.floor(l / 0.08 + bayer * 0.5 + 0.25) * 0.08
-      const col = groundAt(gx, gy, block)
+      const dry = groundAt(gx, gy, block)
+      const col = b.look.snow ? snowed(dry, gx, gy) : dry
       const p = b.look.glow > 0 ? lights.at(gx, gy, (x - b.ox + y - b.oy) & 1) : 0
       b.put(x, y, p ? pool(col, p) : col)
     }

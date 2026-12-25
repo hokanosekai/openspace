@@ -8,7 +8,7 @@ import { generate } from './generate'
 import { ROADS_X, ROADS_Y } from './ground'
 import { HOUSES, SHOPS } from './plan'
 
-const LOOK: Look = { mul: [1, 1, 1], glow: 0, haze: [200, 100, 0], share: 0.36, shutters: false }
+const LOOK: Look = { mul: [1, 1, 1], glow: 0, haze: [200, 100, 0], share: 0.36, shutters: false, season: 'summer', snow: false, fog: false }
 const brush = (o: Partial<Look> = {}) => new Brush(40, 40, 20, 20, { ...LOOK, ...o })
 const px = (b: Brush, x: number, y: number) => [...b.buf.slice((y * b.w + x) * 4, (y * b.w + x) * 4 + 4)]
 

@@ -4,8 +4,8 @@ import { glyphOf } from '../font'
 import { Brush, type Look } from './brush'
 import { house, NAMES, shop, type House, type RoofName } from './house'
 
-const DAY: Look = { mul: [1, 1, 1], glow: 0, haze: [176, 222, 246], share: 0.36, shutters: false }
-const NIGHT: Look = { ...DAY, mul: [0.56, 0.62, 0.86], glow: 1, shutters: true }
+const DAY: Look = { mul: [1, 1, 1], glow: 0, haze: [176, 222, 246], share: 0.36, shutters: false, season: 'summer', snow: false, fog: false }
+const NIGHT: Look = { ...DAY, mul: [0.56, 0.62, 0.86], glow: 1, shutters: true, season: 'summer', snow: false, fog: false }
 const H: House = { x0: 0, x1: 10, y0: 0, y1: 10, f: 4, style: 'brick', roof: 'tank', seed: 11, shop: 'R' }
 const paint = (look: Look, f: (b: Brush) => void): Uint8ClampedArray => {
   const b = new Brush(280, 400, 140, 260, look)
@@ -35,7 +35,7 @@ describe('house', () => {
   })
   test('some shops have their shutters down when asked', () => {
     let differ = 0
-    for (const seed of [1, 2, 3, 4, 5, 6]) differ += changed(paint({ ...NIGHT, shutters: false }, (b) => house(b, { ...H, seed })), paint(NIGHT, (b) => house(b, { ...H, seed }))).size
+    for (const seed of [1, 2, 3, 4, 5, 6]) differ += changed(paint({ ...NIGHT, shutters: false, season: 'summer', snow: false, fog: false }, (b) => house(b, { ...H, seed })), paint(NIGHT, (b) => house(b, { ...H, seed }))).size
     expect(differ).toBeGreaterThan(0)
   })
   test('the four roofs differ', () => {

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { Brush, type Look } from './brush'
 import { bench, car, CAR_LEN, CAR_WID, lamp, person, signalArm, signalMast, tree } from './props'
 
-const DAY: Look = { mul: [1, 1, 1], glow: 0, haze: [176, 222, 246], share: 0, shutters: false }
+const DAY: Look = { mul: [1, 1, 1], glow: 0, haze: [176, 222, 246], share: 0, shutters: false, season: 'summer', snow: false, fog: false }
 const NIGHT: Look = { ...DAY, mul: [0.56, 0.62, 0.86], glow: 1 }
 const on = (look: Look, f: (b: Brush) => void): Brush => {
   const b = new Brush(120, 120, 60, 60, look)

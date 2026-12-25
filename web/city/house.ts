@@ -1,6 +1,6 @@
 // The buildings of the neighbours: walls with their windows, shops at street level, roofs and what stands on them.
 import { clean, glyphOf } from '../font'
-import { draw, FLOOR, GZ, INK, shade, SOFT, type Brush, type Colour, type Paint, type Tex } from './brush'
+import { draw, FLOOR, GZ, INK, shade, SNOW, SNOW_SHADE, SOFT, type Brush, type Colour, type Paint, type Tex } from './brush'
 import { tree } from './props'
 
 export type StyleName = 'brick' | 'slate' | 'cream' | 'sage' | 'pink' | 'concrete'
@@ -110,9 +110,10 @@ function roofPlane(b: Brush, h: House): void {
   const st = STYLES[h.style], z = h.f * FLOOR, H = 7, rim = 0.42, { x0, x1, y0, y1 } = h
   const cop = shade(st.band, 1.12), inL = shade(st.band, 0.74), inR = shade(st.band, 0.6), fl2 = shade(st.roof, 0.94), sh = shade(st.roof, 0.8)
   b.top(x0, x1, y0, y1, z + H, (gx, gy) => {
-    if (gx < x0 + rim || gx > x1 - rim || gy < y0 + rim || gy > y1 - rim) return cop
+    if (gx < x0 + rim || gx > x1 - rim || gy < y0 + rim || gy > y1 - rim) return b.look.snow ? SNOW : cop
     const d = H / 12, X = gx - d, Y = gy - d // the ray goes H px down
     if (X < x0 + rim || Y < y0 + rim) return X - x0 < Y - y0 ? inR : inL
+    if (b.look.snow) return X < x0 + rim + 0.55 ? shade(SNOW_SHADE, 0.88) : SNOW_SHADE
     if (X < x0 + rim + 0.55) return sh
     if (h.roof === 'garden') return Math.floor(X * 3) % 2 ? '#b98d5c' : '#ad8152'
     return (Math.floor(X / 2) + Math.floor(Y / 2)) & 1 ? st.roof : fl2
@@ -131,7 +132,7 @@ function hut(b: Brush, x: number, y: number, z: number, col = '#c9c2b4'): void {
   b.box(x, x + 3, y, y + 2.4, z, z + 26, col, {
     L: (u, v) => (u > 12 && u < 24 && v < 21 ? (u === 13 || u === 23 || v === 20 ? shade(col, 0.5) : u === 21 && v === 9 ? '#f4c430' : '#7d5a48') : shade(col, 0.86)),
   })
-  b.top(x + 0.3, x + 2.7, y + 0.3, y + 2.1, z + 26, shade(col, 0.92))
+  if (!b.look.snow) b.top(x + 0.3, x + 2.7, y + 0.3, y + 2.1, z + 26, shade(col, 0.92))
 }
 function waterTank(b: Brush, x: number, y: number, z: number): void {
   const cx = b.X(x, y), cy = b.Y(x, y, z), R = 14, tone = ['#6f4630', '#a56a44', '#b87a50', '#a0643f', '#855236', '#6a4029']
@@ -188,7 +189,7 @@ function chimney(b: Brush, x: number, y: number, z: number): void {
   b.box(x - 0.1, x + 0.9, y - 0.1, y + 0.9, z + 15, z + 17, '#d9c9ae')
 }
 function planter(b: Brush, x0: number, x1: number, y0: number, y1: number, z: number): void {
-  b.box(x0, x1, y0, y1, z, z + 6, '#4f9a4c', { L: '#a55a38', R: '#84452b', top: (a, c) => (draw(Math.floor(a * 5), Math.floor(c * 5)) < 0.3 ? '#6dbd5e' : '#4f9a4c') })
+  b.box(x0, x1, y0, y1, z, z + 6, '#4f9a4c', { L: '#a55a38', R: '#84452b', top: (a, c) => (b.look.snow ? SNOW : draw(Math.floor(a * 5), Math.floor(c * 5)) < 0.3 ? '#6dbd5e' : '#4f9a4c') })
 }
 
 const ROOFS: Record<RoofName, (b: Brush, h: House, z: number) => void> = {
@@ -250,9 +251,10 @@ export function shop(b: Brush, s: Shop): void {
   const front = (k: number): Tex => (u, v, w) =>
     v >= 38 ? shade(s.band, k * (v >= 41 ? 1.1 : 0.95)) : v < 2 ? shade(s.band, k * 0.7) : (shopfront(b, u, v < 28 ? v + 1 : Math.min(45, v + 7 - (v < 30 ? 7 : 0) + (v < 30 ? 0 : 1)), w, s.seed, k, s.wall, s.band, '#5b4a44') ?? shade('#7fb0c8', k))
   b.top(s.x0, s.x1, s.y0, s.y1, q0 + 43, (gx, gy) => {
-    if (gx < s.x0 + 0.35 || gx > s.x1 - 0.35 || gy < s.y0 + 0.35 || gy > s.y1 - 0.35) return shade(s.band, 1.1)
+    if (gx < s.x0 + 0.35 || gx > s.x1 - 0.35 || gy < s.y0 + 0.35 || gy > s.y1 - 0.35) return b.look.snow ? SNOW : shade(s.band, 1.1)
     const X = gx - 0.4, Y = gy - 0.4
     if (X < s.x0 + 0.35 || Y < s.y0 + 0.35) return shade(s.band, 0.7)
+    if (b.look.snow) return SNOW_SHADE
     return Math.floor(X * 1.5) & 1 ? s.roofc : shade(s.roofc, 0.92)
   })
   b.faceL(s.x0, s.x1, s.y1, q0, q0 + 43, front(1))

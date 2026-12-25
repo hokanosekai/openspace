@@ -1,7 +1,7 @@
 // The life of the four streets around our building: passers-by on the pavements, cars on the roads. Everything is a pure function of the real time: who passes and where they are comes from seeds on slots of the real clock, never from a live random source,
 // so two tabs show the same street, a page that loads finds everybody already on their way, whatever its size, and the specs are reproducible.
 import { fnv1a } from '../../shared/hash'
-import type { WeatherKind } from '../weather'
+import type { WeatherKind } from '../../shared/sky'
 import { Brush, hazeAt, INK, type Look } from './brush'
 import { CITY_END } from './ground'
 import { sortIso, type Area } from './layers'
@@ -155,7 +155,7 @@ export type LifeIn = { area: Area; city: Cover; look: Look; t: number; minutes: 
 
 // Draws the streets into a buffer as large as `area` (`into`, cleared first, or a new one), whose origin is the room's where the city stands now. Returns the buffer and how many it drew.
 export function drawLife(o: LifeIn): { buf: Uint8ClampedArray; count: number } {
-  const st = streetAt(o.t, o.minutes, o.weather === 'rain' || o.weather === 'storm')
+  const st = streetAt(o.t, o.minutes, o.weather === 'rain' || o.weather === 'snow' || o.weather === 'storm')
   const b = new Brush(o.area.w, o.area.h, o.area.ox, o.area.oy, o.look, o.into)
   const { area: c, cover, corners } = o.city
   const dx = c.ox - o.area.ox, dy = c.oy - o.area.oy

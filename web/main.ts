@@ -20,13 +20,14 @@ import { CANVAS_H, CANVAS_W, DESKS, LIFT_POS, seatSpots, type GridPt } from './l
 import { PANEL_KEY, clampPanel, endSave, onHeadEl, resetPos, startPos, type Pos } from './drag'
 import { scaled } from './idle'
 import { ALERTS_KEY, alertsState, nextWaiting, Notifier, tabIcon, tabTitle } from './notify'
+import { forcedOf, outsideOf, readingText, type Outside } from './outside'
 import { headingOf, panelKey, renderPanel } from './panel'
 import { Scene } from './scene'
 import { placeBubbles, type Rect } from './place'
 import { at, drawFrame, drawRoom, Painter, type Hit } from './sprites'
-import { drawSky } from './sky'
+import { drawSky, throughWindows } from './sky'
 import { clip } from './text'
-import { drawRain, Lightning, usageParam, weatherOf, type WeatherKind } from './weather'
+import { drawFalling, fallCount, Lightning } from './weather'
 import { FloorWheel } from './wheel'
 
 const sessions = new Map<number, SessionView>()
@@ -89,22 +90,18 @@ let facadeLast = ''
 const rainCanvas = $<HTMLCanvasElement>('rain')
 const rainCtx = rainCanvas.getContext('2d')!
 const lightning = new Lightning()
-// ?usage=<0..100> forces the percentage of the five hour window (page only, like ?time=): the daemon never sees it.
-const forcedUsage = usageParam(location.search)
+// ?weather=, ?season= and ?date= force what is outside (page only, like ?time=): the daemon never sees them.
+const forced = forcedOf(location.search)
 let weather: Weather | null = null
-let skyKind: WeatherKind = 'clear'
-let rainOn = false
-const currentWeather = (): Weather | null => (forcedUsage !== null ? { kind: 'five_hour', pct: forcedUsage } : weather)
-const kindNow = (): WeatherKind => {
-  const w = currentWeather()
-  return w ? weatherOf(w.pct) : 'clear'
-}
+let outside: Outside = outsideOf(null, new Date(), forced)
+let falling = false
+const kindOf = (): Outside['sky']['kind'] => outside.sky.kind
 
 // ?time=HH:MM fixes the hour of the page (sky, tint, clock). Page only: the daemon never sees it.
 const fixedMinutes = parseTimeParam(new URLSearchParams(location.search).get('time'))
 const minutesNow = (): number => fixedMinutes ?? minutesOf(new Date())
-let light = lightAt(minutesNow())
-let lightK = lightKey(minutesNow())
+let light = lightAt(minutesNow(), outside.day)
+let lightK = lightKey(minutesNow(), outside.day)
 let lastMinute = minutesNow()
 
 // The sky behind everything is as big as the page, in the room's own pixels, and is drawn only when the light, the weather or the page changes.
@@ -122,7 +119,7 @@ function paintSky(): void {
     c.style.width = `${w * scale}px`
     c.style.height = `${h * scale}px`
   }
-  drawSky(skyPainter, light, skyKind)
+  drawSky(skyPainter, light, kindOf())
   skyCtx.putImageData(new ImageData(skyPainter.data, w, h), 0, 0)
 }
 // Where the room's corner is on the page.
@@ -134,7 +131,7 @@ let cityTimer: ReturnType<typeof setTimeout> | null = null
 function paintCity(): void {
   const { left, top } = roomCorner()
   if (cityTimer !== null) backdrop.anchor(left, top, scale)
-  else backdrop.paint(viewOf(stage.clientWidth, stage.clientHeight, left, top, scale), light, skyKind, minutesNow())
+  else backdrop.paint(viewOf(stage.clientWidth, stage.clientHeight, left, top, scale), light, kindOf(), minutesNow(), outside, outside.day)
 }
 function deferCity(): void {
   if (cityTimer !== null) clearTimeout(cityTimer)
@@ -168,7 +165,7 @@ function paintFacade(force = false): void {
   drawFacade(facadePainter, { shown: viewFloor, floors, sessions: sessions.values(), light, ox, bottom })
   facadeCtx.putImageData(new ImageData(facadePainter.data, w, h), 0, 0)
 }
-const tickLife = (): void => backdrop.tick(slide.pos(performance.now()), light, skyKind, minutesNow(), reduced)
+const tickLife = (): void => backdrop.tick(slide.pos(performance.now()), light, kindOf(), minutesNow(), outside, reduced)
 
 // Puts the city, the room with its facade and the tags where the slide stands.
 function place(): void {
@@ -200,7 +197,7 @@ function floorChanged(animate: boolean): void {
 // The room's windows and clock are baked into `background`: redone when the light changes and at each minute, never per frame.
 function bakeRoom(): void {
   painter.data.fill(0)
-  drawRoom(painter, light)
+  drawRoom(painter, throughWindows(light, kindOf()))
   background.set(painter.data)
 }
 bakeRoom()
@@ -222,17 +219,36 @@ addEventListener('resize', () => {
   resize()
 })
 
+const SKY_EVERY = 10 // minutes: the sun and the moon move on
+function relight(m: number): void {
+  const k = lightKey(m, outside.day)
+  light = lightAt(m, outside.day)
+  bakeRoom()
+  if (k !== lightK || m % SKY_EVERY === 0) paintSky()
+  lightK = k
+}
 function tickLight(): void {
   const m = minutesNow()
   if (m === lastMinute) return
   lastMinute = m
-  const k = lightKey(m)
-  light = lightAt(m)
-  bakeRoom()
-  if (k !== lightK) {
-    lightK = k
-    paintSky()
-  }
+  look()
+  relight(m)
+}
+
+// The weather, the place or the day changed: what shows it is drawn again, and only when something is different.
+let outsideKey = JSON.stringify(outside)
+const weatherChip = $<HTMLAnchorElement>('c-weather')
+function look(): void {
+  const place = weather?.place, reading = weather?.reading
+  weatherChip.hidden = !place || !reading
+  if (place && reading) weatherChip.textContent = readingText(place.name, reading)
+  const next = outsideOf(weather, new Date(), forced), key = JSON.stringify(next)
+  if (key === outsideKey) return
+  outsideKey = key
+  outside = next
+  relight(minutesNow())
+  paintSky()
+  paintCity()
 }
 
 const nameOf = (id: number): string => names.get(id) ?? sessions.get(id)?.displayName ?? ''
@@ -254,6 +270,7 @@ function showFloor(n: number, animate = true): void {
 function setMeta(f: FloorInfo[], w: Weather | null): void {
   floors = f
   weather = w
+  look()
   const v = resolveView(viewRepo, floors)
   viewRepo = v.repo
   if (v.n === viewFloor) return
@@ -473,6 +490,7 @@ async function load(): Promise<boolean | null> {
     fades.reset()
     if (Array.isArray(j.floors) && j.floors.length > 0) floors = j.floors
     weather = j.weather ?? null
+    look()
     births.load([...floors.flatMap((f) => (f.repo === null ? [] : [f.repo])), ...[...sessions.values()].map(repoOf)])
     const want = firstLoad ? repoChoice(store.get(FLOOR_KEY), floors) : viewRepo
     firstLoad = false
@@ -505,8 +523,10 @@ async function load(): Promise<boolean | null> {
 
 let delay = 1000
 let retryTimer: ReturnType<typeof setTimeout> | null = null
+let stream: EventSource | null = null
 function connect(): void {
   const es = new EventSource('/events')
+  stream = es
   // Closes this link and opens a new one later, with a new snapshot.
   const again = (): void => {
     es.close()
@@ -547,6 +567,10 @@ function connect(): void {
     again()
   })
 }
+
+// A page kept by the browser for its back button would hold its stream: the browser allows six of them, and the daemon would think that somebody is looking.
+addEventListener('pagehide', () => stream?.close())
+addEventListener('pageshow', (ev) => { if (ev.persisted) connect() })
 
 const tags = new Map<string, HTMLSpanElement>()
 function renderLabels(): void {
@@ -628,7 +652,7 @@ addEventListener('keyup', (ev) => { if (ev.key === 'Alt') alt = false })
 addEventListener('blur', () => { alt = false })
 
 function tickPhase(): void {
-  const ph = phaseNow(minutesNow())
+  const ph = phaseNow(minutesNow(), outside.day)
   if (ph === phase) return
   phase = ph
   drawIcon(phaseIcon, iconFor(ph))
@@ -637,19 +661,12 @@ function tickPhase(): void {
   phaseChip.hidden = false
 }
 
-// The sky follows the weather kind (redrawn when it changes), the rain and the lightning run every frame.
+// What falls and the lightning run every frame.
 function tickWeather(now: number): void {
-  const k = kindNow()
-  if (k !== skyKind) {
-    skyKind = k
-    paintSky()
-    paintCity()
-  }
-  const flash = lightning.tick(now, k === 'storm', reduced)
-  if (k === 'rain' || k === 'storm' || rainOn) {
-    drawRain(rainCtx, rainCanvas.width, rainCanvas.height, k, now, reduced, flash, light.night)
-    rainOn = k === 'rain' || k === 'storm'
-  }
+  const flash = lightning.tick(now, kindOf() === 'storm', reduced)
+  const on = fallCount(outside.sky) > 0
+  if (on || falling) drawFalling(rainCtx, rainCanvas.width, rainCanvas.height, outside.sky, now, reduced, flash, light.night)
+  falling = on
 }
 
 // The floors being built (the crane stays with reduced motion, nothing else): their sessions wait in the lift, on a hidden page too.
@@ -670,7 +687,7 @@ function renderRoom(now: number): void {
   painter.data.set(background)
   if (age !== undefined) clipWalls(painter, stepAt(age).rise)
   awayNow = scene.away(sessions)
-  hits = drawFrame(painter, scene, sessions, now, names, { light, effects, selected, floor: viewFloor, ...(age === undefined ? {} : { build: age }), fades: reduced ? undefined : fades, asleep: floors.find((f) => f.n === viewFloor)?.asleep === true, away: new Set(awayNow.keys()) })
+  hits = drawFrame(painter, scene, sessions, now, names, { light, festive: outside.festive, effects, selected, floor: viewFloor, ...(age === undefined ? {} : { build: age }), fades: reduced ? undefined : fades, asleep: floors.find((f) => f.n === viewFloor)?.asleep === true, away: new Set(awayNow.keys()) })
   ctx.putImageData(new ImageData(painter.data, CANVAS_W, CANVAS_H), 0, 0)
   building.hidden = floors.length < 2
   renderBuilding(building, slabsOf(floors, sessions.values(), viewFloor, Date.now(), new Set(births.active(now).map((b) => b.repo))), (n) => showFloor(n))

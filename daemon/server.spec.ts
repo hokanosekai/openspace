@@ -197,7 +197,7 @@ describe('floors and weather', () => {
     await post([ev({ kind: 'session', cwdName: 'a', repo: 'mono' }), ev({ pid: 43, kind: 'session', cwdName: 'b', repo: 'mono' }), hb({ limits: [{ kind: 'five_hour', pct: 62 }] })])
     const j: any = await (await fetch(`${base}/state`, { headers: cookie })).json()
     expect(j.floors).toEqual([{ n: 0, repo: null, count: 0, asleep: false }, { n: 1, repo: 'mono', count: 2, asleep: false }])
-    expect(j.weather).toEqual({ kind: 'five_hour', pct: 62 })
+    expect(j.weather).toEqual({ place: null, reading: null }) // the quota is not the weather
     expect(j.sessions.every((x: any) => x.floor === 1)).toBe(true)
   })
   test('a meta patch follows when the floors change', async () => {

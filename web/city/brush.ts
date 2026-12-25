@@ -1,5 +1,6 @@
 // The drawing primitives of the city: boxes in the projection of the room, drawn into an RGBA buffer under one look (light and haze).
 // The world is the room's own: x = (gx - gy) * 12 and y = (gx + gy) * 6 - z from the room's origin, which sits at (ox, oy) of the buffer.
+import type { Season } from '../../shared/season'
 import { lightAt } from '../daycycle'
 
 export type RGB = readonly [number, number, number]
@@ -17,7 +18,13 @@ export type Look = {
   haze: RGB // the colour the far away fades into
   share: number // the share of the neighbour windows that are lit
   shutters: boolean // some shops have their shutters down
+  season: Season
+  snow: boolean // some lies on what looks up at the sky, roads excepted
+  fog: boolean // everything stands deeper in the haze, near things a little
 }
+export const SNOW = '#f0f4fa'
+export const SNOW_SHADE = '#dfe6f0'
+const inFog = (h: number): number => Math.min(0.94, 0.3 + h * 2)
 
 export const FLOOR = 52 // the height of a floor, slab included
 export const GZ = -6 // the height of the street: under the slab of the hall
@@ -79,9 +86,9 @@ export class Brush {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return
     const at = y * this.w + x
     if (this.hidden?.(at, x, y)) return
-    const { mul, glow, haze } = this.look
+    const { mul, glow, haze, fog } = this.look
     let r: number, g: number, b: number
-    let h = this.hz
+    let h = fog ? inFog(this.hz) : this.hz
     if (typeof c === 'object' && 'pool' in c) {
       const d = rgb(c.day), l = rgb(c.lit)
       // a lamp shows as far as the light has gone, from day (not at all) to night (in full)
@@ -126,7 +133,7 @@ export class Brush {
     if (k <= 0 || x < 0 || y < 0 || x >= this.w || y >= this.h) return
     const at = y * this.w + x
     if (this.hidden?.(at, x, y)) return
-    const v = rgb(c), h = this.hz * 0.55, haze = this.look.haze
+    const v = rgb(c), h = (this.look.fog ? inFog(this.hz) : this.hz) * 0.55, haze = this.look.haze
     const i = at * 4, B = this.buf
     const under = B[i + 3] as number
     const at3 = (n: number): number => (v[n] as number) + ((haze[n] as number) - (v[n] as number)) * h
@@ -203,7 +210,7 @@ export class Brush {
   }
 
   box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, col: Colour, o: { top?: Tex; L?: Tex; R?: Tex; ink?: Colour } = {}): void {
-    this.top(x0, x1, y0, y1, z1, o.top ?? col)
+    this.top(x0, x1, y0, y1, z1, o.top ?? (this.look.snow ? SNOW : col))
     this.faceL(x0, x1, y1, z0, z1, o.L ?? shade(col, 0.86))
     this.faceR(x1, y0, y1, z0, z1, o.R ?? shade(col, 0.7))
     this.edges(x0, x1, y0, y1, z0, z1, o.ink)

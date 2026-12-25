@@ -4,13 +4,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
+// usage= is for the versions before 0.14.0, whose sky was the quota.
 type Scene = { query: string; sessions: number; idle?: boolean; hidden?: boolean }
 const SCENES: Record<string, Scene> = {
-  work: { query: 'time=14:00&usage=10', sessions: 8 },
-  storm: { query: 'time=22:30&usage=95', sessions: 8 },
-  idle: { query: 'time=14:00&usage=10', sessions: 8, idle: true },
-  empty: { query: 'time=14:00&usage=10', sessions: 0 },
-  hidden: { query: 'time=14:00&usage=10', sessions: 8, hidden: true },
+  work: { query: 'time=14:00&weather=clear&date=2026-06-21&usage=10', sessions: 8 },
+  storm: { query: 'time=22:30&weather=storm&date=2026-06-21&usage=95', sessions: 8 },
+  idle: { query: 'time=14:00&weather=clear&date=2026-06-21&usage=10', sessions: 8, idle: true },
+  snow: { query: 'time=22:30&weather=heavy-snow&date=2026-01-15&usage=80', sessions: 8 },
+  fog: { query: 'time=14:00&weather=fog&date=2026-10-20&usage=80', sessions: 8 },
+  empty: { query: 'time=14:00&weather=clear&date=2026-06-21&usage=10', sessions: 0 },
+  hidden: { query: 'time=14:00&weather=clear&date=2026-06-21&usage=10', sessions: 8, hidden: true },
 }
 const SECONDS = 12
 type Cost = { script: number; tick: number } // % of a core, ms

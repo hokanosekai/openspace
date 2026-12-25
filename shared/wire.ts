@@ -1,5 +1,6 @@
 // Wire format between the mod and the daemon, and the views the daemon sends to the page.
 import { isAgentKind, type AgentKind } from './agents'
+import type { WeatherKind } from './sky'
 
 export type { AgentKind }
 export const MAX_STR = 120
@@ -45,7 +46,9 @@ export type WireEvent = Base & Body
 
 export type LimitKind = 'five_hour' | 'seven_day'
 export type Limit = { kind: LimitKind; pct: number; resetsAt?: number } // pct 0..100, resetsAt in ms epoch
-export type Weather = Limit // the most used window across the live sessions
+export type Place = { name: string; lat: number; lon: number }
+export type Reading = { kind: WeatherKind; heavy: boolean; temp: number; snow: boolean } // temp in °C, snow: some lies on the ground
+export type Weather = { place: Place | null; reading: Reading | null } // place: where the sun and the season are, reading: null when the weather is off or not known
 export const MAX_SESSIONS = 256 // the daemon keeps at most this many live sessions
 export type FloorInfo = { n: number; repo: string | null; count: number; asleep: boolean } // floor 0 is the hall (repo null), it never sleeps
 
@@ -73,7 +76,7 @@ export type Patch =
   | { kind: 'session'; session: SessionView }
   | { kind: 'removed'; id: number }
   | { kind: 'flight'; flight: Flight }
-  | { kind: 'meta'; floors: FloorInfo[]; weather: Weather | null }
+  | { kind: 'meta'; floors: FloorInfo[]; weather: Weather }
 
 const str = (v: unknown, max = MAX_STR): string | undefined => (typeof v === 'string' ? Array.from(v).slice(0, max).join('') : undefined)
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)

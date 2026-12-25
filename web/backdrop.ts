@@ -1,9 +1,9 @@
 // The canvases of the city on the page: the horizon, the neighbours, the life of the streets and the camera side. The still ones are drawn when their key changes, and only moved otherwise.
-import type { Light } from './daycycle'
+import type { WeatherKind } from '../shared/sky'
+import type { Day, Light } from './daycycle'
 import { drawCity, drawFront, drawHorizon, type Area } from './city/layers'
-import { anchored, cityArea, cityKey, cssTop, horizonArea, lookOf, offsets, type View } from './city/view'
+import { anchored, cityArea, cityKey, cssTop, horizonArea, lookOf, offsets, type View, type Year } from './city/view'
 import { drawLife, StreetTick, streetActive, type Cover } from './city/life'
-import type { WeatherKind } from './weather'
 
 type Layer = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }
 const layer = (id: string): Layer => {
@@ -50,16 +50,16 @@ export class Backdrop {
   }
 
   // Draws the still layers for this page, light, weather and hour, unless they already show it. The buffers are dropped once copied; only what covers what is kept.
-  paint(v: View, light: Light, weather: WeatherKind, minutes: number): void {
+  paint(v: View, light: Light, weather: WeatherKind, minutes: number, year: Year, day: Day): void {
     this.view = v
-    const key = cityKey(v, weather, minutes)
+    const key = cityKey(v, weather, minutes, year, day)
     if (key === this.key) {
       this.refit(v) // the same picture, maybe half a pixel further
       return
     }
     this.key = key
     const city = cityArea(v), far = horizonArea(v)
-    const look = lookOf(light, weather, minutes)
+    const look = lookOf(light, weather, minutes, year)
     this.show(this.horizon, v, far, drawHorizon(far, look))
     const drawn = drawCity(city, look)
     this.show(this.city, v, city, drawn.buf)
@@ -77,7 +77,7 @@ export class Backdrop {
   }
 
   // The passers-by and the cars: drawn while a street is on the page, cleared once when it leaves, never drawn with reduced motion.
-  tick(pos: number, light: Light, weather: WeatherKind, minutes: number, reduced: boolean): void {
+  tick(pos: number, light: Light, weather: WeatherKind, minutes: number, year: Year, reduced: boolean): void {
     const v = this.view, city = this.cover
     if (!v || !city) return
     const shift = offsets(pos, 0).city
@@ -92,7 +92,7 @@ export class Backdrop {
     if (todo === 'clear') this.life.ctx.clearRect(0, 0, v.w, v.h)
     else {
       if (this.street?.width !== v.w || this.street.height !== v.h) this.street = new ImageData(v.w, v.h)
-      drawLife({ area, city, look: lookOf(light, weather, minutes), t: Date.now(), minutes, weather, into: this.street.data })
+      drawLife({ area, city, look: lookOf(light, weather, minutes, year), t: Date.now(), minutes, weather, into: this.street.data })
       this.life.ctx.putImageData(this.street, 0, 0)
     }
   }

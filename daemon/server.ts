@@ -5,15 +5,15 @@ import { join, normalize, sep } from 'node:path'
 import { parseEvent, type Patch } from '../shared/wire'
 import { cookieToken, hostOk, MAX_BODY, MAX_EVENTS, SECURITY_HEADERS } from './guard'
 import { floorInfos, floorsOf } from './floors'
+import { Meteo } from './meteo'
 import { dropParked, goesOnIn, type JobOf } from './parked'
 import { emptyState, floorSession, noEffects, patches, reduce, view, type State } from './reduce'
 import { Hub } from './sse'
 import { load, save, type Sys } from './store'
 import { isAlive, sweep, type Alive } from './sweep'
 import { PairCodes, pageSecret, sameToken } from './token'
-import { weatherOf } from './weather'
 
-export type Options = { port: number; token: string; publicDir: string; now?: () => number; alive?: Alive; sweepMs?: number; pingMs?: number; store?: string; sys?: Sys; saveMs?: number; jobOf?: JobOf } // jobOf: without it nobody is parked. store: the state file, nothing is read or written without it
+export type Options = { port: number; token: string; publicDir: string; now?: () => number; alive?: Alive; sweepMs?: number; pingMs?: number; store?: string; sys?: Sys; saveMs?: number; jobOf?: JobOf; meteo?: Pick<Meteo, 'tick' | 'view' | 'status'> } // meteo: without it no place is known and nothing is asked. jobOf: without it nobody is parked. store: the state file, nothing is read or written without it
 
 const RESAVE_MS = 20_000 // a quiet office is written again, so the file says when the daemon was last up even after a crash
 
@@ -23,10 +23,11 @@ export function startServer(o: Options) {
   const now = o.now ?? Date.now
   const state: State = o.store === undefined ? emptyState() : load(o.store, now(), o.sys)
   const jobOf: JobOf = o.jobOf ?? (() => ({}))
+  const meteo = o.meteo ?? new Meteo({ zone: null, choice: () => ({ mode: 'off' }), now })
   const hub = new Hub()
   const page = pageSecret(o.token)
   const codes = new PairCodes()
-  const meta = () => ({ floors: floorInfos(floorsOf(state.sessions.values(), new Map(state.floorBorn)), [...state.sessions.values()].map(floorSession)), weather: weatherOf(state.sessions.values(), now()) })
+  const meta = () => ({ floors: floorInfos(floorsOf(state.sessions.values(), new Map(state.floorBorn)), [...state.sessions.values()].map(floorSession)), weather: meteo.view() })
   let lastMeta = JSON.stringify(meta())
   const root = normalize(o.publicDir)
   const headers = (extra: Record<string, string> = {}) => ({ ...SECURITY_HEADERS, ...extra })
@@ -35,7 +36,7 @@ export function startServer(o: Options) {
   const publish = (ps: Patch[]) => {
     if (ps.length > 0) dirty = true
     for (const p of ps) hub.send('patch', p)
-    // floors and weather change with sessions, with the clock (an old reading, a passed reset): sent only when they differ
+    // floors change with the sessions, the weather by itself: sent only when they differ
     const m = meta()
     const text = JSON.stringify(m)
     if (text === lastMeta) return
@@ -50,6 +51,7 @@ export function startServer(o: Options) {
     dropParked(state, jobOf, fx)
     lastSweep = t
     publish(patches(state, fx))
+    void meteo.tick(hub.size > 0).then((asked) => { if (asked) publish([]) })
   }, o.sweepMs ?? 5000)
   const pinger = setInterval(() => hub.send('ping', {}), o.pingMs ?? 20_000)
 
@@ -136,6 +138,13 @@ export function startServer(o: Options) {
         if (!sameToken(req.headers.get('x-openspace-token'), o.token)) return text(401)
         if (req.headers.get('origin') !== null) return text(403)
         return text(200, codes.create(now()))
+      }
+      if (url.pathname === '/weather') {
+        // `openspaced weather` asks here what the page shows
+        if (req.method !== 'POST') return text(405)
+        if (!sameToken(req.headers.get('x-openspace-token'), o.token)) return text(401)
+        if (req.headers.get('origin') !== null) return text(403)
+        return Response.json(meteo.status(), { headers: headers() })
       }
       if (req.method !== 'GET') return text(405)
       const paired = sameToken(cookieToken(req), page)
